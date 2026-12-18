@@ -1,4 +1,5 @@
 using MonitoringKantor.Service;
+using Xunit;
 
 namespace MonitoringKantor.Service.Tests;
 
