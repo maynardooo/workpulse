@@ -12,6 +12,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\MonitoringKantor.Core\MonitoringKantor.Core.csproj" />
+    <ProjectReference Include="..\MonitoringKantor.Browser\MonitoringKantor.Browser.csproj" />
   </ItemGroup>
 
 </Project>

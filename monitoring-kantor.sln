@@ -22,6 +22,8 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{4F385D11
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MonitoringKantor.Browser.Tests", "tests\MonitoringKantor.Browser.Tests\MonitoringKantor.Browser.Tests.csproj", "{5A79361B-DA09-459E-B299-10AFE18A7B77}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MonitorAgent.NativeHost", "src\MonitorAgent.NativeHost\MonitorAgent.NativeHost.csproj", "{6B365E56-1FE3-42E0-9C87-51E6B7F35D27}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -60,9 +62,14 @@ Global
 		{5A79361B-DA09-459E-B299-10AFE18A7B77}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{5A79361B-DA09-459E-B299-10AFE18A7B77}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{5A79361B-DA09-459E-B299-10AFE18A7B77}.Release|Any CPU.Build.0 = Release|Any CPU
+		{6B365E56-1FE3-42E0-9C87-51E6B7F35D27}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{6B365E56-1FE3-42E0-9C87-51E6B7F35D27}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{6B365E56-1FE3-42E0-9C87-51E6B7F35D27}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{6B365E56-1FE3-42E0-9C87-51E6B7F35D27}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(NestedProjects) = preSolution
 		{528286B3-8AF4-4151-BC32-992299A19215} = {57180DA2-8850-4671-B6F7-3BD50CEEA342}
 		{5A79361B-DA09-459E-B299-10AFE18A7B77} = {4F385D11-5A0A-469A-8556-00ECB52217E5}
+		{6B365E56-1FE3-42E0-9C87-51E6B7F35D27} = {57180DA2-8850-4671-B6F7-3BD50CEEA342}
 	EndGlobalSection
 EndGlobal
