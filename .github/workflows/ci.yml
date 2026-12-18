@@ -2,13 +2,18 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches:
+      - main
+      - feature/milestone-2-core-storage
   pull_request:
     branches: [main]
 
 jobs:
   build:
     runs-on: windows-latest
+    strategy:
+      matrix:
+        configuration: [Debug, Release]
     steps:
       - uses: actions/checkout@v4
 
@@ -20,8 +25,8 @@ jobs:
       - name: Restore
         run: dotnet restore
 
-      - name: Build
-        run: dotnet build --no-restore --configuration Release
+      - name: Build (${{ matrix.configuration }})
+        run: dotnet build --no-restore --configuration ${{ matrix.configuration }}
 
-      - name: Test
-        run: dotnet test --no-build --configuration Release
+      - name: Test (${{ matrix.configuration }})
+        run: dotnet test --no-build --configuration ${{ matrix.configuration }}

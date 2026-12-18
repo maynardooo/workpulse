@@ -10,5 +10,8 @@
     <!-- Agen hanya berjalan di Windows (sesi pegawai). -->
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
   </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\MonitoringKantor.Core\MonitoringKantor.Core.csproj" />
+  </ItemGroup>
 
 </Project>
