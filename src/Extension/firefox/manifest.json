@@ -1,1 +1,32 @@
-{"background":{"scripts":["background.js"]},"browser_specific_settings":{"gecko":{"id":"monitoring-kantor@example.local","strict_min_version":"109.0"}},"description":"STUB Milestone 1 — WebExtension Firefox setara dengan versi Chrome/Edge.","manifest_version":3,"name":"Monitoring Kantor — Pelacak Tab","permissions":["tabs","nativeMessaging","storage"],"version":"0.1.0"}
+{
+  "manifest_version": 3,
+  "name": "Monitoring Kantor — Pelacak Tab Firefox",
+  "description": "Mengirim URL tab aktif dan sinyal streaming Google Meet ke MonitorAgent secara lokal.",
+  "version": "0.3.0",
+  "permissions": ["tabs", "nativeMessaging", "storage"],
+  "background": {
+    "scripts": ["config.js", "browser-utils.js", "meet-tracker.js", "snapshot-store.js", "background.js"]
+  },
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "monitoring-kantor@example.local",
+      "strict_min_version": "128.0"
+    }
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://meet.google.com/*"],
+      "js": ["meet-tracker.js", "meet-main.js"],
+      "run_at": "document_start",
+      "world": "MAIN",
+      "all_frames": false
+    },
+    {
+      "matches": ["https://meet.google.com/*"],
+      "js": ["meet-bridge.js"],
+      "run_at": "document_start",
+      "world": "ISOLATED",
+      "all_frames": false
+    }
+  ]
+}

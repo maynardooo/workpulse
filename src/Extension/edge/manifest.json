@@ -1,0 +1,25 @@
+{
+  "manifest_version": 3,
+  "name": "Monitoring Kantor — Pelacak Tab Edge",
+  "description": "Mengirim URL tab aktif dan sinyal streaming Google Meet ke MonitorAgent secara lokal.",
+  "version": "0.3.0",
+  "minimum_chrome_version": "111",
+  "permissions": ["tabs", "nativeMessaging", "storage"],
+  "background": { "service_worker": "bootstrap.js" },
+  "content_scripts": [
+    {
+      "matches": ["https://meet.google.com/*"],
+      "js": ["meet-tracker.js", "meet-main.js"],
+      "run_at": "document_start",
+      "world": "MAIN",
+      "all_frames": false
+    },
+    {
+      "matches": ["https://meet.google.com/*"],
+      "js": ["meet-bridge.js"],
+      "run_at": "document_start",
+      "world": "ISOLATED",
+      "all_frames": false
+    }
+  ]
+}
