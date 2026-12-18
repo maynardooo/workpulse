@@ -1,0 +1,7 @@
+{
+  "name": "id.monitoring.kantor.agent",
+  "description": "Native messaging host Monitoring Kantor — template development, bukan konfigurasi installer.",
+  "path": "C:\\Program Files\\MonitoringKantor\\MonitorAgent.NativeHost.exe",
+  "type": "stdio",
+  "allowed_extensions": ["monitoring-kantor@example.local"]
+}

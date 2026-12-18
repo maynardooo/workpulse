@@ -57,3 +57,4 @@ TestResults/
 *.dll
 *.msi
 src/Extension/dist/
+src/Extension/dev/
