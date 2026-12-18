@@ -57,6 +57,24 @@ public sealed class BrowserProtocolSerializerTests
     }
 
     [Fact]
+    public void SnapshotTanpaTab_TetapMenyertakanActiveTabNull()
+    {
+        var bytes = BrowserProtocolSerializer.SerializeSnapshot(TestSnapshots.Create() with { ActiveTab = null });
+        Assert.Contains("\"active_tab\":null", Encoding.UTF8.GetString(bytes));
+        Assert.Null(BrowserProtocolSerializer.DeserializeSnapshot(bytes).ActiveTab);
+    }
+
+    [Fact]
+    public void Deserialize_MenolakFieldWajibYangHilang()
+    {
+        var payload = """
+            {"protocol_version":1,"type":"browser_snapshot","session_id":"session-01","sequence":1,
+             "sent_at":"2026-12-19T10:15:30+00:00","active_tab":null,"meet_tabs":[]}
+            """;
+        Assert.Throws<BrowserProtocolException>(() => BrowserProtocolSerializer.DeserializeSnapshot(Encoding.UTF8.GetBytes(payload)));
+    }
+
+    [Fact]
     public void Ack_SerialisasiMemakaiSnakeCase()
     {
         var json = Encoding.UTF8.GetString(BrowserProtocolSerializer.SerializeAck(

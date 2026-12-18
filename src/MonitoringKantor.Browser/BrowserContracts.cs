@@ -16,21 +16,21 @@ public sealed record MeetTabSnapshot
 {
     public required long TabId { get; init; }
     public required string Url { get; init; }
-    public bool AudioSending { get; init; }
-    public bool VideoSending { get; init; }
-    public DateTimeOffset MeasuredAt { get; init; }
+    [JsonRequired] public bool AudioSending { get; init; }
+    [JsonRequired] public bool VideoSending { get; init; }
+    [JsonRequired] public DateTimeOffset MeasuredAt { get; init; }
 }
 
 public sealed record BrowserSnapshot
 {
-    public int ProtocolVersion { get; init; } = 1;
-    public string Type { get; init; } = BrowserProtocol.MessageType;
+    [JsonRequired] public int ProtocolVersion { get; init; } = 1;
+    [JsonRequired] public string Type { get; init; } = BrowserProtocol.MessageType;
     public required string SessionId { get; init; }
     public required long Sequence { get; init; }
-    public BrowserKind Browser { get; init; }
-    public DateTimeOffset SentAt { get; init; }
-    public BrowserTabSnapshot? ActiveTab { get; init; }
-    public IReadOnlyList<MeetTabSnapshot> MeetTabs { get; init; } = [];
+    [JsonRequired] public BrowserKind Browser { get; init; }
+    [JsonRequired] public DateTimeOffset SentAt { get; init; }
+    [JsonRequired] public BrowserTabSnapshot? ActiveTab { get; init; }
+    [JsonRequired] public IReadOnlyList<MeetTabSnapshot> MeetTabs { get; init; } = [];
 }
 
 public sealed record BrowserAck
@@ -40,7 +40,7 @@ public sealed record BrowserAck
     public required string SessionId { get; init; }
     public required long Sequence { get; init; }
     public bool Accepted { get; init; }
-    public string? ErrorCode { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? ErrorCode { get; init; }
 }
 
 public static class BrowserProtocol
