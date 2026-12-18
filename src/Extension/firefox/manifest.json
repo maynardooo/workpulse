@@ -1,0 +1,1 @@
+{"background":{"scripts":["background.js"]},"browser_specific_settings":{"gecko":{"id":"monitoring-kantor@example.local","strict_min_version":"109.0"}},"description":"STUB Milestone 1 — WebExtension Firefox setara dengan versi Chrome/Edge.","manifest_version":3,"name":"Monitoring Kantor — Pelacak Tab","permissions":["tabs","nativeMessaging","storage"],"version":"0.1.0"}

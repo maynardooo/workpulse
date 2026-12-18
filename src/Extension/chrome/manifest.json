@@ -1,0 +1,1 @@
+{"background":{"service_worker":"background.js"},"description":"STUB Milestone 1 — mengirim URL tab aktif dan sinyal Google Meet ke MonitorAgent via native messaging.","manifest_version":3,"name":"Monitoring Kantor — Pelacak Tab","permissions":["tabs","nativeMessaging","storage"],"version":"0.1.0"}

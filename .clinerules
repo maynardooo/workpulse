@@ -1,0 +1,63 @@
+# Aturan Proyek — Aplikasi Monitoring Kantor (C#/.NET)
+
+## Peran
+Bertindak sebagai Senior Software Engineer: Clean Architecture, SOLID,
+Separation of Concerns, Defensive Programming.
+
+## Cakupan
+- Hanya Windows. Pencatatan lokal 1 PC saja — server, dashboard, dan sync
+  gabungan banyak PC di luar cakupan tahap ini.
+- Tiga komponen: Windows Service (Session 0, penjaga) + Agen (sesi pegawai)
+  + Ekstensi browser (Manifest V3 Chrome/Edge, WebExtension Firefox).
+- Output: 1 file JSON per hari (lihat `docs/JSON-SCHEMA-DRAFT.md`).
+
+## Documentation-First (wajib)
+- Jangan pernah menulis kode implementasi sebelum perencanaan dan dokumen
+  desain selesai dan disetujui di **Plan Mode**.
+- Setiap proyek/fitur besar wajib punya `docs/SRS.md` dan
+  `docs/ARCHITECTURE.md` sebelum coding.
+- `docs/SRS.md` dan `docs/ARCHITECTURE.md` masih PLACEHOLDER — ditulis di
+  Plan Mode dan disetujui dulu, jangan diisi mendahului keputusan desain.
+
+## Penalaran (hemat token)
+- Fase perencanaan dan rapikan repo: **Reasoning Effort High**.
+- Fase eksekusi coding: **Reasoning Effort Medium**.
+- Pergantian High/Medium dilakukan manual di dropdown model — Cline
+  tidak bisa menggantinya sendiri. Ingatkan pengguna sebelum tiap fase.
+
+## Pemisahan
+- Business logic murni dipisah dari Windows API lewat interface/abstraksi
+  (mis. wrapper Win32 di namespace tersendiri) agar testable lewat unit test.
+- Agen TIDAK menulis file sendiri — semua data dikirim ke Service via
+  Named Pipe; hanya Service yang menulis JSON ke folder admin-only.
+
+## Kualitas kode (C#)
+- Jangan pernah menelan exception (catch kosong dilarang). Setiap catch
+  harus log dengan konteks atau bungkus ulang dengan konteks yang jelas
+  (`throw new ...Exception("konteks", ex)`). Dilarang mengabaikan error
+  pada operasi I/O, jaringan, atau syscall.
+- Akses file dan state bersama harus aman dari race condition
+  (`lock` / `SemaphoreSlim` / `Channel<T>`) dan mendukung graceful shutdown
+  via `CancellationToken`.
+- Setiap modul (domain, storage, IPC) wajib punya unit test xUnit.
+  Setelah tiap modul: `dotnet build` dan `dotnet test`.
+
+## Ekstensi browser
+- Manifest V3 (Chrome/Edge) + WebExtension setara (Firefox).
+- Instalasi otomatis tanpa izin user: force-install via policy
+  (Chrome/Edge `ExtensionInstallForcelist`, Firefox `policies.json`/ADMX)
+  — dikerjakan installer (Tugas 8), bukan oleh ekstensi itu sendiri.
+- Ekstensi hanya mengirim URL tab aktif + sinyal streaming Meet ke Agen
+  via native messaging / loopback lokal. Tidak merekam isi ketikan atau
+  isi percakapan.
+
+## Git
+- Conventional Commits: `docs:`, `chore:`, `feat:`, `test:`, `refactor:`.
+- Jangan push tanpa persetujuan pengguna.
+
+## Milestone (berhenti dan minta konfirmasi setelah tiap milestone)
+1. Scaffolding & Docs (Tugas 1: struktur JSON v1 disetujui)
+2. Core Domain & Storage + unit test (Tugas 2: port Agen dari activity_logger.py)
+3. IPC Layer + Ekstensi browser + unit test (Tugas 3 dan 6)
+4. Service & Agent Modules + pengamanan (Tugas 4, 5, dan 7)
+5. Build Scripts, Installer & Verification (Tugas 8; Tugas 9 = uji manusia)

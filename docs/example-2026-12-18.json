@@ -1,0 +1,287 @@
+{
+    "activity_periods": [
+        {
+            "app": "explorer.exe",
+            "duration_seconds": 360,
+            "end": "2026-12-18T08:05:00+07:00",
+            "start": "2026-12-18T07:59:00+07:00",
+            "type": "app",
+            "window_title": "File Explorer"
+        },
+        {
+            "app": "WINWORD.EXE",
+            "application": "Microsoft Word",
+            "document": "Laporan Bulanan.docx",
+            "duration_seconds": 4500,
+            "end": "2026-12-18T09:20:00+07:00",
+            "start": "2026-12-18T08:05:00+07:00",
+            "type": "document"
+        },
+        {
+            "app": "chrome.exe",
+            "browser": "chrome",
+            "duration_seconds": 2400,
+            "end": "2026-12-18T10:00:00+07:00",
+            "start": "2026-12-18T09:20:00+07:00",
+            "title": "Kotak Masuk - Gmail",
+            "type": "browser_tab",
+            "url": "https://mail.google.com/mail/u/0/#inbox"
+        },
+        {
+            "app": "chrome.exe",
+            "browser": "chrome",
+            "duration_seconds": 2700,
+            "end": "2026-12-18T10:45:00+07:00",
+            "meeting_source": "meet-streaming",
+            "meeting_url": "https://meet.google.com/abc-defg-hij",
+            "start": "2026-12-18T10:00:00+07:00",
+            "type": "meeting",
+            "url": "https://meet.google.com/abc-defg-hij"
+        },
+        {
+            "app": "chrome.exe",
+            "browser": "chrome",
+            "duration_seconds": 900,
+            "end": "2026-12-18T11:00:00+07:00",
+            "start": "2026-12-18T10:45:00+07:00",
+            "title": "Dokumen - Google Docs",
+            "type": "browser_tab",
+            "url": "https://docs.google.com/document/d/contoh-dokumen"
+        },
+        {
+            "app": "Zoom.exe",
+            "duration_seconds": 1800,
+            "end": "2026-12-18T11:30:00+07:00",
+            "meeting_source": "zoom-mic-camera",
+            "start": "2026-12-18T11:00:00+07:00",
+            "type": "meeting"
+        },
+        {
+            "app": "chrome.exe",
+            "browser": "chrome",
+            "duration_seconds": 1800,
+            "end": "2026-12-18T12:00:00+07:00",
+            "start": "2026-12-18T11:30:00+07:00",
+            "title": "Dashboard - Aplikasi Kantor",
+            "type": "browser_tab",
+            "url": "https://app.example.com/dashboard"
+        },
+        {
+            "app": "chrome.exe",
+            "browser": "chrome",
+            "duration_seconds": 3600,
+            "end": "2026-12-18T14:00:00+07:00",
+            "start": "2026-12-18T13:00:00+07:00",
+            "title": "Intranet Kantor",
+            "type": "browser_tab",
+            "url": "https://intranet.kantor.local/"
+        },
+        {
+            "app": "EXCEL.EXE",
+            "application": "Microsoft Excel",
+            "document": "Anggaran 2027.xlsx",
+            "duration_seconds": 3600,
+            "end": "2026-12-18T15:00:00+07:00",
+            "start": "2026-12-18T14:00:00+07:00",
+            "type": "document"
+        },
+        {
+            "app": "explorer.exe",
+            "duration_seconds": 1800,
+            "end": "2026-12-18T15:30:00+07:00",
+            "start": "2026-12-18T15:00:00+07:00",
+            "type": "app",
+            "window_title": "File Explorer"
+        },
+        {
+            "app": "POWERPNT.EXE",
+            "application": "Microsoft PowerPoint",
+            "document": "Presentasi Rapat.pptx",
+            "duration_seconds": 2400,
+            "end": "2026-12-18T16:10:00+07:00",
+            "start": "2026-12-18T15:30:00+07:00",
+            "type": "document"
+        },
+        {
+            "app": "chrome.exe",
+            "browser": "chrome",
+            "duration_seconds": 3120,
+            "end": "2026-12-18T17:02:00+07:00",
+            "start": "2026-12-18T16:10:00+07:00",
+            "title": "Spreadsheet - Google Sheets",
+            "type": "browser_tab",
+            "url": "https://docs.google.com/spreadsheets/d/contoh-sheet"
+        }
+    ],
+    "boot_time": "2026-12-18T07:58:00+07:00",
+    "date": "2026-12-18",
+    "generated_at": "2026-12-19T00:00:05+07:00",
+    "idle_threshold_minutes": 15,
+    "machine": "PC-KEUANGAN-01",
+    "privacy_mode": false,
+    "schema_version": "1.0",
+    "session_events": [
+        {
+            "event": "login",
+            "time": "2026-12-18T07:59:00+07:00",
+            "user": "budi.santoso"
+        },
+        {
+            "event": "lock",
+            "time": "2026-12-18T12:05:00+07:00",
+            "user": "budi.santoso"
+        },
+        {
+            "event": "unlock",
+            "time": "2026-12-18T12:55:00+07:00",
+            "user": "budi.santoso"
+        },
+        {
+            "event": "logout",
+            "time": "2026-12-18T17:02:00+07:00",
+            "user": "budi.santoso"
+        }
+    ],
+    "state_periods": [
+        {
+            "duration_seconds": 28680,
+            "end": "2026-12-18T07:58:00+07:00",
+            "start": "2026-12-18T00:00:00+07:00",
+            "type": "off"
+        },
+        {
+            "duration_seconds": 60,
+            "end": "2026-12-18T07:59:00+07:00",
+            "start": "2026-12-18T07:58:00+07:00",
+            "type": "boot"
+        },
+        {
+            "duration_seconds": 14460,
+            "end": "2026-12-18T12:00:00+07:00",
+            "start": "2026-12-18T07:59:00+07:00",
+            "type": "active"
+        },
+        {
+            "duration_seconds": 300,
+            "end": "2026-12-18T12:05:00+07:00",
+            "start": "2026-12-18T12:00:00+07:00",
+            "type": "idle"
+        },
+        {
+            "duration_seconds": 3000,
+            "end": "2026-12-18T12:55:00+07:00",
+            "start": "2026-12-18T12:05:00+07:00",
+            "type": "locked"
+        },
+        {
+            "duration_seconds": 300,
+            "end": "2026-12-18T13:00:00+07:00",
+            "start": "2026-12-18T12:55:00+07:00",
+            "type": "idle"
+        },
+        {
+            "duration_seconds": 14520,
+            "end": "2026-12-18T17:02:00+07:00",
+            "start": "2026-12-18T13:00:00+07:00",
+            "type": "active"
+        },
+        {
+            "duration_seconds": 180,
+            "end": "2026-12-18T17:05:00+07:00",
+            "start": "2026-12-18T17:02:00+07:00",
+            "type": "logged_out"
+        },
+        {
+            "duration_seconds": 24900,
+            "end": "2026-12-19T00:00:00+07:00",
+            "start": "2026-12-18T17:05:00+07:00",
+            "type": "off"
+        }
+    ],
+    "summary": {
+        "active_seconds": 28980,
+        "boot_seconds": 60,
+        "idle_seconds": 600,
+        "locked_seconds": 3000,
+        "logged_out_seconds": 180,
+        "meeting_seconds": 4500,
+        "off_seconds": 53580,
+        "sleep_seconds": 0,
+        "totals_by_app": [
+            {
+                "app": "WINWORD.EXE",
+                "seconds": 4500
+            },
+            {
+                "app": "chrome.exe",
+                "seconds": 14520
+            },
+            {
+                "app": "Zoom.exe",
+                "seconds": 1800
+            },
+            {
+                "app": "EXCEL.EXE",
+                "seconds": 3600
+            },
+            {
+                "app": "POWERPNT.EXE",
+                "seconds": 2400
+            },
+            {
+                "app": "explorer.exe",
+                "seconds": 2160
+            }
+        ],
+        "totals_by_document": [
+            {
+                "application": "Microsoft Word",
+                "document": "Laporan Bulanan.docx",
+                "seconds": 4500
+            },
+            {
+                "application": "Microsoft Excel",
+                "document": "Anggaran 2027.xlsx",
+                "seconds": 3600
+            },
+            {
+                "application": "Microsoft PowerPoint",
+                "document": "Presentasi Rapat.pptx",
+                "seconds": 2400
+            }
+        ],
+        "totals_by_url": [
+            {
+                "browser": "chrome",
+                "seconds": 2400,
+                "url": "https://mail.google.com/mail/u/0/#inbox"
+            },
+            {
+                "browser": "chrome",
+                "seconds": 2700,
+                "url": "https://meet.google.com/abc-defg-hij"
+            },
+            {
+                "browser": "chrome",
+                "seconds": 900,
+                "url": "https://docs.google.com/document/d/contoh-dokumen"
+            },
+            {
+                "browser": "chrome",
+                "seconds": 1800,
+                "url": "https://app.example.com/dashboard"
+            },
+            {
+                "browser": "chrome",
+                "seconds": 3600,
+                "url": "https://intranet.kantor.local/"
+            },
+            {
+                "browser": "chrome",
+                "seconds": 3120,
+                "url": "https://docs.google.com/spreadsheets/d/contoh-sheet"
+            }
+        ]
+    },
+    "user": "budi.santoso"
+}
