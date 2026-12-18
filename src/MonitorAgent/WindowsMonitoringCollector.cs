@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Text;
+using MonitoringKantor.Browser;
 using MonitoringKantor.Core.Collection;
 using MonitoringKantor.Core.Domain;
 
@@ -12,9 +13,13 @@ namespace MonitoringKantor.Agent;
 public sealed class WindowsMonitoringCollector : IMonitoringCollector
 {
     private readonly WindowsMeetingSignalReader _meetingReader;
+    private readonly BrowserObservationEnricher? _browserEnricher;
 
-    public WindowsMonitoringCollector(WindowsMeetingSignalReader? meetingReader = null) =>
+    public WindowsMonitoringCollector(WindowsMeetingSignalReader? meetingReader = null, BrowserStateCache? browserCache = null)
+    {
         _meetingReader = meetingReader ?? new WindowsMeetingSignalReader();
+        _browserEnricher = browserCache is null ? null : new BrowserObservationEnricher(browserCache);
+    }
 
     public ValueTask<AgentObservation> CaptureAsync(CancellationToken cancellationToken)
     {
@@ -40,13 +45,14 @@ public sealed class WindowsMonitoringCollector : IMonitoringCollector
         now = now.AddTicks(-(now.Ticks % TimeSpan.TicksPerSecond));
         var hasDocument = OfficeDocumentParser.TryParse(app, title, out var application, out var document);
         var meeting = _meetingReader.ReadActiveSignal();
-        return ValueTask.FromResult(new AgentObservation
+        var observation = new AgentObservation
         {
             Timestamp = now, App = meeting?.App ?? app, IdleFor = TimeSpan.FromMilliseconds(idleMilliseconds),
             WindowTitle = hasDocument || meeting is not null ? null : title,
             Application = hasDocument ? application : null, Document = hasDocument ? document : null,
             MeetingSource = meeting?.Source
-        });
+        };
+        return ValueTask.FromResult(_browserEnricher?.Enrich(observation) ?? observation);
     }
 
     [StructLayout(LayoutKind.Sequential)]
