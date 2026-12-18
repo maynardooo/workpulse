@@ -1,8 +1,8 @@
 # Protokol Browser IPC v1 — Desain Milestone 3
 
-> **Status: USULAN, menunggu persetujuan implementasi.** Dokumen ini mendeskripsikan
-> transport ekstensi → native host → Agen. Ini bukan skema laporan harian dan tidak
-> mengubah `docs/JSON-SCHEMA.md` v1.
+> **Status: protokol v1 diimplementasikan; uji browser Windows nyata masih pending.**
+> Dokumen ini mendeskripsikan transport ekstensi → native host → Agen. Ini bukan
+> skema laporan harian dan tidak mengubah `docs/JSON-SCHEMA.md` v1.
 
 ## 1. Tujuan dan Batas
 

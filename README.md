@@ -5,10 +5,11 @@ Program pencatatan aktivitas PC pegawai (Windows) dengan hasil akhir
 pencatatan lokal satu PC — server, dashboard, dan penggabungan data
 banyak PC sengaja tidak dibahas.
 
-> **Status: Milestone 2 selesai pada `4676fda` dengan CI hijau.**
-> Milestone 3 (ekstensi browser/Tugas 3) sedang dalam tahap desain pada
-> `docs/PLAN.md`; implementasinya menunggu persetujuan. Kontrak output tetap
-> `docs/JSON-SCHEMA.md` (JSON v1 final).
+> **Status: Milestone 3 (ekstensi browser/Tugas 3) terimplementasi.**
+> Build/test Debug dan Release serta test JavaScript lulus secara lokal. CI remote
+> menunggu push yang disetujui; **DoD Tugas 3 belum selesai** sebelum checklist
+> `docs/DEVELOPMENT-BROWSER.md` lulus pada browser Windows nyata. Kontrak output
+> tetap `docs/JSON-SCHEMA.md` (JSON v1 final).
 
 ## Arsitektur
 
@@ -87,8 +88,8 @@ registrasi development dan checklist uji Windows: `docs/DEVELOPMENT-BROWSER.md`.
 ├── src/
 │   ├── MonitorService/          # Windows Service (Session 0)
 │   ├── MonitorAgent/            # Agen sesi pegawai + collector Windows
-│   ├── MonitorAgent.NativeHost/ # Rancangan M3: adapter native messaging
-│   ├── MonitoringKantor.Browser/ # Rancangan M3: kontrak/cache browser IPC
+│   ├── MonitorAgent.NativeHost/ # Adapter native messaging
+│   ├── MonitoringKantor.Browser/ # Kontrak/cache browser IPC
 │   ├── MonitoringKantor.Core/   # Domain, rollover, serializer, JSON writer
 │   └── Extension/
 │       ├── shared/              # Logic background, snapshot, dan Meet observer
@@ -101,8 +102,8 @@ registrasi development dan checklist uji Windows: `docs/DEVELOPMENT-BROWSER.md`.
 ├── tests/
 │   ├── MonitorService.Tests/    # xUnit Service
 │   ├── MonitorAgent.Tests/      # xUnit parser/konfigurasi Agen
-│   ├── MonitoringKantor.Browser.Tests/ # Rancangan M3: xUnit browser IPC
-│   ├── Extension.Tests/         # Rancangan M3: node:test ekstensi
+│   ├── MonitoringKantor.Browser.Tests/ # xUnit browser IPC
+│   ├── Extension.Tests/         # node:test ekstensi
 │   └── MonitoringKantor.Core.Tests/ # xUnit domain/storage/rollover
 ├── docs/
 │   ├── SRS.md                   # Kebutuhan sistem dan Milestone 3

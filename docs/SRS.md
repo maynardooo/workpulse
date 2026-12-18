@@ -1,8 +1,8 @@
 # SRS — Aplikasi Monitoring Kantor
 
-**Status:** Milestone 2 selesai pada `4676fda` dengan CI hijau; Milestone 3
-(ekstensi browser/Tugas 3) berada dalam tahap desain dan menunggu persetujuan
-implementasi. Belum ada kode Milestone 3 yang diimplementasikan.
+**Status:** Milestone 2 selesai pada `4676fda` dengan CI hijau. Implementasi
+Milestone 3 dan test otomatis lokal selesai; DoD Tugas 3 menunggu CI remote setelah
+push yang disetujui serta uji browser Windows nyata sesuai bagian 9.
 
 **Kontrak output:** `docs/JSON-SCHEMA.md`, JSON v1 final. Kontrak transport
 browser yang diusulkan: `docs/BROWSER-IPC.md` (bukan format laporan harian).

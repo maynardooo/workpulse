@@ -1,9 +1,10 @@
 # ARCHITECTURE — Aplikasi Monitoring Kantor
 
-**Status:** Milestone 2 selesai pada `4676fda` dengan CI hijau; desain Milestone 3
-menunggu persetujuan implementasi. Bagian Milestone 3 belum menyatakan kode selesai.
+**Status:** Milestone 2 selesai pada `4676fda` dengan CI hijau. Implementasi
+Milestone 3 mengikuti desain ini dan test otomatis lokal lulus; uji runtime Windows,
+CI remote, dan DoD Tugas 3 belum dinyatakan selesai.
 
-**Referensi:** `docs/SRS.md`, kontrak `docs/JSON-SCHEMA.md` v1, dan usulan
+**Referensi:** `docs/SRS.md`, kontrak `docs/JSON-SCHEMA.md` v1, dan
 `docs/BROWSER-IPC.md` untuk transport browser.
 
 ## 1. Prinsip dan Batas Komponen
@@ -202,8 +203,8 @@ dan job terpisah menjalankan validasi ekstensi serta `node --test` dengan Node L
 Protokol Named Pipe Agen → Service, Service lifecycle/session API penuh, peluncuran
 dan heartbeat Agen, pengamanan jam monotonic, retensi file, ACL installer,
 auto-restart, force-install/registrasi produksi ekstensi, serta uji manual Windows.
-Desain native messaging browser-host → Agen ditetapkan pada bagian berikut, tetapi
-implementasinya menunggu persetujuan Milestone 3.
+Desain native messaging browser-host → Agen ditetapkan pada bagian berikut dan telah
+diimplementasikan; validasi runtime Windows tetap menunggu checklist Milestone 3.
 
 ## 13. Ekstensi Browser — Desain Milestone 3
 

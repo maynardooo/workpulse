@@ -8,9 +8,11 @@ messaging. Milestone ini mencakup native host, transport browser-host → Agen,
 cache state, integrasi observasi, dan test; jalur Agen → Service → JSON tetap
 Tugas 6.
 
-**Status:** dokumen desain disiapkan pada cabang
-`feature/milestone-3-browser-extension` dan menunggu persetujuan pengguna.
-Implementasi belum dimulai. JSON v1 tetap final dan tidak berubah.
+**Status:** implementasi dan verifikasi otomatis lokal selesai pada cabang
+`feature/milestone-3-browser-extension`. Build/test Debug dan Release serta test
+JavaScript lulus. DoD Tugas 3 **belum dinyatakan selesai**: menunggu CI remote
+setelah push yang disetujui dan checklist browser Windows nyata pada
+`docs/DEVELOPMENT-BROWSER.md`. JSON v1 tetap final dan tidak berubah.
 
 Dokumen acuan: dokumen Rencana & Eksekusi bagian 4, 5, dan 8 Tugas 3;
 `docs/SRS.md`; `docs/ARCHITECTURE.md`; `docs/BROWSER-IPC.md`; serta
@@ -173,8 +175,8 @@ browsing, antivirus, zero data loss, dan jaminan remote media diterima.
 ## 9. Git dan Persetujuan
 
 Cabang Milestone 3 adalah `feature/milestone-3-browser-extension`, dibuat dari
-`4676fda`. Tahap desain hanya menghasilkan commit `docs:`. Implementasi menunggu
-persetujuan eksplisit dan Reasoning Effort **Medium**. Tidak ada push tanpa
+`4676fda`. Tahap desain menghasilkan commit `docs:`; implementasi kemudian disetujui
+pengguna dan dikerjakan dengan Reasoning Effort **Medium**. Tidak ada push tanpa
 persetujuan. Saat PR, merge Milestone 2 lebih dahulu atau gunakan stacked PR;
 retarget PR Milestone 3 ke `main` setelah Milestone 2 ter-merge.
 
