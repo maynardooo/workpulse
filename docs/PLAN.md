@@ -114,7 +114,7 @@ baru. CI hanya menjadi hijau setelah push yang disetujui; tahap desain tidak pus
 7. Sediakan template manifest dan petunjuk registrasi dev dengan ID/path eksplisit.
    Jangan menambahkan installer, force-install, atau konfigurasi produksi palsu.
 8. Tambahkan CI cabang/job JS dan perbarui README/CATATAN. Jalankan build/test Debug
-   dan Release memakai `/tmp/monitoring-kantor-dotnet/dotnet`, lalu `node --test`.
+   dan Release memakai `~/.dotnet/dotnet`, lalu `node --test`.
 9. Commit tiap langkah logis dengan Conventional Commits. Jangan push tanpa
    persetujuan. Setelah push disetujui, periksa semua job CI hingga hijau.
 10. Sediakan checklist uji Windows dan hentikan milestone untuk verifikasi manusia.

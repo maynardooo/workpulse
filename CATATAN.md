@@ -45,7 +45,7 @@ setelah IPC Tugas 6; Release tidak menyediakan penulisan JSON dari Agen.
 
 ## Verifikasi lokal
 
-.NET 8 SDK lokal di `/tmp/monitoring-kantor-dotnet` digunakan karena SDK tidak
-tersedia sebelumnya. Build solution berhasil tanpa warning pada Debug dan Release;
-seluruh unit test lulus pada kedua konfigurasi. CI remote pada branch Milestone 2
-juga hijau. Tidak ada push tanpa persetujuan pengguna.
+.NET 8 SDK lokal di `~/.dotnet/dotnet` (versi 8.0.428) digunakan untuk build dan
+test. Build solution berhasil tanpa warning pada Debug dan Release; seluruh unit test
+lulus pada kedua konfigurasi. CI remote pada branch Milestone 2 juga hijau. Tidak ada
+push tanpa persetujuan pengguna.
