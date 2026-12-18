@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - feature/milestone-2-core-storage
+      - feature/milestone-3-browser-extension
   pull_request:
     branches: [main]
 
@@ -30,3 +31,19 @@ jobs:
 
       - name: Test (${{ matrix.configuration }})
         run: dotnet test --no-build --configuration ${{ matrix.configuration }}
+
+  extension-tests:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22.x"
+
+      - name: Build extension packages
+        run: node src/Extension/build.cjs
+
+      - name: Test extensions
+        run: node --test tests/Extension.Tests/
