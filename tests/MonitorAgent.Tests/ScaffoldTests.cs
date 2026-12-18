@@ -4,8 +4,7 @@ using Xunit;
 namespace MonitoringKantor.Agent.Tests;
 
 /// <summary>
-/// Placeholder Milestone 1 — smoke test bahwa assembly Agen bisa dimuat.
-/// Diganti test nyata di Milestone 2 (port logika activity_logger.py).
+/// Smoke test assembly Agen; perilaku collector/domain diuji pada test terpisah.
 /// </summary>
 public sealed class ScaffoldTests
 {

@@ -13,6 +13,9 @@ syarat selesai Milestone 2**.
 Dokumen acuan yang disetujui: `docs/SRS.md`, `docs/ARCHITECTURE.md`, dan
 `docs/JSON-SCHEMA.md`. Rencana ini menggantikan rencana finalisasi JSON Milestone 1.
 
+**Status pelaksanaan:** implementasi dan verifikasi lokal selesai pada Debug dan
+Release. Push branch serta verifikasi CI remote menunggu persetujuan pengguna.
+
 ## 2. Keputusan Desain
 
 - Library `MonitoringKantor.Core` berisi business logic platform-neutral; Win32,

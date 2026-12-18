@@ -11,9 +11,11 @@ public sealed class DailyReportWriterTests : IDisposable
     [Fact]
     public async Task WriteAsync_MenulisNamaBenarDanRoundTrip()
     {
+        var path = Path.Combine(_directory, "2026-12-18.json");
+        Directory.CreateDirectory(_directory);
+        await File.WriteAllTextAsync(path, "versi lama");
         using var writer = new DailyReportWriter(_directory);
         await writer.WriteAsync(TestReport.Create(), CancellationToken.None);
-        var path = Path.Combine(_directory, "2026-12-18.json");
         Assert.True(File.Exists(path));
         var restored = DailyReportSerializer.Deserialize(await File.ReadAllTextAsync(path));
         Assert.Equal(86400, restored.Summary.ActiveSeconds);

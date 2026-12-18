@@ -1,34 +1,33 @@
-// STUB — Milestone 1 (Scaffolding).
-// Logika penuh dikerjakan di Milestone 2 (Tugas 2 rencana: port activity_logger.py
-// ke C#/.NET) dan Milestone 3 (Tugas 3 dan 6 rencana).
-//
-// TODO (Milestone 2):
-//   - Lacak aplikasi foreground (GetForegroundWindow) + nama dokumen Word/Excel/PowerPoint.
-//   - Deteksi idle via GetLastInputInfo (ambang default 15 menit, bisa diubah).
-//   - Sinyal rapat: Zoom memakai mic/kamera; Capability Access Manager
-//     (HKCU\...\CapabilityAccessManager\ConsentStore) untuk pemakaian mic/kamera per aplikasi.
-// TODO (Milestone 3):
-//   - Terima URL tab aktif + sinyal streaming Google Meet dari ekstensi browser
-//     (native messaging / loopback lokal).
-//   - Kirim semua event ke MonitorService via Named Pipe (Agen TIDAK menulis file sendiri).
-// TODO (Milestone 4):
-//   - Kirim heartbeat berkala agar Service tahu bila Agen hang.
+using MonitoringKantor.Agent;
 
-Console.WriteLine("MonitorAgent stub — Milestone 1. Belum ada logika pencatatan.");
+// Produksi akan mengirim observasi ke Service melalui Named Pipe pada Tugas 6.
+// Penulisan JSON lokal hanya tersedia sebagai mode uji opt-in pada build Debug.
+#if DEBUG
+if (AgentDebugOptions.IsRequested(args))
+{
+    try { return await DebugAgentRunner.RunAsync(args); }
+    catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or IOException or UnauthorizedAccessException or PlatformNotSupportedException)
+    {
+        Console.Error.WriteLine($"MonitorAgent debug gagal: {ex.Message}");
+        return 2;
+    }
+}
+#endif
+
+if (args.Length > 0)
+{
+    Console.Error.WriteLine("Argumen tidak dikenal. Mode --debug-output hanya tersedia pada build Debug.");
+    return 2;
+}
+
+Console.WriteLine("MonitorAgent: collector produksi menunggu integrasi Named Pipe Tugas 6.");
 Console.WriteLine("Tekan Ctrl+C untuk berhenti.");
-
 using var cts = new CancellationTokenSource();
-Console.CancelKeyPress += (_, e) =>
+Console.CancelKeyPress += (_, e) => { e.Cancel = true; cts.Cancel(); };
+try { await Task.Delay(Timeout.Infinite, cts.Token); }
+catch (OperationCanceledException) when (cts.IsCancellationRequested)
 {
-    e.Cancel = true;
-    cts.Cancel();
-};
+    Console.WriteLine("MonitorAgent berhenti normal.");
+}
+return 0;
 
-try
-{
-    await Task.Delay(Timeout.Infinite, cts.Token);
-}
-catch (OperationCanceledException)
-{
-    // Berhenti normal.
-}

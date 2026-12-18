@@ -5,10 +5,9 @@ Program pencatatan aktivitas PC pegawai (Windows) dengan hasil akhir
 pencatatan lokal satu PC — server, dashboard, dan penggabungan data
 banyak PC sengaja tidak dibahas.
 
-> **Status: Milestone 1 (Scaffolding).** `docs/SRS.md` dan
-> `docs/ARCHITECTURE.md` masih placeholder — ditulis di Plan Mode dan
-> disetujui dulu sebelum coding. `docs/JSON-SCHEMA.md` adalah
-> **kontrak FINAL Tugas 1** untuk struktur JSON v1.
+> **Status: Milestone 2 (Core Domain & Storage) terimplementasi.**
+> Build dan unit test lokal lulus pada Debug dan Release; verifikasi CI branch
+> menunggu push. Kontrak output tetap `docs/JSON-SCHEMA.md` (JSON v1 final).
 
 ## Arsitektur
 
@@ -58,8 +57,10 @@ Microsoft, dan sering diblokir antivirus.
 
 ```powershell
 dotnet restore
+dotnet build --configuration Debug
+dotnet test --no-build --configuration Debug
 dotnet build --configuration Release
-dotnet test
+dotnet test --no-build --configuration Release
 ```
 
 Binary hasil build:
@@ -77,17 +78,19 @@ Binary hasil build:
 │   └── pull_request_template.md
 ├── src/
 │   ├── MonitorService/          # Windows Service (Session 0)
-│   ├── MonitorAgent/            # Agen sesi pegawai
+│   ├── MonitorAgent/            # Agen sesi pegawai + collector Windows
+│   ├── MonitoringKantor.Core/   # Domain, rollover, serializer, JSON writer
 │   └── Extension/
 │       ├── chrome/              # Manifest V3 + background.js
 │       ├── firefox/             # WebExtension + background.js
 │       └── native-messaging-host.json
 ├── tests/
-│   ├── MonitorService.Tests/    # xUnit (placeholder Milestone 1)
-│   └── MonitorAgent.Tests/      # xUnit (placeholder Milestone 1)
+│   ├── MonitorService.Tests/    # xUnit Service
+│   ├── MonitorAgent.Tests/      # xUnit parser/konfigurasi Agen
+│   └── MonitoringKantor.Core.Tests/ # xUnit domain/storage/rollover
 ├── docs/
-│   ├── SRS.md                   # PLACEHOLDER — ditulis di Plan Mode
-│   ├── ARCHITECTURE.md          # PLACEHOLDER — ditulis di Plan Mode
+│   ├── SRS.md                   # Kebutuhan Milestone 2
+│   ├── ARCHITECTURE.md          # Desain Core, Agen, Service, dan storage
 │   ├── JSON-SCHEMA.md           # Kontrak final JSON v1
 │   └── example-2026-12-18.json  # Contoh JSON satu hari (data fiktif)
 ├── .clinerules                  # Standar proyek untuk Cline

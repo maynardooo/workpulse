@@ -1,6 +1,7 @@
 # ARCHITECTURE — Aplikasi Monitoring Kantor
 
-**Status:** desain Milestone 2 untuk persetujuan implementasi.  
+**Status:** Milestone 2 terimplementasi; build/test lokal lulus, CI remote menunggu push.
+
 **Referensi:** `docs/SRS.md` dan kontrak `docs/JSON-SCHEMA.md` v1.
 
 ## 1. Prinsip dan Batas Komponen

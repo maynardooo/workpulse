@@ -63,6 +63,38 @@ public sealed class MonitoringCoordinatorTests
         Assert.Contains("Timestamp mundur", ex.Message, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task ObservasiTepatMidnight_MasukHariBaru()
+    {
+        var store = new MemoryStore();
+        var coordinator = new MonitoringCoordinator(TestReport.Context, new MonitoringOptions(), store);
+        await coordinator.ProcessAsync(TestReport.Observation(TestReport.Midnight.AddSeconds(-1)));
+        await coordinator.ProcessAsync(TestReport.Observation(TestReport.Midnight, "EXCEL.EXE") with
+        { Url = null, Browser = null, Application = "Microsoft Excel", Document = "Anggaran.xlsx" });
+        var report = Assert.Single(store.Reports);
+        Assert.Equal(TestReport.Midnight, report.StatePeriods[^1].End);
+        Assert.Equal(TestReport.Midnight, report.ActivityPeriods.Single().End);
+        var snapshot = coordinator.CreateSnapshot(TestReport.Midnight.AddSeconds(5));
+        Assert.Equal("EXCEL.EXE", snapshot.ActivityPeriods.Single().App);
+        Assert.Equal(5, snapshot.ActivityPeriods.Single().DurationSeconds);
+    }
+
+    [Fact]
+    public async Task PrivacyPadaCoordinator_MenghapusUrlJudulDanDokumen()
+    {
+        var store = new MemoryStore();
+        var coordinator = new MonitoringCoordinator(TestReport.Context with { PrivacyMode = true }, new MonitoringOptions(), store);
+        var observation = TestReport.Observation(TestReport.Midnight.AddSeconds(-1), "WINWORD.EXE") with
+        { WindowTitle = "Laporan - Word", Application = "Microsoft Word", Document = "Laporan.docx" };
+        await coordinator.ProcessAsync(observation);
+        await coordinator.ProcessAsync(observation with { Timestamp = TestReport.Midnight.AddSeconds(1) });
+        var json = DailyReportSerializer.Serialize(store.Reports.Single());
+        Assert.DoesNotContain("Laporan", json, StringComparison.Ordinal);
+        Assert.DoesNotContain("https://", json, StringComparison.Ordinal);
+        Assert.Empty(store.Reports.Single().Summary.TotalsByUrl);
+        Assert.Empty(store.Reports.Single().Summary.TotalsByDocument);
+    }
+
     private sealed class MemoryStore : IDailyReportStore
     {
         public List<DailyActivityReport> Reports { get; } = [];

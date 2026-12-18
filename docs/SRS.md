@@ -1,6 +1,7 @@
 # SRS — Aplikasi Monitoring Kantor
 
-**Status:** desain Milestone 2 (Tugas 2 rencana) untuk persetujuan implementasi.  
+**Status:** Milestone 2 terimplementasi; build/test lokal lulus, CI remote menunggu push.
+
 **Kontrak output:** `docs/JSON-SCHEMA.md`, JSON v1 final.
 
 ## 1. Tujuan dan Ruang Lingkup
