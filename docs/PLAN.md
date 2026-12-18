@@ -1,84 +1,89 @@
-# PLAN — Milestone 2: Core Domain & Storage
+# PLAN — Milestone 3: Ekstensi Browser (Tugas 3)
 
-## 1. Tujuan
+## 1. Tujuan dan Status
 
-Mengimplementasikan Tugas 2 berdasarkan dokumen Rencana & Eksekusi dan JSON v1:
-Core domain, aggregator, storage JSON harian, rollover tengah malam, collector
-Windows, mode debug Agen sementara, dan unit test xUnit.
+Membangun ekstensi Manifest V3 Chrome/Edge dan WebExtension Firefox yang mengirim
+URL lengkap tab aktif serta sinyal streaming Google Meet ke Agen melalui native
+messaging. Milestone ini mencakup native host, transport browser-host → Agen,
+cache state, integrasi observasi, dan test; jalur Agen → Service → JSON tetap
+Tugas 6.
 
-`activity_logger.py` tidak tersedia. Implementasi bukan port literal dan DoD tidak
-lagi membandingkan output dengan Python. Uji manual Windows **ditunda serta bukan
-syarat selesai Milestone 2**.
+**Status:** dokumen desain disiapkan pada cabang
+`feature/milestone-3-browser-extension` dan menunggu persetujuan pengguna.
+Implementasi belum dimulai. JSON v1 tetap final dan tidak berubah.
 
-Dokumen acuan yang disetujui: `docs/SRS.md`, `docs/ARCHITECTURE.md`, dan
-`docs/JSON-SCHEMA.md`. Rencana ini menggantikan rencana finalisasi JSON Milestone 1.
-
-**Status pelaksanaan:** implementasi dan verifikasi lokal selesai pada Debug dan
-Release. Push branch serta verifikasi CI remote menunggu persetujuan pengguna.
+Dokumen acuan: dokumen Rencana & Eksekusi bagian 4, 5, dan 8 Tugas 3;
+`docs/SRS.md`; `docs/ARCHITECTURE.md`; `docs/BROWSER-IPC.md`; serta
+`docs/JSON-SCHEMA.md`.
 
 ## 2. Keputusan Desain
 
-- Library `MonitoringKantor.Core` berisi business logic platform-neutral; Win32,
-  registry, dan filesystem konkret berada di adapter.
-- Summary dihitung dari periode final sehingga detail dan agregat tidak berbeda;
-  `DailyReportValidator` menjadi satu-satunya validator invariant laporan.
-- `MonitoringOptions.IdleThresholdMinutes` berdefault 15 dan harus positif; mode
-  debug dapat menimpanya dengan `--idle-threshold-minutes <menit>`.
-- State/activity dipotong pada setiap midnight lokal; hari lengkap berjumlah 86400
-  detik dan tidak mengarang periode masa depan saat proses berhenti.
-- Writer memvalidasi laporan, memakai `System.Text.Json`, atomic temp-file replace,
-  `SemaphoreSlim`, dan `CancellationToken`.
-- Privasi menghapus judul/URL/dokumen sebelum agregasi; agregat URL/dokumen kosong.
+- Cabang dibuat dari `4676fda` (`feature/milestone-2-core-storage`), bukan `main`
+  (`586dc4d`), karena tiga commit Milestone 2 belum di-merge dan menjadi dependensi.
+- Gunakan `runtime.connectNative` dengan port persisten. Browser meluncurkan
+  `MonitorAgent.NativeHost`, adapter terpisah yang meneruskan pesan ke satu proses
+  Agen melalui named pipe per-SID dengan `CurrentUserOnly`.
+- Pesan protokol v1 adalah full snapshot berversi, ber-ID sesi, dan ber-sequence;
+  bukan antrean delta historis. Snapshot terbaru disimpan di `storage.session` dan
+  dikirim ulang setelah reconnect. Tidak ada klaim zero data loss.
+- Framing UTF-8 JSON memakai panjang 32-bit little-endian dan batas 1 MiB. Stdout
+  native host hanya untuk protokol; diagnostik ke stderr/log tanpa payload URL.
+- Agen memberi timestamp saat sampling dan memakai TTL berbasis elapsed time.
+  Timestamp browser hanya diagnostik. State kedaluwarsa tidak dipakai.
+- URL aktif hanya dipakai jika nama proses foreground cocok dengan browser pada
+  pesan. Bila tidak cocok/tidak segar, observasi jatuh ke aplikasi Win32 biasa.
+- Deteksi Meet dibatasi ke top-level `https://meet.google.com/*`. MAIN-world
+  observer membaca metadata `RTCPeerConnection.getStats()` melalui jembatan
+  isolated world; kenaikan byte/paket `outbound-rtp` audio/video menjadi sinyal
+  streaming. `tab.audible` tidak dipakai. Tidak ada isi media/percakapan.
+- Minimum Chrome/Edge 111 dan Firefox 128 untuk `content_scripts.world: MAIN`.
+- Satu observasi JSON v1 hanya punya satu activity utama. Prioritas sinyal rapat:
+  Zoom spesifik, Meet spesifik, lalu Capability Access Manager umum. Durasi rapat
+  adalah irisan waktu, bukan penjumlahan antar-sumber.
+- Tidak ada package runtime pihak ketiga baru. Test JavaScript memakai
+  `node:test`; test C# memakai xUnit yang sudah digunakan.
+- Force-install/policy, manifest registry produksi, path final, dan ID publik final
+  disiapkan installer Tugas 8. Milestone 3 hanya menyediakan template/petunjuk dev.
 - Mode debug opt-in hanya pada build Debug dan menulis ke
   `%LOCALAPPDATA%\MonitoringKantor\Debug`; Release tidak menulis dari Agen.
 - Folder produksi tetap `C:\ProgramData\MonitoringKantor\Data\`. Installer Tugas 8
   membuat ACL admin-only; Milestone 2 tidak mengklaim ACL selesai.
-- Tidak ada package pihak ketiga baru dan tidak ada perubahan kontrak JSON v1.
 
-## 3. Perubahan Berkas/Proyek
+## 3. Perubahan Berkas/Proyek Setelah Disetujui
 
 ### Baru
 
-- `src/MonitoringKantor.Core/MonitoringKantor.Core.csproj`
-- Domain: tipe monitoring, observasi, periode, laporan, factory/aggregator, dan
-  `DailyReportValidator`.
-- Collection: interface collector/clock dan `MonitoringCoordinator`.
-- Storage: serializer, interface store, validator, dan writer atomik.
-- `tests/MonitoringKantor.Core.Tests/` beserta test domain/storage/rollover.
+- `src/MonitoringKantor.Browser/`: DTO protocol v1, serializer/validator, framing,
+  state cache, TTL/elapsed clock, dan abstraksi transport yang testable.
+- `src/MonitorAgent.NativeHost/`: executable native messaging, pipe client,
+  heartbeat/ping, reconnect dengan bounded backoff, dan diagnostik stderr.
+- `tests/MonitoringKantor.Browser.Tests/`: test kontrak, framing, cache, concurrency,
+  malformed input, cancellation, dan reconnect.
+- `src/Extension/shared/`: logika tab/native port/snapshot dan pelacak statistik
+  WebRTC murni; `chrome/`, `edge/`, dan `firefox/` menjadi varian tipis.
+- Content script MAIN-world dan isolated-world bridge khusus Meet.
+- Template host manifest per browser serta petunjuk registrasi development.
+- `tests/Extension.Tests/`: test JavaScript `node:test` dengan fake API browser.
+- `docs/BROWSER-IPC.md`: kontrak protocol v1 (ditulis pada tahap desain).
 
 ### Diubah
 
-- `monitoring-kantor.sln`: tambahkan Core dan Core.Tests.
-- `src/MonitorAgent/`: adapter Win32/registry/Office dan mode debug opt-in.
-- `src/MonitorService/`: referensi Core saja; tanpa integrasi Service penuh.
-- `tests/MonitorAgent.Tests/`: test parser/adapter murni dengan fake boundary.
-- `.github/workflows/ci.yml`: trigger branch dan matrix konfigurasi.
-- `README.md`/`CATATAN.md`: hapus status placeholder/TODO port Python yang usang
-  dan catat hasil verifikasi setelah implementasi.
+- `monitoring-kantor.sln`: tambahkan library/native host/test Milestone 3.
+- `src/MonitorAgent/`: pipe server per-SID, penerima snapshot, cache, komposisi
+  foreground/URL/Meet, serta receiver pada Debug/Release. Release hanya menerima
+  dan memvalidasi transport; pelaporan produksi tetap menunggu Tugas 6.
+- `tests/MonitorAgent.Tests/`: fake cache/clock/collector untuk pemetaan browser,
+  fallback, prioritas rapat, privasi, dan shutdown.
+- `.github/workflows/ci.yml`: tambahkan cabang Milestone 3 dan job JavaScript.
+- `README.md`/`CATATAN.md`: petunjuk build/uji serta status hasil implementasi.
 
-`docs/JSON-SCHEMA.md` dan contoh v1 tidak diubah kecuali ditemukan ketidaksesuaian;
-perubahan kontrak memerlukan persetujuan terpisah.
+`docs/JSON-SCHEMA.md` dan contoh v1 tidak diubah. Tidak ada perubahan Service,
+storage, atau domain yang diperlukan selain komposisi field observasi yang tersedia.
 
 ## 4. CI Wajib
 
-Ubah trigger push agar mencakup:
-
-```yaml
-push:
-  branches:
-    - main
-    - feature/milestone-2-core-storage
-```
-
-Pull request ke `main` tetap memicu CI. Gunakan matrix:
-
-```yaml
-strategy:
-  matrix:
-    configuration: [Debug, Release]
-```
-
-Restore sekali per job matrix, lalu build dan test dengan konfigurasi yang sama:
+Tambahkan push trigger `feature/milestone-3-browser-extension` dan pertahankan PR
+ke `main`. Job .NET tetap memakai matrix Debug/Release pada `windows-latest`:
 
 ```powershell
 dotnet restore
@@ -86,70 +91,90 @@ dotnet build --no-restore --configuration ${{ matrix.configuration }}
 dotnet test --no-build --configuration ${{ matrix.configuration }}
 ```
 
-Kedua job wajib lulus pada `windows-latest`. Debug memastikan mode sementara
-terkompilasi; Release memastikan produksi tetap valid tanpa mode tersebut.
+Job ekstensi menjalankan validasi manifest/package dan `node --test` dengan Node
+LTS melalui `actions/setup-node`. Tidak ada `npm install` atau dependency runtime
+baru. CI hanya menjadi hijau setelah push yang disetujui; tahap desain tidak push.
 
 ## 5. Langkah Implementasi Setelah Persetujuan
 
-1. Buat branch `feature/milestone-2-core-storage` dari `main`; pastikan status awal
-   hanya berisi perubahan dokumen desain yang telah disetujui.
-2. Commit dokumentasi secara terpisah dengan Conventional Commit `docs:`.
-3. Tambahkan Core dan Core.Tests ke solution. Implementasikan immutable domain,
-   validasi periode, factory/agregat, dan aturan privasi; jalankan test modul.
-4. Implementasikan coordinator dan rollover berbasis clock/timezone eksplisit;
-   tambahkan test transisi serta multi-day rollover lalu jalankan test.
-5. Implementasikan serializer dan writer atomik; test round-trip contoh v1,
-   concurrency, cancellation, cleanup, dan error I/O lalu jalankan test.
-6. Tambahkan adapter Windows dan parser Office pada Agen. Tambahkan mode debug
-   opt-in dengan conditional compilation tanpa menarik IPC/Service ke milestone ini.
-7. Terapkan trigger branch dan matrix Debug/Release pada workflow CI. Pastikan
-   mode debug tidak tersedia pada Release melalui test/build.
-8. Perbarui README/CATATAN yang usang. Jalankan `dotnet build` dan `dotnet test`
-   untuk Debug dan Release bila SDK tersedia; saat ini `dotnet` tidak tersedia di
-   lingkungan Linux ini.
-9. Commit tiap langkah logis. Jangan push tanpa persetujuan pengguna. Setelah push
-   disetujui, verifikasi kedua job CI branch hingga hijau dan laporkan hasilnya.
-10. Berhenti setelah DoD otomatis terpenuhi dan minta konfirmasi sebelum Milestone 3.
+1. Pengguna mengubah Reasoning Effort ke **Medium**. Pastikan cabang tetap dari
+   `4676fda` + commit dokumentasi dan working tree bersih.
+2. Tambahkan `MonitoringKantor.Browser` dan test DTO/framing/validasi/cache. Jalankan
+   test modul sebelum menambahkan adapter OS.
+3. Implementasikan `MonitorAgent.NativeHost` dan pipe server Agen dengan multi-client,
+   heartbeat, backoff, cancellation, serta error berkonteks. Uji dengan stream/pipe
+   fake dan in-memory; jangan menulis JSON produksi dari Agen.
+4. Bangun shared extension logic dan tiga varian browser. Implementasikan event tab,
+   full snapshot, native port, `storage.session`, ping/reconnect, serta test JS.
+5. Implementasikan MAIN-world Meet observer dan isolated bridge. Uji state tracker
+   dengan fake `getStats`: baseline, counter naik/tetap/reset, stale, close, dan error.
+6. Komposisikan cache dengan `WindowsMonitoringCollector` dan mode debug Agen.
+   Tambahkan test foreground match/mismatch, TTL, prioritas rapat, fallback, privasi,
+   dan regresi rollover/agregat Core.
+7. Sediakan template manifest dan petunjuk registrasi dev dengan ID/path eksplisit.
+   Jangan menambahkan installer, force-install, atau konfigurasi produksi palsu.
+8. Tambahkan CI cabang/job JS dan perbarui README/CATATAN. Jalankan build/test Debug
+   dan Release memakai `/tmp/monitoring-kantor-dotnet/dotnet`, lalu `node --test`.
+9. Commit tiap langkah logis dengan Conventional Commits. Jangan push tanpa
+   persetujuan. Setelah push disetujui, periksa semua job CI hingga hijau.
+10. Sediakan checklist uji Windows dan hentikan milestone untuk verifikasi manusia.
+    Jangan menyatakan DoD Tugas 3 selesai sebelum hasil browser nyata diterima.
 
-Sebelum fase coding, pengguna perlu mengubah Reasoning Effort ke **Medium** melalui
-dropdown model sesuai aturan proyek.
+## 6. Verifikasi dan Definisi Selesai
 
-## 6. Verifikasi dan DoD
+### Otomatis
 
-- Semua test domain, agregasi, privasi, rollover, serializer, dan writer lulus.
-- Contoh JSON v1 dapat dibaca/ditulis tanpa mengubah field atau merusak total.
-- State kontinu 86400 detik, activity hanya dalam active, dan rapat tidak dihitung
-  ganda; observasi lintas beberapa hari dipotong pada setiap midnight.
-- Tidak ada periode nol/negatif, penulisan parsial, race writer, atau catch kosong.
-- Build dan test CI Windows lulus pada **Debug dan Release**, termasuk push ke
-  `feature/milestone-2-core-storage`.
-- Mode debug hanya tersedia pada Debug; output produksi tetap tanggung jawab Service.
-- Tidak ada klaim port Python, zero data loss, ACL installer, IPC, atau uji manual.
+- Semua test Milestone 2 tetap lulus; JSON v1/example tidak berubah.
+- Test protocol mencakup fragmentasi, multi-frame, UTF-8, 1 MiB, EOF parsial,
+  malformed data, versi/sequence, multi-client, heartbeat, TTL, dan cancellation.
+- Test JS mencakup semua event tab, null/clear state, coalescing, reconnect, dan
+  statistik outbound RTP. Tidak ada klaim deteksi dari `audible` saja.
+- Test Agen membuktikan browser/foreground mapping, fallback tanpa URL lama,
+  prioritas rapat, timestamp Agen, privasi, dan graceful shutdown.
+- Build/test Debug dan Release lulus lokal dan CI Windows; test ekstensi juga hijau.
 
-Uji manual PC Windows bukan penghambat penyelesaian Milestone 2 dan akan dilakukan
-pengguna setelah aplikasi jadi.
+### Manual pada PC Windows (wajib untuk DoD Tugas 3)
+
+- Chrome, Edge, dan Firefox: buka/ganti/navigasikan tab dengan query + fragment dan
+  pastikan Agen debug menerima URL lengkap, judul, serta nama browser yang benar.
+- Buka Meet nyata: baseline tanpa streaming tidak aktif; pengiriman audio/video
+  terdeteksi; berhenti/menutup tab menghapus sinyal; idle tetap dikecualikan selama
+  sinyal segar. Uji Meet di background dan pastikan tidak ada durasi ganda.
+- Matikan/hidupkan Agen atau putuskan host: state lama kedaluwarsa dan snapshot
+  terbaru pulih setelah reconnect. Tidak ada proses collector Agen tambahan.
+- Uji mode privat dan pastikan URL/judul tidak muncul pada snapshot JSON debug.
+
+Uji manual tidak mencakup force-install/ACL (Tugas 8) atau laporan Service (Tugas 6).
 
 ## 7. Risiko dan Mitigasi
 
-- **Interpretasi tanpa sumber Python:** gunakan JSON v1 sebagai oracle dan test contoh
-  resmi; dokumentasikan bahwa kesetaraan Python tidak dapat diverifikasi.
-- **Rollover menggandakan/menghilangkan waktu:** satu koordinator memotong state dan
-  activity pada batas yang sama; test multi-day dan exact-midnight.
-- **Data privat bocor lewat agregat:** sanitasi sebelum factory/agregasi, bukan hanya
-  pada serializer; test field detail dan summary.
-- **File rusak karena crash/parallel write:** temp file pada volume sama, flush,
-  atomic replace, dan semaphore. Zero data loss tetap di luar cakupan sampai Tugas 7.
-- **Mode debug menjadi jalur produksi:** conditional compilation, opt-in CLI, path
-  `%LOCALAPPDATA%`, test Release, dan penghapusan setelah Tugas 6.
-- **CI hanya menguji sebagian:** trigger eksplisit branch fitur dan matrix wajib
-  Debug/Release; periksa kedua hasil sebelum menyatakan milestone selesai.
-- **ACL dianggap selesai terlalu dini:** pisahkan writer dari installer dan jadwalkan
-  test akun pegawai biasa pada Tugas 8.
+- **Perubahan internal Meet/API browser:** origin dibatasi, observer gagal menjadi
+  tidak tersedia, statistik diuji dengan fake, dan uji nyata tiga browser wajib.
+- **MAIN-world observer mengganggu halaman:** forwarding API harus transparan,
+  tidak membaca konten, dan kegagalan diberi diagnostik tanpa menelan error.
+- **URL salah profil/foreground:** kunci browser + freshness + foreground matching;
+  multi-profile dinyatakan di luar cakupan, bukan ditebak.
+- **Rapat terjebak aktif:** freshness pengukuran 20 detik, snapshot TTL 45 detik,
+  cache kosong saat restart, dan full-state clear pada tab close.
+- **Service worker/host berhenti:** port persisten, ping 15 detik, bounded backoff,
+  `storage.session`, serta resync penuh; tidak ada jaminan untuk event saat offline.
+- **Kebocoran data lewat log:** jangan log payload URL/title; sanitizer Core tetap
+  menjadi batas sebelum agregasi dan output.
+- **M3 bercampur dengan Tugas 6/8:** review diff harus menolak pipe Agen → Service,
+  penulisan Service/JSON produksi, installer, ACL, dan force-install.
 
 ## 8. Batas yang Tidak Dikerjakan
 
-Named Pipe, native messaging nyata, ekstensi browser, Service lifecycle penuh,
-peluncuran/pengawasan Agen, pengamanan monotonic terhadap perubahan jam, retensi file,
-ACL installer, auto-restart, force-install ekstensi, Remote Desktop/multi-user,
-antivirus, dan uji manual Windows.
+Named Pipe Agen → Service, Service lifecycle penuh, peluncuran/pengawasan Agen,
+pengamanan jam monotonic, retensi file, installer/ACL, auto-restart, force-install,
+Remote Desktop/multi-user, beberapa profil browser yang ambigu, incognito/private
+browsing, antivirus, zero data loss, dan jaminan remote media diterima.
+
+## 9. Git dan Persetujuan
+
+Cabang Milestone 3 adalah `feature/milestone-3-browser-extension`, dibuat dari
+`4676fda`. Tahap desain hanya menghasilkan commit `docs:`. Implementasi menunggu
+persetujuan eksplisit dan Reasoning Effort **Medium**. Tidak ada push tanpa
+persetujuan. Saat PR, merge Milestone 2 lebih dahulu atau gunakan stacked PR;
+retarget PR Milestone 3 ke `main` setelah Milestone 2 ter-merge.
 

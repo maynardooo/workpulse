@@ -1,19 +1,23 @@
 # ARCHITECTURE — Aplikasi Monitoring Kantor
 
-**Status:** Milestone 2 terimplementasi; build/test lokal lulus, CI remote menunggu push.
+**Status:** Milestone 2 selesai pada `4676fda` dengan CI hijau; desain Milestone 3
+menunggu persetujuan implementasi. Bagian Milestone 3 belum menyatakan kode selesai.
 
-**Referensi:** `docs/SRS.md` dan kontrak `docs/JSON-SCHEMA.md` v1.
+**Referensi:** `docs/SRS.md`, kontrak `docs/JSON-SCHEMA.md` v1, dan usulan
+`docs/BROWSER-IPC.md` untuk transport browser.
 
 ## 1. Prinsip dan Batas Komponen
 
 Solusi akhir tetap tiga komponen: Windows Service sebagai penjaga/penulis,
 Agen pada sesi pegawai sebagai collector, dan ekstensi browser sebagai sumber URL
 serta sinyal Meet. Core library memisahkan business logic dari API Windows.
+Native host adalah adapter transport milik Agen, bukan komponen bisnis keempat.
 
 ```mermaid
 graph TD
-    E[Ekstensi browser<br/>Tugas 3] -->|native messaging / loopback| A[MonitorAgent]
-    A -->|Named Pipe<br/>Tugas 6| S[MonitorService<br/>Session 0 / SYSTEM]
+    E[Ekstensi browser<br/>Tugas 3] -->|native messaging persisten| H[MonitorAgent.NativeHost]
+    H -->|named pipe CurrentUserOnly<br/>browser-host ke Agen| A[MonitorAgent]
+    A -->|Named Pipe<br/>Tugas 6, di luar Milestone 3| S[MonitorService<br/>Session 0 / SYSTEM]
     A --> C[MonitoringKantor.Core]
     S --> C
     C --> W[DailyReportWriter]
@@ -22,9 +26,11 @@ graph TD
     W -. dipakai Service pada integrasi Tugas 6 .-> D
 ```
 
-Trust boundary berada antara proses pengguna (ekstensi/Agen) dan Service SYSTEM.
-Pesan pengguna tidak boleh memilih path output produksi. Core tidak mengetahui
-Named Pipe, Win32, registry, atau identity pengguna.
+Trust boundary berada antara proses pengguna (ekstensi/native host/Agen) dan
+Service SYSTEM. Pesan pengguna tidak boleh memilih path output produksi. Core
+tidak mengetahui Named Pipe, native messaging, WebRTC, Win32, registry, atau
+identity pengguna. Pipe browser-host → Agen memakai identitas pengguna interaktif;
+pipe Agen → Service pada Tugas 6 memiliki trust boundary dan desain tersendiri.
 
 ## 2. Struktur Proyek
 
@@ -43,7 +49,14 @@ src/MonitoringKantor.Core/
     ├── IDailyReportStore.cs
     ├── DailyReportWriter.cs
     └── DailyReportSerializer.cs
+src/MonitoringKantor.Browser/       # usulan M3: DTO, framing, cache, validasi
+src/MonitorAgent.NativeHost/       # usulan M3: stdin/stdout ↔ pipe client
+src/MonitorAgent/                  # M3: pipe server + komposisi observasi
+src/Extension/                     # M3: shared logic + varian browser + template
 tests/MonitoringKantor.Core.Tests/
+tests/MonitoringKantor.Browser.Tests/ # usulan M3
+tests/MonitorAgent.Tests/
+tests/Extension.Tests/             # usulan M3: node:test
 ```
 
 `MonitorAgent` dan `MonitorService` mereferensikan Core. Proyek test baru juga
@@ -75,7 +88,8 @@ Adapter Agen mengisolasi:
 - `GetLastInputInfo` untuk idle;
 - pembacaan nama dokumen dari judul Office tanpa isi dokumen;
 - registry Capability Access Manager/sinyal Zoom;
-- kontrak penerima URL dan Meet yang transportnya dibangun pada Tugas 3.
+- penerimaan URL dan Meet melalui native messaging Tugas 3, dipisahkan dari Win32
+  dan dari domain Core.
 
 `MonitoringCoordinator` menerima observasi berurutan. Observasi sama memperpanjang
 periode terbuka; perubahan menutup periode lama pada timestamp baru dan membuka
@@ -179,12 +193,77 @@ dijalankan untuk setiap konfigurasi dengan `--configuration ${{ matrix.configura
 dan `--no-restore`/`--no-build` yang sesuai.
 
 Kedua konfigurasi wajib hijau. Ini memastikan kode mode debug terkompilasi sekaligus
-membuktikan Release tetap dapat dibangun dan diuji tanpa mode tersebut.
+membuktikan Release tetap dapat dibangun dan diuji tanpa mode tersebut. Pada
+implementasi Milestone 3, trigger ditambah untuk `feature/milestone-3-browser-extension`
+dan job terpisah menjalankan validasi ekstensi serta `node --test` dengan Node LTS.
 
 ## 12. Keputusan yang Ditunda
 
-Protokol Named Pipe/native messaging, Service lifecycle/session API penuh,
-peluncuran dan heartbeat Agen, pengamanan jam monotonic, retensi file, ACL installer,
-auto-restart, force-install ekstensi, serta uji manual Windows. Tidak ada desain
-atau implementasi tugas tersebut yang dianggap selesai di Milestone 2.
+Protokol Named Pipe Agen → Service, Service lifecycle/session API penuh, peluncuran
+dan heartbeat Agen, pengamanan jam monotonic, retensi file, ACL installer,
+auto-restart, force-install/registrasi produksi ekstensi, serta uji manual Windows.
+Desain native messaging browser-host → Agen ditetapkan pada bagian berikut, tetapi
+implementasinya menunggu persetujuan Milestone 3.
+
+## 13. Ekstensi Browser — Desain Milestone 3
+
+Logic bersama menangani event tab/windows, native port, snapshot, sequence, session
+storage, dan state Meet. Varian Chrome, Edge, dan Firefox hanya menyediakan manifest,
+namespace API, identitas browser, serta manifest host yang sesuai. Edge tidak boleh
+dilaporkan sebagai `chrome` hanya karena memakai API Chromium.
+
+Background mengumpulkan full snapshot pada `tabs.onActivated`, `tabs.onUpdated`,
+`tabs.onRemoved`, `windows.onFocusChanged`, startup/install, perubahan Meet, ping,
+dan reconnect. `active_tab: null` serta array Meet kosong adalah state nyata yang
+harus dikirim agar entri lama terhapus. Snapshot terakhir disimpan di
+`storage.session`, dikoaleskan, dan tidak menjadi arsip permanen.
+
+Native messaging memakai port persisten. Chrome/Edge minimum 111 dan Firefox 128
+dipilih karena dukungan `content_scripts.world: MAIN`; native host menjaga resync
+sehingga desain tidak bergantung pada timer background yang dapat ditunda.
+
+## 14. Deteksi Streaming Meet
+
+Observer MAIN world hanya berjalan pada top-level Meet dan membungkus akses
+`RTCPeerConnection` tanpa mengubah isi media. State tracker membandingkan statistik
+`outbound-rtp` setiap 5 detik: sampel pertama adalah baseline, counter yang naik
+menandakan pengiriman, dan entri berusia lebih dari 20 detik dihapus. Counter reset,
+peer connection baru/close, dan error tidak diwariskan sebagai rapat aktif.
+
+Bridge isolated world memvalidasi pesan metadata dan meneruskannya ke background.
+Tidak ada pembacaan DOM percakapan, SDP, identitas peserta, audio, atau video.
+`tab.audible` tidak digunakan. Sinyal berarti browser mengirim byte/paket media,
+bukan bukti penerimaan oleh remote. Detail protokol berada di `docs/BROWSER-IPC.md`.
+
+## 15. Native Host, Pipe, dan Cache
+
+`MonitoringKantor.Browser` adalah library platform-neutral untuk DTO, framing,
+validasi, sequence, cache, dan elapsed-time freshness. `MonitorAgent.NativeHost`
+adalah executable adapter stdin/stdout ↔ pipe. Agen memiliki pipe server per-SID
+dengan `CurrentUserOnly` dan menerima beberapa client tanpa membuat collector baru.
+
+Native host mengirim ping tiap 15 detik, meneruskan snapshot, dan melakukan bounded
+backoff saat Agen tidak tersedia. Cache Agen mengosongkan state saat restart dan
+menganggap snapshot kedaluwarsa setelah 45 detik. Framing maksimum 1 MiB; malformed
+frame/JSON/field menghasilkan error berkonteks dan koneksi rusak ditutup. Stdout
+hanya untuk frame, log tidak memuat URL/title, dan semua loop mendukung cancellation.
+Receiver tersedia pada Agen Debug dan Release. Release dapat menerima serta
+memvalidasi snapshot untuk acceptance transport, tetapi tetap tidak menulis laporan
+atau dianggap sebagai jalur produksi selesai; komposisi pelaporan menunggu Tugas 6.
+
+## 16. Komposisi Observasi dan Pengujian
+
+`WindowsMonitoringCollector` tetap menjadi satu-satunya pembaca foreground/idle.
+Komponen browser hanya memperkaya hasilnya: URL dipakai bila executable foreground
+cocok dengan browser dan state segar; jika tidak, hasil kembali ke aktivitas Win32.
+Meet segar mengecualikan idle dan menjadi activity meeting dengan URL tab Meet itu
+sendiri. Prioritas Zoom → Meet → Capability Access Manager mencegah hitungan ganda
+pada model satu activity per observasi. Timestamp tetap dari Agen.
+
+Test library memakai stream dan elapsed clock palsu; test Agen memakai fake cache
+serta adapter Windows. Test JavaScript memakai fake tabs, port, storage, dan RTC
+stats melalui `node:test`. Test ini tidak menggantikan acceptance browser Windows
+nyata. Multi-profile, incognito, fast-user-switching, zero data loss, registrasi
+produksi, force-install, dan Agen → Service tetap di luar desain implementasi M3.
+
 

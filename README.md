@@ -5,9 +5,10 @@ Program pencatatan aktivitas PC pegawai (Windows) dengan hasil akhir
 pencatatan lokal satu PC — server, dashboard, dan penggabungan data
 banyak PC sengaja tidak dibahas.
 
-> **Status: Milestone 2 (Core Domain & Storage) terimplementasi.**
-> Build dan unit test lokal lulus pada Debug dan Release; verifikasi CI branch
-> menunggu push. Kontrak output tetap `docs/JSON-SCHEMA.md` (JSON v1 final).
+> **Status: Milestone 2 selesai pada `4676fda` dengan CI hijau.**
+> Milestone 3 (ekstensi browser/Tugas 3) sedang dalam tahap desain pada
+> `docs/PLAN.md`; implementasinya menunggu persetujuan. Kontrak output tetap
+> `docs/JSON-SCHEMA.md` (JSON v1 final).
 
 ## Arsitektur
 
@@ -79,6 +80,8 @@ Binary hasil build:
 ├── src/
 │   ├── MonitorService/          # Windows Service (Session 0)
 │   ├── MonitorAgent/            # Agen sesi pegawai + collector Windows
+│   ├── MonitorAgent.NativeHost/ # Rancangan M3: adapter native messaging
+│   ├── MonitoringKantor.Browser/ # Rancangan M3: kontrak/cache browser IPC
 │   ├── MonitoringKantor.Core/   # Domain, rollover, serializer, JSON writer
 │   └── Extension/
 │       ├── chrome/              # Manifest V3 + background.js
@@ -87,10 +90,14 @@ Binary hasil build:
 ├── tests/
 │   ├── MonitorService.Tests/    # xUnit Service
 │   ├── MonitorAgent.Tests/      # xUnit parser/konfigurasi Agen
+│   ├── MonitoringKantor.Browser.Tests/ # Rancangan M3: xUnit browser IPC
+│   ├── Extension.Tests/         # Rancangan M3: node:test ekstensi
 │   └── MonitoringKantor.Core.Tests/ # xUnit domain/storage/rollover
 ├── docs/
-│   ├── SRS.md                   # Kebutuhan Milestone 2
-│   ├── ARCHITECTURE.md          # Desain Core, Agen, Service, dan storage
+│   ├── SRS.md                   # Kebutuhan sistem dan Milestone 3
+│   ├── ARCHITECTURE.md          # Desain Core, Agen, Service, dan browser IPC
+│   ├── PLAN.md                  # Rencana Milestone 3 (menunggu persetujuan)
+│   ├── BROWSER-IPC.md           # Usulan protokol ekstensi → Agen v1
 │   ├── JSON-SCHEMA.md           # Kontrak final JSON v1
 │   └── example-2026-12-18.json  # Contoh JSON satu hari (data fiktif)
 ├── .clinerules                  # Standar proyek untuk Cline
