@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
+  <Fragment>
+    <Binary Id="InstallerCustomActions" SourceFile="$(var.Installer.Tests.TargetPath)" />
+
+    <CustomAction
+        Id="SetAclOnDataFolder"
+        BinaryKey="InstallerCustomActions"
+        DllEntry="SetAclOnDataFolder"
+        Execute="deferred"
+        Return="check"
+        Impersonate="no" />
+
+    <CustomAction
+        Id="SetAclOnLogsFolder"
+        BinaryKey="InstallerCustomActions"
+        DllEntry="SetAclOnLogsFolder"
+        Execute="deferred"
+        Return="check"
+        Impersonate="no" />
+
+    <CustomAction
+        Id="ApplyBrowserPolicies"
+        BinaryKey="InstallerCustomActions"
+        DllEntry="ApplyBrowserPolicies"
+        Execute="deferred"
+        Return="check"
+        Impersonate="no" />
+
+    <CustomAction
+        Id="RemoveBrowserPolicies"
+        BinaryKey="InstallerCustomActions"
+        DllEntry="RemoveBrowserPolicies"
+        Execute="deferred"
+        Return="check"
+        Impersonate="no" />
+
+    <CustomAction
+        Id="SetServiceRecovery"
+        BinaryKey="InstallerCustomActions"
+        DllEntry="SetServiceRecovery"
+        Execute="deferred"
+        Return="check"
+        Impersonate="no" />
+  </Fragment>
+</Wix>

@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
+  <Package
+      Name="MonitoringKantor"
+      Manufacturer="MonitoringKantor"
+      Version="1.0.0"
+      UpgradeCode="A1B2C3D4-E5F6-4789-A1B2-C3D4E5F67890">
+
+    <MajorUpgrade DowngradeErrorMessage="A newer version of MonitoringKantor is already installed." />
+
+    <Feature Id="ProductFeature" Title="MonitoringKantor" Level="1">
+      <ComponentGroupRef Id="ProductComponents" />
+    </Feature>
+  </Package>
+
+  <Fragment>
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="ProgramFiles64Folder">
+        <Directory Id="INSTALLFOLDER" Name="MonitoringKantor">
+          <Directory Id="DataFolder" Name="Data" />
+        </Directory>
+      </Directory>
+      <Directory Id="ProgramDataFolder">
+        <Directory Id="PROGRAMDATAROOT" Name="MonitoringKantor">
+          <Directory Id="LogsFolder" Name="Logs">
+            <Directory Id="ServiceLogsFolder" Name="Service" />
+          </Directory>
+        </Directory>
+      </Directory>
+    </Directory>
+  </Fragment>
+
+  <Fragment>
+    <ComponentGroup Id="ProductComponents" Directory="INSTALLFOLDER">
+      <Component Id="MonitorServiceExe" Guid="D1E2F3A4-B5C6-4D7E-8F9A-B0C1D2E3F4A5">
+        <File Id="MonitorServiceExe" Source="$(var.MonitorServiceExePath)" KeyPath="yes" />
+      </Component>
+      <Component Id="MonitorAgentExe" Guid="B1C2D3E4-F5A6-4B7C-8D9E-0F1A2B3C4D5E">
+        <File Id="MonitorAgentExe" Source="$(var.MonitorAgentExePath)" KeyPath="yes" />
+      </Component>
+      <Component Id="MonitorAgentNativeHostExe" Guid="C1D2E3F4-A5B6-4C7D-8E9F-0A1B2C3D4E5F">
+        <File Id="MonitorAgentNativeHostExe" Source="$(var.MonitorAgentNativeHostExePath)" KeyPath="yes" />
+      </Component>
+      <Component Id="AppSettingsJson" Guid="E1F2A3B4-C5D6-4E7F-8A9B-0C1D2E3F4A5B">
+        <File Id="AppSettingsJson" Source="$(var.AppSettingsTemplatePath)" KeyPath="yes" />
+      </Component>
+      <Component Id="BrowserExtensionFiles" Guid="F1A2B3C4-D5E6-4F7A-8B9C-0D1E2F3A4B5C">
+        <File Id="BrowserExtensionChrome" Source="$(var.BrowserExtensionChromePath)" KeyPath="yes" />
+        <File Id="BrowserExtensionFirefox" Source="$(var.BrowserExtensionFirefoxPath)" KeyPath="no" />
+        <File Id="BrowserExtensionEdge" Source="$(var.BrowserExtensionEdgePath)" KeyPath="no" />
+      </Component>
+    </ComponentGroup>
+  </Fragment>
+
+  <Fragment>
+    <Component Id="ServiceComponent" Guid="11111111-2222-3333-4444-555555555555">
+      <File Id="ServiceExe" Source="$(var.MonitorServiceExePath)" KeyPath="yes" />
+      <ServiceInstall
+          Id="MonitoringKantorServiceInstaller"
+          Name="MonitoringKantorService"
+          DisplayName="MonitoringKantor Service"
+          Type="ownProcess"
+          ErrorControl="severe"
+          Start="auto"
+          Account="LocalSystem"
+          Arguments=""
+          Description="MonitoringKantor Windows Service" />
+      <ServiceControl
+          Id="MonitoringKantorServiceControl"
+          Name="MonitoringKantorService"
+          Stop="both"
+          Remove="uninstall"
+          Wait="yes" />
+    </Component>
+  </Fragment>
+
+  <Fragment>
+    <CustomActionRef Id="SetAclOnDataFolder" />
+    <CustomActionRef Id="SetAclOnLogsFolder" />
+    <CustomActionRef Id="ApplyBrowserPolicies" />
+    <CustomActionRef Id="RemoveBrowserPolicies" />
+    <CustomActionRef Id="SetServiceRecovery" />
+  </Fragment>
+
+  <Fragment>
+    <InstallExecuteSequence>
+      <Custom Action="SetAclOnDataFolder" After="InstallFinalize">NOT Installed</Custom>
+      <Custom Action="SetAclOnLogsFolder" After="InstallFinalize">NOT Installed</Custom>
+      <Custom Action="ApplyBrowserPolicies" After="InstallFinalize">NOT Installed</Custom>
+      <Custom Action="SetServiceRecovery" After="InstallFinalize">NOT Installed</Custom>
+      <Custom Action="RemoveBrowserPolicies" Before="RemoveFiles">REMOVE~="ALL"</Custom>
+    </InstallExecuteSequence>
+  </Fragment>
+</Wix>
