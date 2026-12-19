@@ -14,11 +14,12 @@ public sealed class FakeAgentWatchdog : IAgentWatchdog
     private readonly ConcurrentDictionary<int, TrackedAgent> _tracked = new();
     private readonly FakeClock _clock;
     private readonly RestartPolicyOptions _restartPolicy;
+    private readonly ConcurrentDictionary<int, DateTimeOffset> _lastHeartbeatByPid = new();
     private bool _isRunning;
 
     public bool IsRunning => _isRunning;
 
-    public FakeAgentWatchdog(FakeClock? clock = null, RestartPolicyOptions? restartPolicy = null)
+    public FakeAgentWatchdog(FakeClock? clock = null, RestartPolicyOptions? restartPolicy = null, HeartbeatOptions? heartbeatOptions = null)
     {
         _clock = clock ?? new FakeClock();
         _restartPolicy = restartPolicy ?? new RestartPolicyOptions();
@@ -121,6 +122,21 @@ public sealed class FakeAgentWatchdog : IAgentWatchdog
         return _tracked.ToDictionary(
             kvp => kvp.Key,
             kvp => kvp.Value.ProcessInfo);
+    }
+
+    public Task UpdateHeartbeatAsync(string sessionId, DateTimeOffset receivedAt, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        foreach (var tracked in _tracked.Values)
+        {
+            if (tracked.ProcessInfo.SessionId.ToString() == sessionId)
+            {
+                _lastHeartbeatByPid[tracked.ProcessInfo.ProcessId] = receivedAt;
+                break;
+            }
+        }
+
+        return Task.CompletedTask;
     }
 
     public void AdvanceTime(TimeSpan amount)

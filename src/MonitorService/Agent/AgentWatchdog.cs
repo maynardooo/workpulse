@@ -15,9 +15,11 @@ public sealed class AgentWatchdog : IAgentWatchdog
 {
     private readonly RestartPolicyOptions _restartPolicy;
     private readonly WatchdogOptions _watchdogOptions;
+    private readonly HeartbeatOptions _heartbeatOptions;
     private readonly IAgentLauncher _launcher;
     private readonly ILogger<AgentWatchdog> _logger;
     private readonly ConcurrentDictionary<int, TrackedAgent> _tracked = new();
+    private readonly ConcurrentDictionary<int, DateTimeOffset> _lastHeartbeatByPid = new();
 
     /// <inheritdoc />
     public bool IsRunning => !_tracked.IsEmpty;
@@ -25,11 +27,13 @@ public sealed class AgentWatchdog : IAgentWatchdog
     public AgentWatchdog(
         IOptions<RestartPolicyOptions> restartPolicy,
         IOptions<WatchdogOptions> watchdogOptions,
+        IOptions<HeartbeatOptions> heartbeatOptions,
         IAgentLauncher launcher,
         ILogger<AgentWatchdog> logger)
     {
         _restartPolicy = restartPolicy?.Value ?? throw new ArgumentNullException(nameof(restartPolicy));
         _watchdogOptions = watchdogOptions?.Value ?? throw new ArgumentNullException(nameof(watchdogOptions));
+        _heartbeatOptions = heartbeatOptions?.Value ?? throw new ArgumentNullException(nameof(heartbeatOptions));
         _launcher = launcher ?? throw new ArgumentNullException(nameof(launcher));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
     }
@@ -94,7 +98,7 @@ public sealed class AgentWatchdog : IAgentWatchdog
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            if (!IsAlive(tracked.ProcessInfo))
+            if (!IsAlive(tracked.ProcessInfo) || IsHeartbeatTimeout(tracked))
             {
                 await TryRestartAsync(tracked, cancellationToken).ConfigureAwait(false);
             }
@@ -105,6 +109,26 @@ public sealed class AgentWatchdog : IAgentWatchdog
     public IReadOnlyDictionary<int, AgentProcessInfo> GetTrackedProcesses()
     {
         return _tracked.ToDictionary(kvp => kvp.Key, kvp => kvp.Value.ProcessInfo);
+    }
+
+    /// <inheritdoc />
+    public Task UpdateHeartbeatAsync(string sessionId, DateTimeOffset receivedAt, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        foreach (var tracked in _tracked.Values)
+        {
+            if (tracked.ProcessInfo.SessionId.ToString() == sessionId)
+            {
+                _lastHeartbeatByPid[tracked.ProcessInfo.ProcessId] = receivedAt;
+                _logger.LogDebug(
+                    "Watchdog: updated heartbeat for PID={ProcessId} SessionId={SessionId} at {ReceivedAt}",
+                    tracked.ProcessInfo.ProcessId, sessionId, receivedAt);
+                break;
+            }
+        }
+
+        return Task.CompletedTask;
     }
 
     /// <summary>
@@ -132,6 +156,27 @@ public sealed class AgentWatchdog : IAgentWatchdog
                 processInfo.ProcessId);
             return false;
         }
+    }
+
+    private bool IsHeartbeatTimeout(TrackedAgent tracked)
+    {
+        if (!_lastHeartbeatByPid.TryGetValue(tracked.ProcessInfo.ProcessId, out var last))
+        {
+            return false;
+        }
+
+        var elapsed = DateTimeOffset.UtcNow - last;
+        if (elapsed <= TimeSpan.FromSeconds(_heartbeatOptions.TimeoutSeconds))
+        {
+            return false;
+        }
+
+        _logger.LogWarning(
+            "Watchdog: heartbeat timeout for PID={ProcessId} SessionId={SessionId} after {Elapsed}",
+            tracked.ProcessInfo.ProcessId,
+            tracked.ProcessInfo.SessionId,
+            elapsed);
+        return true;
     }
 
     /// <summary>

@@ -36,6 +36,11 @@ public interface IAgentWatchdog
     Task CheckAndRestartAsync(CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Memperbarui timestamp heartbeat terakhir untuk Agen yang diketahui.
+    /// </summary>
+    Task UpdateHeartbeatAsync(string sessionId, DateTimeOffset receivedAt, CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Mendapatkan info proses Agent yang diawasi (read-only snapshot).
     /// </summary>
     IReadOnlyDictionary<int, AgentProcessInfo> GetTrackedProcesses();
