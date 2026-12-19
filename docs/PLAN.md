@@ -459,7 +459,8 @@ JSON v1 tidak berubah. Tugas 9 **dikeluarkan** dari desain ini.
 ### 8.8 Langkah Implementasi Setelah Persetujuan
 
 1. Tambah proyek WiX v4 bundle.
-2. Implementasi custom action untuk Service registration/unregistration, ACL folder data/logs, registry policy Chrome/Edge, dan file `policies.json` Firefox.
+2. Catatan build: `src/Installer.Wix` hanya dapat di-build di **Windows** dengan **WiX Toolset v4** terinstal. Jangan masukkan proyek ini ke `monitoring-kantor.sln` agar build Linux tetap hijau. Build MSI dilakukan terpisah di mesin Windows setelah source WiX disetujui.
+3. Implementasi custom action untuk Service registration/unregistration, ACL folder data/logs, registry policy Chrome/Edge, dan file `policies.json` Firefox.
 3. Tambah unit test untuk ACL dan deployment metadata.
 4. Jalankan `dotnet build` dan `dotnet test` Debug/Release.
 5. Commit dengan Conventional Commit `feat:` untuk installer.
@@ -469,6 +470,7 @@ JSON v1 tidak berubah. Tugas 9 **dikeluarkan** dari desain ini.
 
 - **Installation gagal:** logging ke `%TEMP%\MonitoringKantor-Install.log` untuk forensic.
 - **ACL tidak diterapkan:** validasi via unit test dan manual pada PC Windows.
+ - **Build Linux:** proyek WiX tetap berdiri sendiri di `src/Installer.Wix`; tidak ditambahkan ke solution utama agar `dotnet build` di Linux tidak terganggu.
 
 ### 8.10 Batas Tugas 8 dan Kaitan Tugas 9
 
