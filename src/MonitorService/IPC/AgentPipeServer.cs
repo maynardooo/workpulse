@@ -4,7 +4,7 @@ using System.Runtime.Versioning;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using MonitoringKantor.Service.Configuration;
-using MonitoringKantor.Service.IPC.Fakes;
+using System.IO;
 
 namespace MonitoringKantor.Service.IPC;
 
