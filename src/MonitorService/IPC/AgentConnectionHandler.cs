@@ -1,4 +1,6 @@
 using System.IO.Pipelines;
+using System.Text.Json;
+using MonitoringKantor.Browser;
 using Microsoft.Extensions.Logging;
 using MonitoringKantor.Core.Domain;
 using MonitoringKantor.Service.IPC.Fakes;
@@ -110,7 +112,7 @@ public sealed class AgentConnectionHandler
 
 public static class AgentProtocolSerializer
 {
-    private static readonly JsonSerializerOptions Options = new(JsonSerializerOptions.Web)
+    private static readonly JsonSerializerOptions Options = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
         PropertyNameCaseInsensitive = true

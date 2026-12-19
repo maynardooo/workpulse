@@ -29,7 +29,7 @@ public sealed class AgentObservationStore : IAgentObservationStore
         _context = context;
         _options = options;
         _store = store;
-        _jsonOptions = new JsonSerializerOptions(JsonSerializerOptions.Web)
+        _jsonOptions = new JsonSerializerOptions()
         {
             PropertyNameCaseInsensitive = true
         };
