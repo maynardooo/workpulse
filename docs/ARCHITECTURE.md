@@ -1,11 +1,12 @@
 # ARCHITECTURE — Aplikasi Monitoring Kantor
 
-**Status:** Milestone 2 selesai pada `4676fda` dengan CI hijau. Implementasi
-Milestone 3 mengikuti desain ini dan test otomatis lokal lulus; uji runtime Windows,
-CI remote, dan DoD Tugas 3 belum dinyatakan selesai.
+**Status:** Milestone 2 selesai pada `4676fda` dengan CI hijau. Milestone 3 selesai
+di cabang `feature/milestone-3-browser-extension` (HEAD `34ccb1e`) dengan test
+otomatis lokal lulus. Milestone 4 (Tugas 4/5) berada di tahap desain.
 
-**Referensi:** `docs/SRS.md`, kontrak `docs/JSON-SCHEMA.md` v1, dan
-`docs/BROWSER-IPC.md` untuk transport browser.
+**Referensi:** `docs/SRS.md`, kontrak `docs/JSON-SCHEMA.md` v1,
+`docs/BROWSER-IPC.md` untuk transport browser, dan `docs/PLAN.md` untuk rencana
+Milestone 4.
 
 ## 1. Prinsip dan Batas Komponen
 
@@ -266,4 +267,222 @@ serta adapter Windows. Test JavaScript memakai fake tabs, port, storage, dan RTC
 stats melalui `node:test`. Test ini tidak menggantikan acceptance browser Windows
 nyata. Multi-profile, incognito, fast-user-switching, zero data loss, registrasi
 produksi, force-install, dan Agen → Service tetap di luar desain implementasi M3.
+
+## 17. Windows Service — Arsitektur Milestone 4
+
+### 17.1 Jenis Service dan Lifecycle
+
+Service adalah **Worker Service** menggunakan `Microsoft.Extensions.Hosting.WindowsServices`,
+dijalankan sebagai `LocalSystem` (SYSTEM) di **Session 0**. Lifecycle dikelola oleh
+`IHost` / `IHostApplicationLifetime`:
+
+- `StartAsync`: inisialisasi `SessionTracker`, enumerate sesi aktif saat startup,
+  launch Agent untuk sesi yang sudah login.
+- `StopAsync` (graceful shutdown): signal semua Agent via `CTRL_SHUTDOWN_EVENT`,
+  wait max 10s, `TerminateProcess` last resort, flush Serilog, dispose resources.
+- `Pause/Continue`: tidak dipakai M4; recovery via `sc failure` (configured installer T8).
+
+### 17.2 Session Tracking
+
+Session tracking memakai **P/Invoke `WTSAPI32.dll`** dibungkus di `ISessionTracker`:
+
+| Fungsi Win32 | Tujuan |
+|--------------|--------|
+| `WTSRegisterSessionNotification` / `WTSUnRegisterSessionNotification` | Daftar/hapus notifikasi sesi via hidden window |
+| `WTSQueryUserToken(sessionId)` | Dapatkan token user untuk `CreateProcessAsUser` |
+| `WTSEnumerateSessions` | Fallback enumerasi sesi console aktif (poll 30s default) |
+| `WTSFreeMemory` | Bebaskan memori hasil `WTSEnumerateSessions` |
+| `WTSGetActiveConsoleSessionId` | Cepat dapatkan session ID console aktif |
+
+**Event handling:** Karena Worker Service **tidak mewarisi `ServiceBase`**, event
+`WM_WTSSESSION_CHANGE` ditangani oleh **hidden window pada dedicated STA thread
+dengan message loop** (bukan `OnSessionChange`). Event yang diproses (hanya console
+session, Session 1+):
+
+- `WTS_SESSION_LOGON` → launch Agent untuk SID tersebut
+- `WTS_SESSION_LOGOFF` / `WTS_SESSION_LOCK` → signal shutdown polite ke Agent
+- `WTS_SESSION_UNLOCK` / `WTS_CONSOLE_CONNECT` → resume / verify Agent hidup
+- `WTS_SESSION_REMOTE_CONTROL` / `WTS_CONSOLE_DISCONNECT` → track, no action M4
+
+`SessionInfo` berisi: `Sid` (string), `UserName`, `SessionId` (int), `State` (enum:
+`Active`, `Connected`, `ConnectQuery`, `Shadow`, `Disconnected`, `Idle`, `Listen`,
+`Reset`, `Down`, `Init`).
+
+### 17.3 Agent Launcher
+
+`IAgentLauncher` / `AgentLauncher` meluncurkan `MonitorAgent.exe` di user session:
+
+1. `WTSQueryUserToken(sessionId)` → primary token
+2. `DuplicateTokenEx` (jika perlu) → primary token dengan `TOKEN_ASSIGN_PRIMARY`
+3. `CreateEnvironmentBlock(token, false)` → environment block user
+4. `SetTokenInformation(token, TokenIntegrityLevel, Medium)` → integrity Medium
+5. `CreateProcessAsUser` dengan:
+   - `lpApplicationName`: `AgentExePath` dari config
+   - `lpCommandLine`: `MonitorAgent.exe [--agent-id <SID>]`
+   - `lpCurrentDirectory`: `AgentWorkingDir` dari config
+   - `lpEnvironment`: environment block dari langkah 3
+   - `dwCreationFlags`: `CREATE_UNICODE_ENVIRONMENT | CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP`
+     (tanpa `DETACHED_PROCESS` agar `GenerateConsoleCtrlEvent` berfungsi)
+   - `lpStartupInfo` → `STARTUPINFOEX` dengan `PROC_THREAD_ATTRIBUTE_DESKTOP`
+     = `WinSta0\Default`
+6. `DestroyEnvironmentBlock` setelah launch
+7. Simpan `AgentProcessInfo`: PID, SID, StartTime, RestartCount, LastHeartbeat
+
+Semua handle dibungkus `SafeHandle` untuk cleanup deterministik. Error Win32
+(access denied, privilege not held, exe not found) di-log dengan error code dan
+dibungkus exception berkonteks; tidak ada catch kosong.
+
+### 17.4 Watchdog
+
+`IAgentWatchdog` / `AgentWatchdog` memantau proses Agen per SID:
+
+- **Liveness check** (interval `SessionPollIntervalSeconds`, default 30s):
+  - `Process.GetProcessById(pid).HasExited` atau `WaitForExit(0)`
+  - WMI/EventLog query untuk deteksi crash (Application Error, .NET crash)
+- **Restart policy** (exponential backoff):
+  - Base delay 5s, max 5 menit, max 5 attempts/jam per SID
+  - Counter direset per jam (sliding window atau bucket per jam)
+  - Jika melebihi: log error kritis ke EventLog, hentikan restart, butuh intervensi manual
+- **Graceful stop**: `GenerateConsoleCtrlEvent(CTRL_SHUTDOWN_EVENT, pid)`
+  (membutuhkan `CREATE_NEW_PROCESS_GROUP` saat launch), wait max 10s,
+  lalu `TerminateProcess` sebagai last resort.
+- **CancellationToken** dari `IHostApplicationLifetime` dihormati di semua loop.
+
+### 17.5 MonitorWorker (Main Loop)
+
+`MonitorWorker : BackgroundService` mengimplementasikan `ExecuteAsync`:
+
+```text
+Loop (setiap SessionPollIntervalSeconds, cancellable):
+  1. SessionTracker.EnumerateActiveConsoleSessions() → set SID aktif
+  2. Cocokkan dengan daftar Agent hidup:
+     - SID aktif tapi tidak ada Agent → launch (FR-29)
+     - SID tidak aktif tapi Agent hidup → signal shutdown (FR-30)
+  3. Watchdog.CheckAllAgents() → restart bila perlu (FR-32/33)
+  4. Cleanup AgentProcessInfo yang sudah exit dan tidak direstart
+Shutdown:
+  5. Untuk setiap Agent: RequestStop, wait, force terminate
+  6. SessionTracker.Dispose (unregister notification)
+  7. Flush Serilog
+```
+
+### 17.6 Konfigurasi
+
+`appsettings.json` (di folder instalasi Service) dengan binding `IOptions<ServiceOptions>`:
+
+```json
+{
+  "AgentExePath": "C:\\Program Files\\MonitoringKantor\\MonitorAgent.exe",
+  "AgentWorkingDir": "C:\\Program Files\\MonitoringKantor",
+  "RestartPolicy": {
+    "BaseDelaySeconds": 5,
+    "MaxDelaySeconds": 300,
+    "MaxAttemptsPerHour": 5
+  },
+  "SessionPollIntervalSeconds": 30
+}
+```
+
+### 17.7 Logging
+
+Serilog dengan dua sink:
+- **EventLog sink**: Windows Application/System log, source `MonitoringKantorService`
+- **File sink**: rotating file di `%PROGRAMDATA%\MonitoringKantor\Logs\Service\`
+  (folder dibuat Service, rolling interval day, retained 31 files, shared false)
+
+Log **tidak memuat URL, title, meeting_url, document**, atau payload data pengguna.
+Hanya diagnostik lifecycle: service start/stop, session change, agent launch/restart,
+watchdog action, shutdown sequence, error dengan konteks (Win32 error code, SID, path).
+
+## 18. Struktur Proyek — Tambahan Milestone 4
+
+```text
+src/MonitorService/
+├── Configuration/
+│   ├── ServiceOptions.cs
+│   ├── AgentLaunchOptions.cs
+│   ├── RestartPolicyOptions.cs
+│   └── WatchdogOptions.cs
+├── Session/
+│   ├── ISessionTracker.cs
+│   ├── SessionTracker.cs          # P/Invoke WTSAPI32 wrapper
+│   ├── SessionInfo.cs
+│   └── SessionChangeEventArgs.cs
+├── Agent/
+│   ├── IAgentLauncher.cs
+│   ├── AgentLauncher.cs           # CreateProcessAsUser
+│   ├── IAgentWatchdog.cs
+│   ├── AgentWatchdog.cs           # Process liveness + restart policy
+│   └── AgentProcessInfo.cs
+├── MonitorWorker.cs               # BackgroundService main loop
+├── Program.cs                     # DI registration + Serilog
+├── MonitorService.csproj
+└── appsettings.json               # template
+tests/MonitorService.Tests/
+├── SessionTrackerTests.cs
+├── AgentLauncherTests.cs
+├── AgentWatchdogTests.cs
+└── MonitorWorkerIntegrationTests.cs
+```
+
+## 19. Unit Test — Milestone 4
+
+- **SessionTrackerTests**: fake `IWtsApi` untuk sequence logon/logoff/lock/unlock,
+  multiple sessions, console session detection, cleanup on stop, reconnection.
+- **AgentLauncherTests**: fake `IProcessManager` untuk launch dengan token/environment/
+  working dir/command line benar; failure cases (token invalid, exe not found,
+  access denied, CreateProcessAsUser error codes).
+- **AgentWatchdogTests**: fake `IClock` + `IProcessManager` untuk process exit
+  detection, restart backoff sequence, max attempts/hour limit, graceful shutdown
+  wait, cancellation token honored.
+- **MonitorWorkerIntegrationTests**: fake deps untuk startup enumerate, logon→launch,
+  logoff→stop, lock→suspend, unlock→resume, watchdog restart, shutdown sequence.
+- Semua test **tidak memerlukan desktop interaktif CI**; menjalankan di `windows-latest`
+  CI tanpa login interaktif.
+
+## 20. Continuous Integration — Milestone 4
+
+Tambahkan trigger cabang `feature/milestone-4-service` ke `.github/workflows/ci.yml`
+serta job build/test matrix Debug/Release pada `windows-latest`:
+
+```yaml
+on:
+  push:
+    branches:
+      - feature/milestone-4-service
+  pull_request:
+    branches: [main]
+jobs:
+  build-test:
+    runs-on: windows-latest
+    strategy:
+      matrix:
+        configuration: [Debug, Release]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+      - run: dotnet restore
+      - run: dotnet build --no-restore --configuration ${{ matrix.configuration }}
+      - run: dotnet test --no-build --configuration ${{ matrix.configuration }}
+```
+
+## 21. Batas dan Risiko Milestone 4
+
+**Di luar cakupan M4:**
+- Named Pipe Agen → Service dan protokol pesan (Tugas 6)
+- Monotonic clock, heartbeat terstruktur, retensi/rotasi file (Tugas 7)
+- Installer, ACL folder admin-only, force-install ekstensi (Tugas 8)
+- Multi-user simultan / Fast User Switching / Remote Desktop >1 session
+
+**Risiko utama & mitigasi:**
+
+| Risiko | Mitigasi |
+|--------|----------|
+| `CreateProcessAsUser` Access Denied | SYSTEM punya `SeAssignPrimaryTokenPrivilege`, `SeIncreaseQuotaPrivilege`; `SetTokenInformation` integrity Medium; log Win32 error code |
+| Session 0 Isolation / UI leak | `CREATE_NO_WINDOW` flag; Agent console non-UI |
+| Multi-user / Fast User Switching | M4 support satu console session; filter `WTSActive` + `WTS_CONSOLE_CONNECT`; dokumentasikan batas |
+| Agent crash loop | Exponential backoff + max 5/jam; log setiap attempt; EventLog alert saat limit |
+| Shutdown race | `CancellationToken` di semua loop; wait 10s → `TerminateProcess` |
+| Handle/token leak | `SafeHandle` wrapper; `CloseHandle` wajib; `DestroyEnvironmentBlock` wajib |
+| M4 bercampur Tugas 6/7/8 | Code review tolak pipe Agen→Service, monotonic clock, retensi, installer, ACL, force-install |
 

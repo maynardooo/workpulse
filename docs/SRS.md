@@ -1,11 +1,13 @@
 # SRS — Aplikasi Monitoring Kantor
 
-**Status:** Milestone 2 selesai pada `4676fda` dengan CI hijau. Implementasi
-Milestone 3 dan test otomatis lokal selesai; DoD Tugas 3 menunggu CI remote setelah
-push yang disetujui serta uji browser Windows nyata sesuai bagian 9.
+**Status:** Milestone 2 selesai pada `4676fda` dengan CI hijau. Milestone 3 selesai
+di cabang `feature/milestone-3-browser-extension` (HEAD `34ccb1e`) dengan test
+otomatis lokal lulus. Milestone 4 (Tugas 4/5) berada di tahap desain. Implementasi
+disetujui pengguna dan dikerjakan dengan Reasoning Effort **Medium**.
 
 **Kontrak output:** `docs/JSON-SCHEMA.md`, JSON v1 final. Kontrak transport
-browser yang diusulkan: `docs/BROWSER-IPC.md` (bukan format laporan harian).
+browser: `docs/BROWSER-IPC.md` (bukan format laporan harian). Rencana Milestone 4:
+`docs/PLAN.md`.
 
 ## 1. Tujuan dan Ruang Lingkup
 
@@ -26,6 +28,22 @@ ini menghubungkan native host ke Agen, **bukan** Agen ke Service. Force-install,
 registrasi produksi oleh installer, dan pelaporan Service/JSON tetap di luar
 cakupan Tugas 3.
 
+Milestone 4 (Tugas 4/5) membangun Windows Service penuh di Session 0 (SYSTEM) yang:
+- Mengelola lifecycle service (start/stop/pause/continue, shutdown, recovery).
+- Mendengarkan event sesi Windows (logon/logoff/lock/unlock/remote connect/disconnect)
+  untuk mengetahui kapan pengguna interaktif login/keluar.
+- Meluncurkan `MonitorAgent` di sesi pengguna yang login (user session) menggunakan
+  `CreateProcessAsUser` / `WTSQueryUserToken` dengan token sesi yang benar.
+- Mengawasi (watchdog) proses Agen: process liveness, restart otomatis bila Agen
+  hang/crash, exponential backoff, dan batas percobaan per jam.
+- Menyediakan Session API internal untuk koordinasi state (siapa user aktif, SID,
+  session ID, desktop interaktif).
+
+**Catatan batas Milestone 4:** Named Pipe Agen → Service dan protokol pesan (Tugas 6),
+pengamanan monotonic clock/heartbeat terstruktur/retensi file (Tugas 7), installer/ACL
+admin-only/force-install ekstensi (Tugas 8), multi-user/Fast User Switching/Remote
+Desktop >1 session (di luar cakupan).
+
 ### Penyesuaian sumber dan DoD Tugas 2
 
 `activity_logger.py` tidak tersedia. Implementasi karena itu merupakan realisasi
@@ -35,25 +53,6 @@ dan tidak mengklaim kesamaan perilaku dengan file tersebut.
 DoD pengganti ditetapkan pada bagian 8. Uji manual pada PC Windows **ditunda dan
 bukan syarat selesai Milestone 2**; pengguna akan melakukannya kemudian setelah
 aplikasi jadi.
-
-## 2. Istilah dan Asumsi
-
-- `active`: komputer digunakan, termasuk rapat yang terdeteksi.
-- `idle`: tidak ada input mencapai/melewati ambang dan tidak ada rapat aktif.
-- Rapat adalah irisan aktivitas, bukan durasi tambahan di luar active/aplikasi.
-- JSON v1 mengasumsikan satu pengguna interaktif utama per PC per hari.
-- Tanggal dan rollover memakai kalender lokal PC dengan offset ISO 8601 eksplisit.
-- Laporan harian v1 adalah laporan hari lengkap; snapshot hari berjalan memakai
-  format/nama debug terpisah dan tidak diklaim sebagai laporan final.
-- `boot_time` boleh null bila tidak diketahui, misalnya akibat Fast Startup.
-- Penyebab `off` tidak selalu dapat dibedakan dari mati listrik/restart/shutdown.
-
-- Satu profil yang diamati per jenis browser menjadi acceptance baseline Milestone 3;
-  korelasi beberapa profil dengan proses executable yang sama belum didukung.
-- Snapshot browser adalah state terbaru, bukan arsip event. Kejadian selama jalur
-  browser/Agen terputus tidak direkonstruksi dan tidak dijamin tercatat.
-- Sinyal Meet berarti browser mengirim media menurut statistik WebRTC lokal, bukan
-  jaminan bahwa peserta remote menerimanya.
 
 ## 3. Functional Requirements
 
@@ -135,6 +134,55 @@ aplikasi jadi.
 - **FR-26** Tidak membaca/mengirim isi media, ketikan, isi percakapan, SDP, atau
   identitas peserta. Privasi output tetap memakai sanitasi Core sebelum agregasi.
 
+### Service Lifecycle dan Session Management — Milestone 4
+
+- **FR-27** Service berjalan sebagai `LocalSystem` di Session 0 dan menggunakan
+  `Microsoft.Extensions.Hosting.WindowsServices` (Worker Service).
+- **FR-28** Service mendaftarkan notifikasi sesi via `WTSRegisterSessionNotification`
+  dan menangani `WM_WTSSESSION_CHANGE` melalui hidden window pada dedicated STA thread
+  dengan message loop untuk event: `WTS_SESSION_LOGON`, `WTS_SESSION_LOGOFF`,
+  `WTS_SESSION_LOCK`, `WTS_SESSION_UNLOCK`, `WTS_SESSION_REMOTE_CONTROL`,
+  `WTS_CONSOLE_CONNECT`, `WTS_CONSOLE_DISCONNECT`. Hanya console session (Session 1+)
+  yang diproses; Session 0 diabaikan.
+- **FR-29** Saat `WTS_SESSION_LOGON` (console session): Service mendapatkan user token
+  via `WTSQueryUserToken(sessionId)`, membangun environment block via
+  `CreateEnvironmentBlock`/`DestroyEnvironmentBlock`, dan meluncurkan `MonitorAgent.exe`
+  di sesi pengguna menggunakan `CreateProcessAsUser` dengan flag:
+  `CREATE_UNICODE_ENVIRONMENT | CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP`
+  (tanpa `DETACHED_PROCESS`), working directory folder instalasi Agen, desktop
+  `WinSta0\Default` via `PROC_THREAD_ATTRIBUTE_DESKTOP` pada `STARTUPINFOEX`,
+  dan argumen opsional `--agent-id <SID>`.
+- **FR-30** Saat `WTS_SESSION_LOGOFF` / `WTS_SESSION_LOCK`: Service meminta shutdown
+  polite pada Agen yang bersangkutan (melalui mekanisme yang didefinisikan Tugas 6;
+  pada M4 watchdog memantau process liveness saja). Agen yang tidak keluar dalam
+  waktu wajar ditandai untuk restart.
+- **FR-31** Service memelihara daftar proses Agen yang hidup per SID: PID, waktu mulai,
+  jumlah restart, last heartbeat (process liveness check via `Process.HasExited`/
+  `WaitForExit` dan WMI/EventLog untuk deteksi crash).
+
+### Watchdog dan Restart Policy — Milestone 4
+
+- **FR-32** Watchdog memeriksa liveness tiap interval (default 30 detik via konfigurasi
+  `SessionPollIntervalSeconds`). Jika proses Agen tidak ditemukan (`HasExited` atau
+  crash WMI/EventLog): restart otomatis dengan exponential backoff (base 5s, max 5 menit)
+  dan maksimal 5 restart per jam per SID.
+- **FR-33** Jika melebihi batas restart per jam: Service berhenti mencoba restart
+  Agen tersebut, mencatat error kritis ke EventLog, dan memerlukan intervensi manual.
+  Counter restart direset per jam.
+- **FR-34** Pada shutdown Service (`CancellationToken` dari `IHostApplicationLifetime`):
+  Service mengirim `CTRL_SHUTDOWN_EVENT` ke semua proses Agen via
+  `GenerateConsoleCtrlEvent` (membutuhkan `CREATE_NEW_PROCESS_GROUP` saat launch),
+  menunggu maksimal 10 detik, lalu `TerminateProcess` sebagai last resort.
+
+### Konfigurasi dan Logging — Milestone 4
+
+- **FR-35** Konfigurasi dibaca dari `appsettings.json` di folder instalasi Service:
+  `AgentExePath`, `AgentWorkingDir`, `RestartPolicy` (baseDelay, maxDelay,
+  maxAttemptsPerHour), `SessionPollIntervalSeconds` (default 30s).
+- **FR-36** Logging memakai Serilog: sink EventLog (Windows) dan file rotating di
+  `%PROGRAMDATA%\MonitoringKantor\Logs\Service\` (folder dibuat Service, ACL
+  tidak diatur M4). Log tidak memuat URL/title; hanya diagnostik lifecycle.
+
 ## 4. Non-Functional Requirements
 
 - **NFR-01** Target .NET 8, nullable dan implicit usings aktif, hanya Windows untuk
@@ -164,6 +212,31 @@ aplikasi jadi.
   laporan. Tidak ada permission `<all_urls>` atau akses server eksternal.
 - **NFR-12** Logika JavaScript murni diuji dengan `node:test` tanpa package baru;
   kontrak C# diuji xUnit dan CI Windows tetap menguji Debug serta Release.
+
+### Non-Functional Requirements — Milestone 4
+
+- **NFR-13** Service harus testable tanpa desktop interaktif: semua dependency Windows
+  (WTSAPI, CreateProcessAsUser, dll) dibungkus di interface (`IWtsApi`,
+  `IProcessManager`, `IClock`) dengan implementasi fake untuk unit test.
+- **NFR-14** Semua handle Windows (`WTSQueryUserToken` → `CloseHandle`,
+  `CreateEnvironmentBlock` → `DestroyEnvironmentBlock`, process/thread handles)
+  dibungkus di `SafeHandle` atau `IDisposable` untuk cleanup deterministik; tidak
+  ada kebocoran handle/token.
+- **NFR-15** Race condition pada state bersama Service (daftar Agen, session state)
+  dicegah dengan `lock`/`SemaphoreSlim`/`Channel<T>`; semua loop async mendukung
+  `CancellationToken` untuk graceful shutdown.
+- **NFR-16** Exception pada syscall/I/O/jaringan tidak ditelan; setiap catch harus
+  log dengan konteks (Win32 error code, operasi, SID, path) atau dibungkus
+  `throw new ...Exception("konteks", ex)`.
+- **NFR-17** Service log hanya diagnostik lifecycle (start/stop, session change,
+  agent launch/restart, shutdown); **tidak** memuat URL, title, atau payload data
+  pengguna.
+- **NFR-18** Build/test Debug dan Release lulus pada CI Windows; trigger cabang
+  `feature/milestone-4-service` ditambahkan ke workflow.
+- **NFR-19** Fast User Switching / multi-user console >1 session: M4 hanya mendukung
+  satu user console aktif. `WTSEnumerateSessions` filter `WTSActive` +
+  `WTS_CONSOLE_CONNECT`. Multi-user dinyatakan out-of-scope; dokumentasikan
+  keterbatasan.
 
 ## 5. Batas Keamanan dan Folder
 
@@ -207,6 +280,20 @@ Test harus mencakup:
 12. Foreground match/mismatch, fallback tanpa URL lama, timestamp Agen, prioritas
     rapat, pengecualian idle, sanitasi privat, dan regresi JSON v1.
 
+### Acceptance Criteria Otomatis — Milestone 4
+
+13. `SessionTracker` fake: sequence logon→logoff, lock→unlock, multiple sessions,
+    deteksi console session, cleanup on stop, reconnection handling.
+14. `AgentLauncher` fake: launch dengan token/environment/working dir/command line
+    benar; failure cases (token invalid, exe not found, access denied).
+15. `AgentWatchdog` fake: process exit detection, restart backoff, max attempts/hour,
+    graceful shutdown wait, cancellation token honored.
+16. `MonitorWorker` integration (fake deps): startup enumerate, logon→launch,
+    logoff→stop, lock→suspend, unlock→resume, watchdog restart, shutdown sequence.
+17. Semua test Milestone 2 & 3 tetap lulus; JSON v1/example tidak berubah.
+18. Build/test Debug dan Release lulus lokal dan CI Windows pada cabang
+    `feature/milestone-4-service`.
+
 ## 7. Di Luar Cakupan Milestone 2
 
 Named Pipe dan protokol pesan, native messaging nyata, Service lifecycle/session
@@ -245,4 +332,36 @@ pada Windows membuktikan URL lengkap diterima untuk Chrome/Edge/Firefox dan siny
 Meet muncul/hilang sesuai pengiriman media. Reconnect, TTL, privasi, dan tidak
 adanya instance collector tambahan juga diverifikasi. Force-install dan laporan
 Service bukan bagian acceptance test ini.
+
+## 10. Batas dan Definisi Selesai Milestone 4
+
+Milestone 4 **tidak** mencakup:
+- Named Pipe Agen → Service dan protokol pesan (Tugas 6).
+- Pengamanan monotonic clock, heartbeat terstruktur, retensi/rotasi file (Tugas 7).
+- Installer, ACL folder admin-only, force-install ekstensi (Tugas 8).
+- Multi-user bersamaan / Fast User Switching / Remote Desktop session >1 (di luar cakupan).
+
+### DoD Otomatis
+
+- Semua test Milestone 2 & 3 tetap lulus; JSON v1/example tidak berubah.
+- Test `SessionTracker`, `AgentLauncher`, `AgentWatchdog`, `MonitorWorker`
+  integration (fake deps) lulus.
+- Build/test Debug dan Release lulus lokal dan CI Windows pada cabang
+  `feature/milestone-4-service`.
+
+### DoD Manual pada PC Windows (Wajib)
+
+- Install service via `sc create MonitoringKantorService binPath= "...\MonitorService.exe"`
+  `start= auto obj= LocalSystem` lalu `sc start`.
+- Login user: Agent terlaunch di sesi user (cek Task Manager / Process Explorer).
+- Logoff user: Agent dihentikan dengan bersih (tidak orphan).
+- Lock/unlock: Agent tetap hidup, watchdog tidak restart keliru.
+- Kill Agent proses: watchdog mendeteksi dan restart dalam backoff window.
+- Restart Service: Agent terhenti lalu terlaunch kembali saat user login.
+- EventLog/Service log: lifecycle event terekam tanpa URL/title.
+- Tidak ada penulisan JSON produksi (masih Tugas 6).
+
+Implementasi tidak dianggap memenuhi DoD Tugas 4/5 sampai uji manual di atas
+selesai dan ditandai passed. CI remote hijau setelah push yang disetujui adalah
+prasyarat tetapi bukan pengganti uji manual.
 
