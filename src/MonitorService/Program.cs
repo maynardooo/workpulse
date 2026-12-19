@@ -38,6 +38,10 @@ try
     builder.Services.Configure<AgentLaunchOptions>(builder.Configuration.GetSection("Service:AgentLaunch"));
     builder.Services.Configure<RestartPolicyOptions>(builder.Configuration.GetSection("Service:RestartPolicy"));
     builder.Services.Configure<WatchdogOptions>(builder.Configuration.GetSection("Service:Watchdog"));
+    builder.Services.Configure<HeartbeatOptions>(builder.Configuration.GetSection(HeartbeatOptions.SectionName));
+    builder.Services.Configure<RetentionOptions>(builder.Configuration.GetSection(RetentionOptions.SectionName));
+    builder.Services.Configure<HeartbeatOptions>(builder.Configuration.GetSection(HeartbeatOptions.SectionName));
+    builder.Services.Configure<RetentionOptions>(builder.Configuration.GetSection(RetentionOptions.SectionName));
 
     // Windows Service
     builder.Services.AddWindowsService(options =>
@@ -50,9 +54,8 @@ try
     builder.Services.AddSingleton<IAgentLauncher, AgentLauncher>();
     builder.Services.AddSingleton<IAgentWatchdog, AgentWatchdog>();
     builder.Services.AddSingleton<IAgentObservationStore, AgentObservationStore>();
-    // Gunakan fake pipe server untuk pengujian unit; produksi menggunakan AgentPipeServer.
-    // Gunakan fake pipe server default untuk pengujian unit; produksi menggantinya dengan AgentPipeServer.
-    builder.Services.AddSingleton<IPipeServer, FakePipeServer>();
+    // Default produksi menggunakan AgentPipeServer; fake hanya untuk test terpisah.
+    builder.Services.AddSingleton<IPipeServer, AgentPipeServer>();
     builder.Services.AddHostedService<MonitorWorker>();
 
     var host = builder.Build();

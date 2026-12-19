@@ -41,4 +41,9 @@ public sealed class ServiceOptions
     /// Opsi watchdog Agent.
     /// </summary>
     public WatchdogOptions Watchdog { get; set; } = new();
+
+    /// <summary>
+    /// Folder data produksi untuk laporan harian.
+    /// </summary>
+    public string DataDirectory { get; set; } = @"C:\ProgramData\MonitoringKantor\Data\";
 }
