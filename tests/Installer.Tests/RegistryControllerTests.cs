@@ -26,7 +26,7 @@ public class RegistryControllerTests
 
         await registry.WriteStringValueAsync("HKEY_LOCAL_MACHINE", @"Software\Policies\Google\Chrome\ExtensionInstallForcelist", "1", "abc;https://example.com", CancellationToken.None);
 
-        runner.Calls.Keys.Should().Contain("reg.exe|delete HKLM\\Software\\Policies\\Google\\Chrome\\ExtensionInstallForcelist /v 1 /f");
+        runner.Calls.Keys.Should().Contain("reg.exe|add \"HKLM\\Software\\Policies\\Google\\Chrome\\ExtensionInstallForcelist\" /v 1 /t REG_SZ /d \"abc;https://example.com\" /f");
     }
 
     [Fact]
@@ -37,7 +37,7 @@ public class RegistryControllerTests
 
         await registry.DeleteValueAsync("HKEY_LOCAL_MACHINE", @"Software\Policies\Google\Chrome\ExtensionInstallForcelist", "1", CancellationToken.None);
 
-        runner.Calls.Keys.Should().Contain("reg.exe|delete HKLM\\Software\\Policies\\Google\\Chrome\\ExtensionInstallForcelist /f");
+        runner.Calls.Keys.Should().Contain("reg.exe|delete \"HKLM\\Software\\Policies\\Google\\Chrome\\ExtensionInstallForcelist\" /v 1 /f");
     }
 
     [Fact]
@@ -48,6 +48,6 @@ public class RegistryControllerTests
 
         await registry.DeleteKeyAsync("HKEY_LOCAL_MACHINE", @"Software\Policies\Google\Chrome\ExtensionInstallForcelist", CancellationToken.None);
 
-        runner.Calls.Keys.Should().Contain("reg.exe|delete HKLM\\Software\\Policies\\Google\\Chrome\\ExtensionInstallForcelist /f");
+        runner.Calls.Keys.Should().Contain("reg.exe|delete \"HKLM\\Software\\Policies\\Google\\Chrome\\ExtensionInstallForcelist\" /f");
     }
 }

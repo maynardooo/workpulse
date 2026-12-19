@@ -18,7 +18,8 @@ public sealed class RegistryController : IRegistry, IDisposable
 
         var hiveKey = hive.Replace("HKEY_LOCAL_MACHINE", "HKLM", StringComparison.OrdinalIgnoreCase);
         var fullKey = $"{hiveKey}\\{subKey.TrimStart('\\')}";
-        var arguments = $"add {fullKey} /v {valueName} /t REG_SZ /d \"{value}\" /f";
+        var fullPath = $@"""{fullKey}""";
+        var arguments = $"add {fullPath} /v {valueName} /t REG_SZ /d \"{value}\" /f";
         return ExecuteRegAsync(arguments, ct);
     }
 
@@ -29,7 +30,8 @@ public sealed class RegistryController : IRegistry, IDisposable
 
         var hiveKey = hive.Replace("HKEY_LOCAL_MACHINE", "HKLM", StringComparison.OrdinalIgnoreCase);
         var fullKey = $"{hiveKey}\\{subKey.TrimStart('\\')}";
-        var arguments = $"delete {fullKey} /v {valueName} /f";
+        var fullPath = $@"""{fullKey}""";
+        var arguments = $"delete {fullPath} /v {valueName} /f";
         return ExecuteRegAsync(arguments, ct);
     }
 
@@ -40,7 +42,8 @@ public sealed class RegistryController : IRegistry, IDisposable
 
         var hiveKey = hive.Replace("HKEY_LOCAL_MACHINE", "HKLM", StringComparison.OrdinalIgnoreCase);
         var fullKey = $"{hiveKey}\\{subKey.TrimStart('\\')}";
-        var arguments = $"delete {fullKey} /f";
+        var fullPath = $@"""{fullKey}""";
+        var arguments = $"delete {fullPath} /f";
         return ExecuteRegAsync(arguments, ct);
     }
 
