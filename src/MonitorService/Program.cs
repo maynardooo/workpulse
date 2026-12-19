@@ -1,22 +1,62 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using Serilog;
 using MonitoringKantor.Service;
+using MonitoringKantor.Service.Session;
+using MonitoringKantor.Service.Agent;
+using MonitoringKantor.Service.Configuration;
 
-// STUB — Milestone 1 (Scaffolding).
-// Logika penuh dikerjakan di Milestone 4 (Tugas 4, 5, dan 7 rencana):
-//   - mencatat event sesi Windows (login/logout/lock/unlock),
-//   - menyalakan & mengawasi MonitorAgent di sesi pegawai,
-//   - menerima data Agen via Named Pipe dan menulis JSON harian ke folder admin-only.
-
-var builder = Host.CreateApplicationBuilder(args);
-
-builder.Services.AddWindowsService(options =>
+try
 {
-    options.ServiceName = "MonitoringKantorService";
-});
+    // Configure Serilog from appsettings.json
+    Log.Logger = new LoggerConfiguration()
+        .ReadFrom.Configuration(new ConfigurationBuilder()
+            .SetBasePath(AppDomain.CurrentDomain.BaseDirectory)
+            .AddJsonFile("appsettings.json", optional: true, reloadOnChange: true)
+            .Build())
+        .Enrich.FromLogContext()
+        .WriteTo.Console()
+        .WriteTo.File(
+            Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "logs", "monitor-service-.log"),
+            rollingInterval: RollingInterval.Day,
+            retainedFileCountLimit: 30,
+            outputTemplate: "[{Timestamp:yyyy-MM-dd HH:mm:ss.fff} {Level:u3}] {Message:lj}{NewLine}{Exception}")
+        .WriteTo.EventLog("MonitoringKantorService", manageEventSource: true)
+        .CreateLogger();
 
-builder.Services.AddHostedService<MonitorWorker>();
+    var builder = Host.CreateApplicationBuilder(args);
 
-var host = builder.Build();
-await host.RunAsync();
+    builder.Logging.ClearProviders();
+    builder.Logging.AddSerilog(dispose: true);
+
+    // Configuration
+    builder.Services.Configure<ServiceOptions>(builder.Configuration.GetSection(ServiceOptions.SectionName));
+    builder.Services.Configure<AgentLaunchOptions>(builder.Configuration.GetSection("Service:AgentLaunch"));
+    builder.Services.Configure<RestartPolicyOptions>(builder.Configuration.GetSection("Service:RestartPolicy"));
+    builder.Services.Configure<WatchdogOptions>(builder.Configuration.GetSection("Service:Watchdog"));
+
+    // Windows Service
+    builder.Services.AddWindowsService(options =>
+    {
+        options.ServiceName = "MonitoringKantorService";
+    });
+
+    // Core services
+    builder.Services.AddSingleton<ISessionTracker, SessionTracker>();
+    builder.Services.AddSingleton<IAgentLauncher, AgentLauncher>();
+    builder.Services.AddSingleton<IAgentWatchdog, AgentWatchdog>();
+    builder.Services.AddHostedService<MonitorWorker>();
+
+    var host = builder.Build();
+    await host.RunAsync();
+}
+catch (Exception ex)
+{
+    Log.Fatal(ex, "Service terminated unexpectedly");
+}
+finally
+{
+    Log.CloseAndFlush();
+}
 
