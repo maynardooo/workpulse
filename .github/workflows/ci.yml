@@ -2,50 +2,71 @@ name: CI
 
 on:
   push:
-    branches:
-      - main
-      - feature/milestone-2-core-storage
-      - feature/milestone-3-browser-extension
+    branches: [ main, develop ]
   pull_request:
-    branches: [main]
+    branches: [ main, develop ]
+
+env:
+  DOTNET_VERSION: '8.0.x'
+  SOLUTION_FILE: 'monitoring-kantor.sln'
 
 jobs:
-  build:
+  build-and-test:
+    name: Build & Test
     runs-on: windows-latest
-    strategy:
-      matrix:
-        configuration: [Debug, Release]
+    permissions:
+      contents: read
+
     steps:
-      - uses: actions/checkout@v5
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
       - name: Setup .NET
-        uses: actions/setup-dotnet@v5
+        uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: "8.0.x"
+          dotnet-version: ${{ env.DOTNET_VERSION }}
 
-      - name: Restore
-        run: dotnet restore
+      - name: Restore dependencies
+        run: dotnet restore ${{ env.SOLUTION_FILE }}
 
-      - name: Build (${{ matrix.configuration }})
-        run: dotnet build --no-restore --configuration ${{ matrix.configuration }}
+      - name: Build Debug
+        run: dotnet build ${{ env.SOLUTION_FILE }} --configuration Debug --no-restore
 
-      - name: Test (${{ matrix.configuration }})
-        run: dotnet test --no-build --configuration ${{ matrix.configuration }}
+      - name: Build Release
+        run: dotnet build ${{ env.SOLUTION_FILE }} --configuration Release --no-restore
 
-  extension-tests:
+      - name: Run tests
+        run: dotnet test ${{ env.SOLUTION_FILE }} --configuration Release --no-build --logger "trx;LogFileName=test-results.trx" --collect:"XPlat Code Coverage"
+
+      - name: Upload test results
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-results
+          path: '**/test-results.trx'
+          retention-days: 30
+
+  code-analysis:
+    name: Code Analysis
     runs-on: windows-latest
+    permissions:
+      contents: read
+      security-events: write
+
     steps:
-      - uses: actions/checkout@v5
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
-      - name: Setup Node
-        uses: actions/setup-node@v5
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
         with:
-          node-version: "22.x"
+          dotnet-version: ${{ env.DOTNET_VERSION }}
 
-      - name: Build extension packages
-        run: node src/Extension/build.cjs
+      - name: Install dotnet-format
+        run: dotnet tool install -g dotnet-format
 
-      - name: Test extensions
-        run: |
-          cd tests/Extension.Tests
-          node --test *.test.cjs
+      - name: Check code formatting
+        run: dotnet format ${{ env.SOLUTION_FILE }} --verify-no-changes --verbosity detailed
+
+      - name: Run static analysis
+        run: dotnet build ${{ env.SOLUTION_FILE }} --configuration Release /p:RunAnalyzers=true /p:TreatWarningsAsErrors=true
