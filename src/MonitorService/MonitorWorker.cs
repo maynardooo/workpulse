@@ -5,6 +5,7 @@ using Microsoft.Extensions.Options;
 using MonitoringKantor.Service.Agent;
 using MonitoringKantor.Service.Configuration;
 using MonitoringKantor.Service.Session;
+using MonitoringKantor.Service.IPC;
 
 namespace MonitoringKantor.Service;
 
@@ -22,6 +23,8 @@ public sealed class MonitorWorker : BackgroundService
     private readonly ISessionTracker _sessionTracker;
     private readonly IAgentLauncher _launcher;
     private readonly IAgentWatchdog _watchdog;
+    private readonly IPipeServer _pipeServer;
+    private readonly IAgentObservationStore _observationStore;
     private readonly ServiceOptions _options;
     private readonly ILogger<MonitorWorker> _logger;
 
@@ -40,12 +43,16 @@ public sealed class MonitorWorker : BackgroundService
         ISessionTracker sessionTracker,
         IAgentLauncher launcher,
         IAgentWatchdog watchdog,
+        IPipeServer pipeServer,
+        IAgentObservationStore observationStore,
         IOptions<ServiceOptions> options,
         ILogger<MonitorWorker> logger)
     {
         _sessionTracker = sessionTracker ?? throw new ArgumentNullException(nameof(sessionTracker));
         _launcher = launcher ?? throw new ArgumentNullException(nameof(launcher));
         _watchdog = watchdog ?? throw new ArgumentNullException(nameof(watchdog));
+        _pipeServer = pipeServer ?? throw new ArgumentNullException(nameof(pipeServer));
+        _observationStore = observationStore ?? throw new ArgumentNullException(nameof(observationStore));
         _options = options?.Value ?? throw new ArgumentNullException(nameof(options));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
     }
@@ -60,6 +67,9 @@ public sealed class MonitorWorker : BackgroundService
 
         try
         {
+            _logger.LogInformation("Starting Agent pipe server");
+            _ = _pipeServer.RunAsync(stoppingToken);
+
             await _sessionTracker.StartAsync(stoppingToken).ConfigureAwait(false);
             await LaunchAgentsForActiveSessionsAsync(stoppingToken).ConfigureAwait(false);
 
@@ -85,6 +95,16 @@ public sealed class MonitorWorker : BackgroundService
         }
         finally
         {
+            _logger.LogInformation("Stopping Agent pipe server");
+            try
+            {
+                await _pipeServer.DisposeAsync().ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Error stopping Agent pipe server");
+            }
+
             _sessionTracker.SessionChanged -= OnSessionChanged;
             await StopAllAgentsAsync().ConfigureAwait(false);
 

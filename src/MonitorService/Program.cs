@@ -6,6 +6,9 @@ using MonitoringKantor.Service;
 using MonitoringKantor.Service.Session;
 using MonitoringKantor.Service.Agent;
 using MonitoringKantor.Service.Configuration;
+using MonitoringKantor.Service.IPC;
+using MonitoringKantor.Service.IPC.Fakes;
+using Microsoft.Extensions.Options;
 
 try
 {
@@ -46,6 +49,10 @@ try
     builder.Services.AddSingleton<ISessionTracker, SessionTracker>();
     builder.Services.AddSingleton<IAgentLauncher, AgentLauncher>();
     builder.Services.AddSingleton<IAgentWatchdog, AgentWatchdog>();
+    builder.Services.AddSingleton<IAgentObservationStore, AgentObservationStore>();
+    // Gunakan fake pipe server untuk pengujian unit; produksi menggunakan AgentPipeServer.
+    // Gunakan fake pipe server default untuk pengujian unit; produksi menggantinya dengan AgentPipeServer.
+    builder.Services.AddSingleton<IPipeServer, FakePipeServer>();
     builder.Services.AddHostedService<MonitorWorker>();
 
     var host = builder.Build();
