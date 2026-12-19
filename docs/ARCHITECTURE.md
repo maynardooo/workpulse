@@ -486,3 +486,144 @@ jobs:
 | Handle/token leak | `SafeHandle` wrapper; `CloseHandle` wajib; `DestroyEnvironmentBlock` wajib |
 | M4 bercampur Tugas 6/7/8 | Code review tolak pipe Agen→Service, monotonic clock, retensi, installer, ACL, force-install |
 
+## 22. Heartbeat, Monotonic Clock, dan Retensi/Rotasi — Tugas 7
+
+### 22.1 Prinsip Desain
+
+Tugas 7 menambahkan lapisan keandalan komunikasi dan kebersihan data tanpa mengubah
+JSON v1. Prinsipnya:
+
+- Heartbeat hanya memindahkan sinyal liveness; tidak memindahkan payload pengguna.
+- Urutan monotonic adalah sumber truth untuk ordering; `sent_at` tetap digunakan
+  untuk batas hari dan serialisasi, tetapi tidak untuk deteksi duplikasi/rollback.
+- Retensi dilakukan Service di folder produksi; Agen tidak berhubungan dengan file.
+
+### 22.2 Heartbeat Terstruktur
+
+Ditambahkan tipe pesan `heartbeat` ke protokol Tugas 6:
+
+```json
+{
+  "protocol_version": 1,
+  "type": "heartbeat",
+  "session_id": "01HF7Y2N6M2B6Y4D2Z7R4M5N8P",
+  "monotonic_sequence": 42,
+  "sent_at": "2026-12-19T10:15:30+07:00"
+}
+```
+
+Service menjawab `heartbeat_ack` untuk setiap heartbeat yang valid. Interval dan timeout
+dikonfigurasi di Service:
+
+```json
+{
+  "Heartbeat": {
+    "IntervalSeconds": 15,
+    "TimeoutSeconds": 45
+  }
+}
+```
+
+Deteksi Agen:
+
+- **Hang:** pipe terhubung, tetapi heartbeat tidak diterima selama `TimeoutSeconds`.
+- **Mati:** pipe terputus atau proses Agen tidak lagi hidup menurut `IAgentLauncher`.
+
+`AgentWatchdog` diperluas dengan:
+
+- `LastHeartbeatAt` per PID,
+- `MissedHeartbeats`,
+- pengecekan timeout tambahan pada `CheckAndRestartAsync`,
+- restart menggunakan backoff yang sama, dengan log konteks `session_id` dan `pid`.
+
+Heartbeat **dilarang** membawa `url`, `title`, `window_title`, `document`, atau
+`meeting_url`. Service mereject frame berisi field tersebut untuk menjaga privasi
+dan ukuran pesan.
+
+### 22.3 Monotonic Clock
+
+- `AgentConnectionHandler` memperbarui validator per SID sebelum memanggil
+  `IAgentObservationStore.ProcessAsync`.
+- Validator menyimpan `lastSequenceBySid[SID]` dan menolak pesan yang melanggar urutan.
+- `sent_at` tetap ditolak jika mundur **dan** `monotonic_sequence` juga mundur,
+  tetapi jika `sent_at` mundur akibat NTP/DST sementara `monotonic_sequence` naik,
+  pesan tetap diterima; rollover tetap menggunakan boundary hari lokal.
+- `MonitoringCoordinator` tidak perlu diubah karena tetap menerima observasi valid;
+  validator bertindak sebagai gate sebelum agregasi.
+
+### 22.4 Retensi/Rotasi File
+
+```json
+{
+  "Retention": {
+    "RetentionDays": 365,
+    "Enabled": true
+  }
+}
+```
+
+- Service menjadwalkan penghapusan file lama berdasarkan umur file, dihitung dari
+  tanggal `YYYY-MM-DD` pada nama file.
+- Hanya file dengan ekstensi `.json` yang dipakai retensi; file temp harus diabaikan.
+- Operasi retensi dijalankan sebagai singleton task periodik, dilindungi oleh
+  `SemaphoreSlim` penulisan yang sudah ada, dan tidak menghapus file hari berjalan.
+- Log retensi hanya mencatat: tanggal evaluasi, jumlah file dihapus, path yang dihapus,
+  dan batas retensi. Tidak ada data pengguna di log retensi.
+
+### 22.5 Struktur Proyek — Tambahan Tugas 7
+
+```text
+src/MonitorService/IPC/
+├── AgentProtocolSerializer.cs        # tambah tipe heartbeat/heartbeat_ack
+├── AgentConnectionHandler.cs         # tambah validator monotonic + route heartbeat
+├── AgentObservationStore.cs          # tetap gateway observasi ke Core
+├── IPipeServer.cs / AgentPipeServer.cs
+
+src/MonitorService/Agent/
+├── IAgentWatchdog.cs                 # tambah heartbeat state
+├── AgentWatchdog.cs                  # tambah heartbeat timeout detection
+
+src/MonitorService/Configuration/
+└── ServiceOptions.cs                 # tambah Heartbeat dan Retention
+
+tests/MonitorService.Tests/
+├── IPC/AgentConnectionHandlerTests.cs    # tambah heartbeat/monotonic test
+├── AgentWatchdogTests.cs                 # tambah heartbeat timeout test
+└── MonitorWorkerIntegrationTests.cs      # tambah retention fake test
+```
+
+### 22.6 Unit Test — Tambahan Tugas 7
+
+- **Heartbeat/Connection tests:** tipe `heartbeat` valid, `heartbeat_ack` valid,
+  heartbeat dengan field sensitif ditolak, multi-pipe heartbeat terisolasi per SID.
+- **Monotonic validator tests:** urutan naik diterima, duplikat diabaikan, turun ditolak,
+  reconnect mengirim `hello` baru dengan sequence awal yang valid.
+- **Watchdog tests:** heartbeat timeout memicu restart, kombinasi process exit dan
+  heartbeat miss tetap aman, cancellation honored.
+- **Retention tests:** direktori campuran hari berjalan/lama, file `.tmp` diabaikan,
+  log retensi tidak bocor data, retention disabled melewati folder.
+
+### 22.7 Acceptance Criteria Otomatis — Tugas 7
+
+1. Validator urutan `monotonic_sequence` menerima/menolak/mengabaikan sesuai aturan.
+2. Heartbeat tidak membawa payload sensitif dan merespons `heartbeat_ack`.
+3. Watchdog mendeteksi hang via timeout heartbeat sebelum restart.
+4. Retensi menghapus file lama tanpa menyentuh file hari berjalan.
+5. Semua test Milestone 2/3/4/6 tetap hijau; JSON v1 tetap tidak berubah.
+
+## 23. Batas dan Risiko Tambahan Tugas 7
+
+**Di luar cakupan Tugas 7:**
+- Installer, ACL admin-only, force-install ekstensi, dan registrasi produksi (Tugas 8).
+- Uji runtime manual, uji lintas-PC, multi-user simultan, dan finalisasi DoD publikasi
+  (Tugas 9).
+
+**Risiko tambahan:**
+
+| Risiko | Mitigasi |
+|--------|----------|
+| Heartbeat membawa data sensitif | Validasi strict di Service; reject field tidak diizinkan |
+| Retensi menghapus file aktif | Evaluasi berdasarkan nama tanggal; file hari berjalan dikecualikan |
+| Urutan sequence crash setelah restart | Agen mengirim `hello` baru setelah koneksi baru; sequence direset per SID |
+| Jam sistem melompat | Urutan monotonic tetap naik; log perbedaan `sent_at` untuk forensik |
+

@@ -202,6 +202,27 @@ aplikasi jadi.
   eksponensial yang memakai `RestartPolicyOptions` yang sudah ada
   (`BaseDelaySeconds`, `MaxDelaySeconds`, `MaxAttemptsPerHour`).
 
+### Heartbeat dan Pengamanan Jam — Tugas 7
+
+- **FR-46** Setiap pesan Agen menyertakan `monotonic_sequence` berurutan monotonik
+  per SID selama koneksi hidup. Service memakai urutan ini untuk menolak atau menerima
+  observasi, bukan murni `sent_at`.
+- **FR-47** Agen tidak boleh mengurangi `monotonic_sequence` dari pesan sebelumnya
+  untuk SID yang sama; Service menolak pesan yang melanggar urutan dan mencatat
+  konteks (`session_id`, `sequence` sebelumnya, `sequence` baru).
+- **FR-48** Heartbeat terstruktur menggunakan tipe pesan `heartbeat` yang hanya
+  berisi identitas sesi, `monotonic_sequence`, dan `sent_at`. Heartbeat tidak
+  membawa data aktivitas, URL, title, atau dokumen.
+- **FR-49** Service menjawab `heartbeat_ack` untuk setiap `heartbeat` yang valid.
+- **FR-50** Watchdog mendeteksi Agen **hang** bila pipe masih hidup tetapi heartbeat
+  tidak diterima selama `heartbeat_timeout_seconds` konfigurasi. Deteksi ini
+  memicu restart policy yang sama seperti proses mati.
+- **FR-51** Watchdog tetap memakai liveness proses (`IAgentLauncher.IsProcessAlive`)
+  sebagai truth source tambahan; heartbeat bersifat opsional untuk korelasi cepat.
+- **FR-52** Service memotong periode sehari tepat pada midnight lokal dari observasi
+  terbaru, tetapi tidak membuat periode negatif atau nol ketika urutan event masih
+  konsisten meski `sent_at` melompat.
+
 ### Konfigurasi dan Logging — Milestone 4
 
 - **FR-35** Konfigurasi dibaca dari `appsettings.json` di folder instalasi Service:
@@ -265,6 +286,9 @@ aplikasi jadi.
   satu user console aktif. `WTSEnumerateSessions` filter `WTSActive` +
   `WTS_CONSOLE_CONNECT`. Multi-user dinyatakan out-of-scope; dokumentasikan
   keterbatasan.
+- **NFR-20** Tugas 7 memperkenalkan validator urutan `monotonic_sequence` per SID
+  dan mekanisme retensi file berbasis umur di `C:\ProgramData\MonitoringKantor\Data\`
+  tanpa mengubah JSON v1 atau ACL installer.
 
 ## 5. Batas Keamanan dan Folder
 
@@ -331,6 +355,29 @@ Test harus mencakup:
 20. Trust boundary: Service reject path/argumen tidak valid, tidak percaya nama file/ACL dari Agen,
     dan log tanpa URL/title.
 21. Multi-pipe per-SID, reconnect backoff, cancellation, dan kegagalan satu client tanpa menghentikan Service.
+
+### Acceptance Criteria Otomatis — Tugas 7
+
+22. Validator urutan `monotonic_sequence`: pesan valid diterima, pesan duplikat diabaikan,
+    pesan melanggar urutan ditolak, dan log berisi konteks yang cukup.
+23. Heartbeat: tipe `heartbeat` dan `heartbeat_ack` valid, timeout watchdog memicu restart,
+    dan Agen hang terdeteksi sebelum percobaan restart.
+24. Retensi: file di luar `retention_days` dihapus, file hari berjalan tidak dihapus,
+    log retensi tidak memuat data pengguna, dan operasi aman terhadap penulisan lain.
+
+### Acceptance Criteria Manual untuk Tugas 7
+
+- Ubah jam sistem Windows maju/mundur: Service tetap menerima observasi baru dengan
+  `monotonic_sequence` yang naik dan tidak membuat periode negatif.
+- Putuskan pipe lalu reconnect: heartbeat kembali dihitung setelah `welcome`.
+- Matikan Agen tanpa mematikan proses pipe: watchdog mendeteksi hang dan restart.
+- Tinggalkan file JSON lebih lama dari retensi: Service menghapusnya sesuai konfigurasi
+  tanpa menghapus file hari berjalan.
+
+### Acceptance Cross-Cutting — Tugas 7
+
+25. Build/test Debug dan Release tetap lulus; JSON v1 dan contoh tetap tidak berubah.
+26. Tidak ada package pihak ketiga baru dan perubahan schema JSON harian.
 
 ## 7. Di Luar Cakupan Milestone 2
 

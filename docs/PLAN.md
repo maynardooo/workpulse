@@ -240,6 +240,145 @@ dan `session_id`. Seluruh handshake tetap menggunakan pola JSON v1 yang sama
 Uji manual tidak mencakup Named Pipe Agen→Service, monotonic clock, retensi,
 installer/ACL, force-install ekstensi.
 
+## 7. Tugas 7 — Heartbeat, Retensi/Rotasi, dan Pengamanan Jam Monotonic
+
+### 7.1 Tujuan dan Batas
+
+Tugas 7 menambahkan mekanisme:
+
+- Heartbeat terstruktur Agen → Service untuk mendeteksi Agen hang vs Agen mati.
+- Pengamanan urutan observasi terhadap perubahan jam sistem (monotonic sequence).
+- Retensi dan penghapusan file JSON lama di `C:\ProgramData\MonitoringKantor\Data\`.
+
+JSON v1 tidak berubah. Tugas 8 dan Tugas 9 **dikeluarkan** dari desain ini.
+
+### 7.2 Monotonic Clock
+
+- Agen menyertakan dua indikator waktu pada setiap pesan pipe:
+  - `sent_at`: ISO 8601 timestamp lokal saat pengambilan sample, tetap cocok dengan
+    field waktu di observasi.
+  - `monotonic_sequence`: bilangan bulat berurutan monotonik yang naik setiap pesan
+    dari Agen untuk SID yang sama selama koneksi hidup.
+- Service memakai `monotonic_sequence` sebagai sumber kepercayaan untuk urutan event,
+  bukan murni `sent_at`. Tujuan utamanya melindungi catatan dari:
+  - perubahan jam sistem mundur,
+  - DST atau NTP adjust,
+  - penundaan pengiriman pipe.
+- Aturan penerimaan Service:
+  - `monotonic_sequence` lebih tinggi dari sebelumnya: diterima, urutan diperbarui.
+  - `monotonic_sequence` sama dengan sebelumnya: diabaikan sebagai duplikat.
+  - `monotonic_sequence` lebih rendah dari sebelumnya: ditolak dengan log konteks.
+  - `sent_at` mundur masih bisa diterima selama `monotonic_sequence` naik, tetapi
+    periodenya dihitung berdasar urutan event, bukan interval timestamp jam.
+- Rollover hari tetap memakai boundary hari lokal dari `sent_at`. Jika jam melompat,
+  Service tetap memotong periode tepat pada midnight lokal dari observasi baru, tetapi
+  tidak membuat periode negatif/nol karena urutan event tetap konsisten.
+- MonitorWorker/AgentObservationStore tidak mengganti strategi agregasi yang ada;
+    mereka hanya menolak pesan yang melanggar urutan monotonic sebelum masuk
+    `MonitoringCoordinator`.
+
+### 7.3 Heartbeat Terstruktur
+
+- Tambah tipe pesan pipe: `heartbeat`.
+- Format heartbeat:
+
+```json
+{
+  "protocol_version": 1,
+  "type": "heartbeat",
+  "session_id": "01HF7Y2N6M2B6Y4D2Z7R4M5N8P",
+  "monotonic_sequence": 42,
+  "sent_at": "2026-12-19T10:15:30+07:00"
+}
+```
+
+- Heartbeat **tidak membawa** URL, title, dokumen, atau data aktivitas.
+- Interval heartbeat dikonfigurasi di Service dan diinformasikan ke Agen dalam `welcome`
+  atau melalui konfigurasi Agen; default wajar berada di bawah timeout watchdog.
+- Service menjawab `heartbeat_ack` sebagai respon, agar Agen tahu koneksi masih hidup.
+- Service mendeteksi kondisi Agen:
+  - **Hang:** pipe masih terhubung, tetapi tidak ada heartbeat dalam `heartbeat_timeout_seconds`.
+  - **Mati:** pipe terputus atau tidak ada respons selama `heartbeat_timeout_seconds`
+    dan watchdog juga gagal mendapatkan liveness proses.
+- Deteksi hang memicu restart policy yang sama dengan proses Agen mati, menggunakan
+  `RestartPolicyOptions` yang sudah ada.
+- `AgentWatchdog` menambahkan state heartbeat: `last_heartbeat_at`, `missed_heartbeats`,
+  `heartbeat_timeout_seconds`. Watchdog masih memakai `IAgentLauncher.IsProcessAlive`
+  sebagai sumber truth tambahan.
+
+### 7.4 Retensi dan Rotasi File
+
+- File JSON produksi tetap di `C:\ProgramData\MonitoringKantor\Data\`.
+- Kebijakan retensi berbasis umur file, dihitung dari tanggal `YYYY-MM-DD` pada nama file:
+  - `retention_days` default **365 hari**.
+  - File yang lebih tua dari `retention_days` dihapus oleh Service.
+- Penghapusan dilakukan oleh Service sebagai mekanisme admin-only; Agen tidak berhubungan
+  dengan retensi.
+- Rotasi berbasis ukuran **tidak diaktifkan secara default**. Jika nanti diperlukan,
+    batas `max_file_bytes` opsional dapat ditambahkan, tetapi untuk JSON v1 harian
+    retensi by age sudah cukup.
+- Operasi retensi aman terhadap concurrency: menggunakan `SemaphoreSlim` penulisan
+    yang sudah ada dan daftar file dihitung dari direktori data, bukan cache global.
+- Log retensi hanya mencatat jumlah file yang dihapus, path, dan tanggal retensi;
+    tidak memuat data pengguna.
+
+### 7.5 Integrasi dengan Komponen yang Sudah Ada
+
+- `MonitorWorker` menerima `heartbeat` dari `AgentPipeServer` dan meneruskannya ke
+  `IAgentObservationStore` atau handler heartbeat khusus untuk memperbarui state
+  watchdog.
+- `AgentWatchdog` menambah pengecekan heartbeat timeout pada `CheckAndRestartAsync`,
+    selain `IsProcessAlive`.
+- `AgentObservationStore` tetap menjadi gateway observasi ke `MonitoringCoordinator`
+    dan `IDailyReportStore`; heartbeat tidak menulis laporan.
+- Named Pipe Tugas 6 diperluas menerima tipe pesan baru tanpa mengubah framing
+  length-prefix 4 byte little-endian, batas 1 MiB, atau format JSON v1.
+- `ServiceOptions` bertambah section `Heartbeat` dan `Retention` untuk konfigurasi.
+- `DailyReportWriter` dan skema JSON v1 tidak berubah; hanya penambahan mekanisme
+  retensi file di Service.
+
+### 7.6 Konfigurasi Baru
+
+```json
+{
+  "Heartbeat": {
+    "IntervalSeconds": 15,
+    "TimeoutSeconds": 45
+  },
+  "Retention": {
+    "RetentionDays": 365,
+    "Enabled": true
+  }
+}
+```
+
+### 7.7 Langkah Implementasi Setelah Persetujuan
+
+1. Tambah tipe pesan `heartbeat` dan `heartbeat_ack` pada `AgentProtocolSerializer`
+   tanpa mengubah framing.
+2. Tambah `MonotonicSequenceValidator` atau ekivalen untuk menolak pesan
+   `observation` yang melanggar urutan monotonic per SID sebelum masuk store.
+3. Perluas `AgentWatchdog` dengan state heartbeat dan timeout detection.
+4. Tambah `ReportRetentionService` atau policy di `MonitorWorker` untuk penghapusan
+   file JSON lama berbasis nama tanggal.
+5. Tambah unit test: monotonic validator, heartbeat handling, retention by age,
+   watchdog hang detection, dan integrasi fake pipe.
+6. Jalankan `dotnet build` dan `dotnet test` Debug/Release; pastikan JSON v1 tetap
+   tidak berubah.
+7. Commit dengan Conventional Commit `docs:` untuk desain, kemudian implementasi
+   dengan `feat:`/`test:`. Jangan push tanpa persetujuan.
+
+### 7.8 Risiko dan Mitigasi
+
+- **Jam sistem melompat:** validator monotonic menggunakan urutan pesan, sehingga
+  catatan tetap konsisten walau `sent_at` melompat mundur atau maju.
+- **Heartbeat loss sementara:** timeout digunakan, bukan satu missed heartbeat.
+- **Retensi menghapus file yang masih dibaca:** Service mengenali file `YYYY-MM-DD.json`
+  yang sedang ditulis sebagai file hari berjalan dan menunda penghapusan sampai hari
+  berikutnya atau file terkunci.
+- **Tugas 7 bercampur Tugas 8:** review desain harus menolak perubahan ACL,
+  installer, force-install ekstensi, atau penambahan field JSON v1.
+
 ## 7. Risiko dan Mitigasi
 
 - **CreateProcessAsUser gagal (Access Denied / Privilege Not Held):**
