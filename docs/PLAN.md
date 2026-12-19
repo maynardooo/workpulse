@@ -103,10 +103,75 @@ dotnet test --no-build --configuration ${{ matrix.configuration }}
 
 CI hanya menjadi hijau setelah push yang disetujui; tahap desain tidak push.
 
-## 5. Langkah Implementasi Setelah Persetujuan
+## 5. Tugas 6 — Named Pipe Agent → Service + Protokol Pesan
 
-1. Pengguna mengubah Reasoning Effort ke **Medium**. Pastikan cabang tetap dari
-   `feature/milestone-3-browser-extension` + commit dokumentasi dan working tree bersih.
+### 5.1 Tujuan dan Batas
+
+Tugas 6 menghubungkan `MonitorAgent` dengan `MonitorService` melalui Named Pipe lokal,
+menggantikan mode debug penulisan Agen. JSON v1 tidak berubah; Service tetap penulis
+file laporan. Tugas 7 dan 8 tidak termasuk desain ini.
+
+### 5.2 Named Pipe Transport
+
+- **Nama pipe:** `MonitoringKantor.Agent.<SID>` (per-SID), dibuat oleh Service di Session 0.
+- **Arah komunikasi:**
+  - Agen → Service: kirim observasi (`observation`).
+  - Service → Agen: kirim `ack` atau `error`.
+- **Server vs client:** Service adalah pipe server; Agen adalah pipe client per SID.
+- **Keamanan/ACL:** pipe dibatasi ke identitas Agen spesifik untuk SID itu dan `SYSTEM`;
+  tidak menggunakan `Everyone` atau longgar.
+- **Reconnect:** Agen menggunakan backoff eksponensial; jika pipe putus, Agen reconnect
+  dan mengirim ulang `hello` untuk handshake ulang.
+
+### 5.3 Protokol Pesan
+
+- **Format pesan:** JSON v1 sesuai `docs/JSON-SCHEMA.md` untuk `AgentObservation`; tidak menambah field skema laporan harian.
+- **Framing:** length-prefix 4 byte little-endian, lalu payload UTF-8 JSON. Batas 1 MiB per pesan, konsisten dengan `docs/BROWSER-IPC.md` §3.
+- **Tipe pesan:** `hello`, `welcome`, `observation`, `ack`, `error`.
+- **Handshake awal:**
+
+```json
+{
+  "protocol_version": 1,
+  "type": "hello",
+  "session_id": "01HF7Y2N6M2B6Y4D2Z7R4M5N8P",
+  "sent_at": "2026-12-19T10:15:30.123Z"
+}
+```
+
+Service menjawab dengan `welcome` yang berisi `protocol_version`, `type: "welcome"`,
+dan `session_id`. Seluruh handshake tetap menggunakan pola JSON v1 yang sama
+(ada `protocol_version` dan `type`).
+
+### 5.4 Trust Boundary
+
+- Service adalah satu-satunya validator: parsing JSON, reject field tidak dikenali, menentukan path output, dan memutuskan koneksi jika Agen mengirim path/argumen tidak valid.
+- Service tidak mempercayai nama file, path, atau ACL yang datang dari Agen.
+- Log hanya diagnostik trust-boundary/pipe lifecycle; tidak memuat URL/title.
+
+### 5.5 Integrasi Service
+
+- `MonitorWorker` menerima `observation` dan meneruskan ke `DailyReportStore`.
+- Service mendukung banyak pipe bersamaan (satu per SID).
+- Jika pipe putus, watchdog menandai sesi; Agen reconnect dengan backoff.
+- Reconnect backoff menggunakan `RestartPolicyOptions` yang sudah ada
+  (`BaseDelaySeconds`, `MaxDelaySeconds`, `MaxAttemptsPerHour`).
+
+### 5.6 Langkah Implementasi Setelah Persetujuan
+
+1. Pengguna mengubah Reasoning Effort ke **Medium**.
+2. Tambahkan modul IPC: `PipeServer`, `PipeClient`, `MessageProtocol`, `AgentObservationReader`
+   di `src/MonitorService/IPC/` dan `src/MonitorAgent/IPC/`.
+3. Integrasi `MonitorWorker` untuk menerima observasi dan meneruskan ke store.
+4. Tambahkan unit test framing, handshake, trust-boundary rejection, multi-pipe, reconnect,
+   cancellation, dan integrasi fake.
+5. Jalankan `dotnet build` dan `dotnet test` Debug/Release; verifikasi JSON v1 tidak berubah.
+6. Commit dengan Conventional Commit (`docs: add Tugas 6 Named Pipe design` telah dibuat
+   di tahap desain; implementasi menggunakan `feat:`, `test:`). Jangan push tanpa persetujuan.
+
+## 6. Langkah Implementasi Setelah Persetujuan
+
+1. Pastikan cabang tetap dari `feature/milestone-4-service` + commit dokumentasi dan working tree bersih.
 2. Tambahkan folder `Session/`, `Agent/`, `Configuration/` di `src/MonitorService/`.
    Implementasikan interface `ISessionTracker`, `IAgentLauncher`, `IAgentWatchdog`
    dan unit test dengan fake/mock **sebelum** adapter Windows nyata.

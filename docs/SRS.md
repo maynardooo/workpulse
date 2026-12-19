@@ -44,6 +44,10 @@ pengamanan monotonic clock/heartbeat terstruktur/retensi file (Tugas 7), install
 admin-only/force-install ekstensi (Tugas 8), multi-user/Fast User Switching/Remote
 Desktop >1 session (di luar cakupan).
 
+Tugas 6 menambahkan kontrak Named Pipe Agen → Service sebagai transport produksi
+untuk observasi Agen, tanpa mengubah JSON v1. Service tetap satu-satunya penulis
+file laporan; Agen hanya mengirim observasi.
+
 ### Penyesuaian sumber dan DoD Tugas 2
 
 `activity_logger.py` tidak tersedia. Implementasi karena itu merupakan realisasi
@@ -174,6 +178,30 @@ aplikasi jadi.
   `GenerateConsoleCtrlEvent` (membutuhkan `CREATE_NEW_PROCESS_GROUP` saat launch),
   menunggu maksimal 10 detik, lalu `TerminateProcess` sebagai last resort.
 
+### Named Pipe dan Protokol Pesan — Tugas 6
+
+- **FR-37** Service membuat Named Pipe server per-SID bernama `MonitoringKantor.Agent.<SID>`
+  di Session 0 dan menerima koneksi dari Agen di sesi pengguna yang sesuai.
+- **FR-38** Agen berperan sebagai pipe client per-SID; arah komunikasi Agen → Service
+  untuk mengirim observasi, dan Service → Agen untuk `ack` atau `error`.
+- **FR-39** Pipe menggunakan ACL yang dibatasi ke identitas Agen spesifik untuk SID itu
+  dan `SYSTEM`; tidak menggunakan `Everyone` atau longgar.
+- **FR-40** Protokol pesan memakai format JSON v1 untuk `AgentObservation`, tanpa menambah
+  field skema laporan harian, dengan framing length-prefix 4 byte little-endian dan
+  batas 1 MiB per pesan, konsisten dengan `docs/BROWSER-IPC.md` §3.
+- **FR-41** Handshake awal menggunakan pola JSON v1: Agen mengirim `hello` berisi
+  `protocol_version`, `type`, `session_id`, dan `sent_at`; Service menjawab `welcome`
+  berisi `protocol_version`, `type`, dan `session_id`.
+- **FR-42** Service adalah satu-satunya validator: parsing JSON, reject field tidak dikenali,
+  menentukan path output, dan memutuskan koneksi jika Agen mengirim path/argumen tidak valid.
+- **FR-43** Service tidak mempercayai nama file, path, atau ACL yang datang dari Agen;
+  log hanya diagnostik trust-boundary/pipe lifecycle dan tidak memuat URL/title.
+- **FR-44** `MonitorWorker` menerima `observation` dan meneruskan ke `DailyReportStore`;
+  Service mendukung banyak pipe bersamaan (satu per SID).
+- **FR-45** Jika pipe putus, watchdog menandai sesi; Agen reconnect dengan backoff
+  eksponensial yang memakai `RestartPolicyOptions` yang sudah ada
+  (`BaseDelaySeconds`, `MaxDelaySeconds`, `MaxAttemptsPerHour`).
+
 ### Konfigurasi dan Logging — Milestone 4
 
 - **FR-35** Konfigurasi dibaca dari `appsettings.json` di folder instalasi Service:
@@ -254,6 +282,8 @@ aplikasi jadi.
 - Pipe browser-host → Agen memakai nama per-SID dan `CurrentUserOnly`. Native host
   tidak menerima path output dan tidak menulis laporan; pipe ini bukan trust
   boundary SYSTEM yang baru dan tidak menggantikan desain Agen → Service Tugas 6.
+- Pipe Agen → Service pada Tugas 6 juga memakai nama per-SID dan ACL terbatas;
+  Service memvalidasi semua pesan dan menolak input yang tidak dikenali.
 - Manifest native host produksi hanya mengizinkan ID ekstensi resmi dan executable
   pada path instalasi absolut. Registrasi/force-install produksi tetap Tugas 8.
 
@@ -293,6 +323,14 @@ Test harus mencakup:
 17. Semua test Milestone 2 & 3 tetap lulus; JSON v1/example tidak berubah.
 18. Build/test Debug dan Release lulus lokal dan CI Windows pada cabang
     `feature/milestone-4-service`.
+
+### Acceptance Criteria Otomatis — Tugas 6
+
+19. Framing length-prefix 4 byte little-endian, multi-frame, UTF-8, batas 1 MiB, EOF parsial,
+    JSON/field tidak valid, duplikat sequence, sesi baru, dan tipe pesan `hello`/`welcome`/`observation`/`ack`/`error`.
+20. Trust boundary: Service reject path/argumen tidak valid, tidak percaya nama file/ACL dari Agen,
+    dan log tanpa URL/title.
+21. Multi-pipe per-SID, reconnect backoff, cancellation, dan kegagalan satu client tanpa menghentikan Service.
 
 ## 7. Di Luar Cakupan Milestone 2
 
