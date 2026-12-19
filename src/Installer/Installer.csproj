@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>MonitoringKantor.Installer</RootNamespace>
+    <AssemblyName>MonitoringKantor.Installer</AssemblyName>
+    <!-- Installer logic harus tetap hanya untuk Windows pada runtime. -->
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="System.Text.Json" Version="8.0.5" />
+    <ProjectReference Include="..\Installer.Abstractions\Installer.Abstractions.csproj" />
+  </ItemGroup>
+
+</Project>
