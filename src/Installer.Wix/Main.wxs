@@ -9,8 +9,9 @@
 
     <MajorUpgrade DowngradeErrorMessage="A newer version of MonitoringKantor is already installed." />
 
-    <Feature Id="ProductFeature" Title="MonitoringKantor" Level="1">
+  <Feature Id="ProductFeature" Title="MonitoringKantor" Level="1">
       <ComponentGroupRef Id="ProductComponents" />
+    <ComponentGroupRef Id="ServiceComponents" />
     </Feature>
   </Package>
 
@@ -54,17 +55,16 @@
   </Fragment>
 
   <Fragment>
-    <Component Id="ServiceComponent" Guid="11111111-2222-3333-4444-555555555555">
+    <Component Id="ServiceComponent" Directory="INSTALLFOLDER" Guid="11111111-2222-3333-4444-555555555555">
       <File Id="ServiceExe" Source="$(var.MonitorServiceExePath)" KeyPath="yes" />
       <ServiceInstall
           Id="MonitoringKantorServiceInstaller"
           Name="MonitoringKantorService"
           DisplayName="MonitoringKantor Service"
           Type="ownProcess"
-          ErrorControl="severe"
+          ErrorControl="normal"
           Start="auto"
           Account="LocalSystem"
-          Arguments=""
           Description="MonitoringKantor Windows Service" />
       <ServiceControl
           Id="MonitoringKantorServiceControl"
@@ -85,11 +85,11 @@
 
   <Fragment>
     <InstallExecuteSequence>
-      <Custom Action="SetAclOnDataFolder" After="InstallFinalize">NOT Installed</Custom>
-      <Custom Action="SetAclOnLogsFolder" After="InstallFinalize">NOT Installed</Custom>
-      <Custom Action="ApplyBrowserPolicies" After="InstallFinalize">NOT Installed</Custom>
-      <Custom Action="SetServiceRecovery" After="InstallFinalize">NOT Installed</Custom>
-      <Custom Action="RemoveBrowserPolicies" Before="RemoveFiles">REMOVE~="ALL"</Custom>
+      <Custom Action="SetAclOnDataFolder" After="InstallFinalize" Condition="NOT Installed" />
+      <Custom Action="SetAclOnLogsFolder" After="InstallFinalize" Condition="NOT Installed" />
+      <Custom Action="ApplyBrowserPolicies" After="InstallFinalize" Condition="NOT Installed" />
+      <Custom Action="SetServiceRecovery" After="InstallFinalize" Condition="NOT Installed" />
+      <Custom Action="RemoveBrowserPolicies" Before="RemoveFiles" Condition="REMOVE~=&quot;ALL&quot;" />
     </InstallExecuteSequence>
   </Fragment>
 </Wix>

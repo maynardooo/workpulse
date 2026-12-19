@@ -6,7 +6,7 @@
 
     <CustomAction
         Id="SetAclOnDataFolder"
-        BinaryKey="InstallerCustomActions"
+        BinaryRef="InstallerCustomActions"
         DllEntry="SetAclOnDataFolder"
         Execute="deferred"
         Return="check"
@@ -14,7 +14,7 @@
 
     <CustomAction
         Id="SetAclOnLogsFolder"
-        BinaryKey="InstallerCustomActions"
+        BinaryRef="InstallerCustomActions"
         DllEntry="SetAclOnLogsFolder"
         Execute="deferred"
         Return="check"
@@ -22,7 +22,7 @@
 
     <CustomAction
         Id="ApplyBrowserPolicies"
-        BinaryKey="InstallerCustomActions"
+        BinaryRef="InstallerCustomActions"
         DllEntry="ApplyBrowserPolicies"
         Execute="deferred"
         Return="check"
@@ -30,7 +30,7 @@
 
     <CustomAction
         Id="RemoveBrowserPolicies"
-        BinaryKey="InstallerCustomActions"
+        BinaryRef="InstallerCustomActions"
         DllEntry="RemoveBrowserPolicies"
         Execute="deferred"
         Return="check"
@@ -38,7 +38,7 @@
 
     <CustomAction
         Id="SetServiceRecovery"
-        BinaryKey="InstallerCustomActions"
+        BinaryRef="InstallerCustomActions"
         DllEntry="SetServiceRecovery"
         Execute="deferred"
         Return="check"
