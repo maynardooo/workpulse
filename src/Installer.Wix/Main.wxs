@@ -87,10 +87,10 @@
 
   <Fragment>
     <InstallExecuteSequence>
-      <Custom Action="SetAclOnDataFolder" After="InstallFinalize" Condition="NOT Installed" />
-      <Custom Action="SetAclOnLogsFolder" After="InstallFinalize" Condition="NOT Installed" />
-      <Custom Action="ApplyBrowserPolicies" After="InstallFinalize" Condition="NOT Installed" />
-      <Custom Action="SetServiceRecovery" After="InstallFinalize" Condition="NOT Installed" />
+      <Custom Action="SetAclOnDataFolder" Before="InstallFinalize" Condition="NOT Installed" />
+      <Custom Action="SetAclOnLogsFolder" Before="InstallFinalize" Condition="NOT Installed" />
+      <Custom Action="ApplyBrowserPolicies" Before="InstallFinalize" Condition="NOT Installed" />
+      <Custom Action="SetServiceRecovery" Before="InstallFinalize" Condition="NOT Installed" />
       <Custom Action="RemoveBrowserPolicies" Before="RemoveFiles" Condition="REMOVE~=&quot;ALL&quot;" />
     </InstallExecuteSequence>
   </Fragment>
