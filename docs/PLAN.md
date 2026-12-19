@@ -379,7 +379,144 @@ JSON v1 tidak berubah. Tugas 8 dan Tugas 9 **dikeluarkan** dari desain ini.
 - **Tugas 7 bercampur Tugas 8:** review desain harus menolak perubahan ACL,
   installer, force-install ekstensi, atau penambahan field JSON v1.
 
-## 7. Risiko dan Mitigasi
+## 8. Tugas 8 — Installer, ACL Folder Admin-Only, dan Force-Install Ekstensi
+
+### 8.1 Tujuan dan Batas
+
+Tugas 8 menambahkan paket instalasi dan kebijakan deployment untuk:
+- Instalasi MonitorService, MonitorAgent, dan ekstensi browser.
+- ACL folder admin-only untuk data produksi.
+- Force-install ekstensi browser tanpa interaksi user.
+
+JSON v1 tidak berubah. Tugas 9 **dikeluarkan** dari desain ini.
+
+### 8.2 Installer dan Lokasi Instalasi
+
+- **Teknologi:** WiX Toolset v4 untuk MSI bundling.
+- **Bundle includes:**
+  - `MonitorService.exe`
+  - `MonitorAgent.exe`
+  - `MonitorAgent.NativeHost.exe`
+  - Ekstensi browser untuk Chrome/Edge/Firefox
+  - Template `appsettings.json`
+- **Lokasi instalasi default:** `C:\Program Files\MonitoringKantor\`.
+- **Urutan instalasi:**
+  1. Validasi prerequisites.
+  2. Buat folder instalasi.
+  3. Salin file aplikasi dan ekstensi.
+  4. Daftarkan Service.
+  5. Terapkan ACL folder admin-only.
+  6. Daftarkan native host dan policy force-install ekstensi.
+  7. Jalankan Service.
+- **Logging installer:** `%TEMP%\MonitoringKantor-Install.log`.
+
+### 8.3 Service Registration
+
+- Daftarkan Service menggunakan `sc create` via custom action WiX.
+- **Akun:** `LocalSystem`.
+- **Start type:** `auto`.
+- **Error control:** `severe`.
+- **Recovery** (`sc failure`):
+  - Reset counter: 1 hari.
+  - Aksi: restart setelah 1 menit.
+- **Uninstaller:**
+  - Stop Service.
+  - Hapus Service (`sc delete`).
+  - Hapus file instalasi.
+
+### 8.4 ACL Folder Admin-Only
+
+- **Folder produksi:** `C:\ProgramData\MonitoringKantor\Data\`.
+- **Installer:**
+  - Matikan inheritance.
+  - Beri akses penuh hanya ke `SYSTEM` dan `Administrators`.
+- **Folder log:** `%PROGRAMDATA%\MonitoringKantor\Logs\Service\` dengan ACL yang sama.
+- Jika user biasa mencoba menulis ke folder data/logs → akses ditolak.
+- Service berjalan sebagai `SYSTEM` sehingga tetap bisa menulis.
+
+### 8.5 Force-Install Ekstensi Browser
+
+- **Chrome/Edge:** gunakan `ExtensionInstallForcelist` policy registry dengan ID ekstensi resmi dan update URL.
+- **Firefox:** gunakan `policies.json` di `C:\Program Files\Mozilla Firefox\distribution\policies.json` (folder `distribution` di sebelah executable Firefox, bukan folder "Mozilla Policies") dengan `ExtensionSettings` yang memaksa instalasi ID resmi.
+- **Manifest produksi:** terpisah per browser di `src/Extension/manifest-{browser}.json` dengan ID resmi, path native host absolut, dan permissions minimum.
+
+### 8.6 Uninstaller
+
+- Hapus policy/registry force-install.
+- Hapus native host registration.
+- Stop + delete Service.
+- Hapus file instalasi.
+- **Opsi:**
+  - Pertahankan `%PROGRAMDATA%\MonitoringKantor\Data\` dan logs untuk audit.
+  - Hapus data pengguna jika tidak ada file JSON hari berjalan; beri peringatan jika ada.
+
+### 8.7 Integrasi dengan Komponen yang Sudah Ada
+
+- Installer hanya menambah metadata deployment dan ACL.
+- Tidak mengubah logika Service/Agen yang sudah ada.
+- JSON v1 tidak diubah.
+
+### 8.8 Langkah Implementasi Setelah Persetujuan
+
+1. Tambah proyek WiX v4 bundle.
+2. Implementasi custom action untuk Service registration/unregistration, ACL folder data/logs, registry policy Chrome/Edge, dan file `policies.json` Firefox.
+3. Tambah unit test untuk ACL dan deployment metadata.
+4. Jalankan `dotnet build` dan `dotnet test` Debug/Release.
+5. Commit dengan Conventional Commit `feat:` untuk installer.
+6. Jangan push tanpa persetujuan.
+
+### 8.9 Risiko dan Mitigasi
+
+- **Installation gagal:** logging ke `%TEMP%\MonitoringKantor-Install.log` untuk forensic.
+- **ACL tidak diterapkan:** validasi via unit test dan manual pada PC Windows.
+
+### 8.10 Batas Tugas 8 dan Kaitan Tugas 9
+
+- Tugas 8 **tidak** mencakup pengujian manusia akhir (Tugas 9).
+- JSON v1 tidak diubah.
+- Tidak mengubah logika Service/Agen yang sudah ada.
+- Distribusi melalui server/dashboard/sync multi-PC, domain join/AD, atau
+  enterprise group policy deployment berada di luar cakupan.
+
+### 8.11 Mekanisme Update URL Force-Install Chrome/Edge
+
+Chrome/Edge force-install menggunakan `ExtensionInstallForcelist` policy.
+Installer menulis registry dengan **ID ekstensi resmi** dan **update URL**:
+
+```text
+Registry path: HKLM\\Software\\Policies\\Google\\Chrome\\ExtensionInstallForcelist
+Registry path: HKLM\\Software\\Policies\\Microsoft\\Edge\\ExtensionInstallForcelist
+
+Value: 1 = "<extension_id>;<update_url>"
+```
+
+- `extension_id`: ID ekstensi yang ditetapkan di manifest produksi.
+- `update_url`: URL update resmi ekstensi (mis. `https://clients2.google.com/service/update2/crx`).
+- Chrome/Edge memeriksa URL ini untuk memperbarui ekstensi secara otomatis;
+  installer hanya menetapkan kebijakan awal.
+- Jika update_url berubah di masa depan, perubahan harus didistribusikan
+  melalui policy yang sama; installer tidak memperbarui URL setelah instalasi.
+
+### 8.12 Konfirmasi Path Firefox policies.json
+
+Path `policies.json` Firefox adalah:
+
+```text
+C:\\Program Files\\Mozilla Firefox\\distribution\\policies.json
+```
+
+Catatan penting:
+- Folder `distribution` berada di **samping executable Firefox**, bukan di
+  folder terpisah bernama "Mozilla Policies".
+- Installer membuat folder `distribution` jika belum ada, lalu menulis
+  `policies.json` dengan `ExtensionSettings` yang memaksa instalasi ID ekstensi
+  resmi sesuai manifest produksi Firefox.
+- Jika Firefox terinstal di path yang tidak standar, installer mengandalkan
+  lokasi default; deteksi custom path berada di luar cakupan Tugas 8.
+- **Force-install gagal:** verifikasi policy registry dan `policies.json` sesuai browser.
+- **Data pengguna terhapus:** uninstaller memeriksa file JSON hari berjalan sebelum menghapus.
+
+## 9. Risiko dan Mitigasi
 
 - **CreateProcessAsUser gagal (Access Denied / Privilege Not Held):**
   Service berjalan sebagai SYSTEM sudah punya `SeAssignPrimaryTokenPrivilege`,
@@ -399,14 +536,14 @@ JSON v1 tidak berubah. Tugas 8 dan Tugas 9 **dikeluarkan** dari desain ini.
 - **M4 bercampur Tugas 6/7/8:** Review diff harus menolak pipe Agen→Service,
   monotonic clock, retensi, installer, ACL, force-install.
 
-## 8. Batas yang Tidak Dikerjakan
+## 10. Batas yang Tidak Dikerjakan
 
 Named Pipe Agen → Service dan protokol pesan, pengamanan jam monotonic/heartbeat
 terstruktur/retensi file, installer/ACL admin-only/force-install ekstensi,
 multi-user simultan/Fast User Switching/Remote Desktop >1 session, zero data loss,
 antivirus interference, domain join/AD, group policy deployment.
 
-## 9. Git dan Persetujuan
+## 11. Git dan Persetujuan
 
 Cabang Milestone 4 adalah `feature/milestone-4-service`, dibuat dari
 `feature/milestone-3-browser-extension` (HEAD `34ccb1e`).

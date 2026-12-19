@@ -290,6 +290,9 @@ aplikasi jadi.
   dan mekanisme retensi file berbasis umur di `C:\ProgramData\MonitoringKantor\Data\`
   tanpa mengubah JSON v1 atau ACL installer.
 
+- **NFR-21** Tugas 8 menambahkan installer dan policy deployment tanpa mengubah
+  JSON v1 atau logika Service/Agen yang sudah ada.
+
 ## 5. Batas Keamanan dan Folder
 
 - Folder produksi: `C:\ProgramData\MonitoringKantor\Data\`.
@@ -376,15 +379,34 @@ Test harus mencakup:
 
 ### Acceptance Cross-Cutting — Tugas 7
 
-25. Build/test Debug dan Release tetap lulus; JSON v1 dan contoh tetap tidak berubah.
-26. Tidak ada package pihak ketiga baru dan perubahan schema JSON harian.
 
-## 7. Di Luar Cakupan Milestone 2
+### Acceptance Criteria Otomatis — Tugas 8
+
+27. Installer menulis log ke `%TEMP%\MonitoringKantor-Install.log` dan dapat
+    dijalankan tanpa error pada Windows.
+28. ACL `C:\ProgramData\MonitoringKantor\Data\` dan `%PROGRAMDATA%\MonitoringKantor\Logs\Service\`
+    hanya memberi akses ke `SYSTEM` dan `Administrators`.
+29. Force-install ekstensi browser tercatat di policy registry Chrome/Edge dan
+    `policies.json` Firefox.
+30. Uninstaller menghapus Service dan file instalasi tanpa menghapus data pengguna
+    tanpa peringatan.
+
+### Acceptance Criteria Manual untuk Tugas 8
+
+- Instalasi dan uninstalasi berhasil pada PC Windows.
+- Folder data/logs tidak bisa ditulis oleh user biasa.
+- Ekstensi browser terpasang otomatis tanpa interaksi user.
+- Service berjalan setelah instalasi tanpa konfigurasi manual.
+
+DoD Tugas 8 butuh bukti runtime nyata, bukan hanya build/test hijau.
+## 9. Di Luar Cakupan Milestone 2
+## 8. Di Luar Cakupan Milestone 2
 
 Named Pipe dan protokol pesan, native messaging nyata, Service lifecycle/session
 API penuh, peluncuran/pengawasan Agen, installer dan ACL installer, auto-restart,
-retensi/rotasi file lama, proteksi perubahan jam monotonic, uji antivirus,
 Remote Desktop/fast-user-switching, dan uji manual Windows.
+retensi/rotasi file lama, proteksi perubahan jam monotonic, uji antivirus,
+## 10. Definisi Selesai Milestone 2
 
 ## 8. Definisi Selesai Milestone 2
 
@@ -449,4 +471,46 @@ Milestone 4 **tidak** mencakup:
 Implementasi tidak dianggap memenuhi DoD Tugas 4/5 sampai uji manual di atas
 selesai dan ditandai passed. CI remote hijau setelah push yang disetujui adalah
 prasyarat tetapi bukan pengganti uji manual.
+
+### Installer, ACL, dan Force-Install Ekstensi — Tugas 8
+
+- **FR-53** Installer menggunakan WiX Toolset v4 untuk paket MSI/bundle instalasi.
+  Lokasi instalasi default adalah `C:\\Program Files\\MonitoringKantor\\`. Urutan
+  instalasi: validasi prerequisites → buat folder instalasi → salin aplikasi →
+  daftarkan Service → terapkan ACL folder data/logs → daftarkan native host dan
+  policy force-install ekstensi → jalankan Service. Installer menulis log ke
+  `%TEMP%\\MonitoringKantor-Install.log`.
+- **FR-54** Service didaftarkan melalui `sc create` dengan akun `LocalSystem`,
+  `start= auto`, `errorcontrol= severe`. Recovery dikonfigurasi melalui
+  `sc failure`: reset counter setiap 1 hari, aksi restart setelah 1 menit.
+  Uninstaller menjalankan `sc stop`, `sc delete`, lalu menghapus Service.
+- **FR-55** ACL folder produksi `C:\\ProgramData\\MonitoringKantor\\Data\\`
+  dan folder log `%PROGRAMDATA%\\MonitoringKantor\\Logs\\Service\\` dibuat
+  oleh installer dengan inheritance dimatikan; akses penuh hanya diberikan
+  kepada `SYSTEM` dan `Administrators`. User biasa ditolak menulis ke folder
+  tersebut.
+- **FR-56** Chrome/Edge force-install menggunakan policy registry
+  `ExtensionInstallForcelist` dengan format `"<extension_id>;<update_url>"`.
+  Installer menetapkan ID ekstensi resmi dan update URL resmi; browser kemudian
+  memperbarui ekstensi secara otomatis melalui mekanisme update-nya sendiri.
+- **FR-57** Firefox force-install menggunakan file
+  `C:\\Program Files\\Mozilla Firefox\\distribution\\policies.json` dengan
+  `ExtensionSettings` yang memaksa instalasi ID ekstensi resmi. Folder
+  `distribution` berada di sebelah executable Firefox; bukan folder
+  "Mozilla Policies".
+- **FR-58** Uninstaller menghapus Service, file instalasi, policy/registry
+  force-install, dan native host registration. Uninstaller **mempertahankan**
+  `%PROGRAMDATA%\\MonitoringKantor\\Data\\` dan log untuk audit. Jika ada file
+  JSON hari berjalan, uninstaller memberikan peringatan dan tidak menghapus data
+  pengguna.
+
+## 8. Di Luar Cakupan Milestone 2
+
+Named Pipe dan protokol pesan, native messaging nyata, Service lifecycle/session
+API penuh, peluncuran/pengawasan Agen, installer dan ACL installer, auto-restart,
+Remote Desktop/fast-user-switching, dan uji manual Windows. Retensi/rotasi file
+lama, proteksi perubahan jam monotonic, uji antivirus, force-install ekstensi
+browser, registrasi produksi installer, dan Tugas 9.
+
+## 9. Batas dan Definisi Selesai Milestone 3
 

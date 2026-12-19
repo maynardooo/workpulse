@@ -611,12 +611,160 @@ tests/MonitorService.Tests/
 4. Retensi menghapus file lama tanpa menyentuh file hari berjalan.
 5. Semua test Milestone 2/3/4/6 tetap hijau; JSON v1 tetap tidak berubah.
 
-## 23. Batas dan Risiko Tambahan Tugas 7
+## 24. Installer dan Deployment — Tugas 8
+
+### 24.1 Prinsip
+
+Installer hanya menambah lapisan deployment dan keamanan folder; tidak mengubah
+JSON v1 atau logika Service/Agen. Semua operasi sensitif dicatat ke
+`%TEMP%\\MonitoringKantor-Install.log`.
+
+### 24.2 Bundle dan Lokasi Instalasi
+
+Paket instalasi menggunakan **WiX Toolset v4** untuk MSI/bundle. Lokasi default:
+
+```text
+C:\\Program Files\\MonitoringKantor\\
+```
+
+Urutan instalasi:
+
+1. Validasi prerequisites Windows dan .NET runtime jika diperlukan.
+2. Buat folder instalasi.
+3. Salin `MonitorService.exe`, `MonitorAgent.exe`,
+   `MonitorAgent.NativeHost.exe`, ekstensi browser, dan template konfigurasi.
+4. Daftarkan Service menggunakan custom action yang memanggil `sc create`.
+5. Terapkan ACL folder admin-only untuk data dan log.
+6. Daftarkan native host dan tulis policy force-install ekstensi.
+7. Jalankan Service.
+
+### 24.3 Service Registration via `sc create`
+
+Custom action installer menjalankan:
+
+```text
+sc create MonitoringKantorService binPath= "C:\\Program Files\\MonitoringKantor\\MonitorService.exe" start= auto obj= LocalSystem errorcontrol= severe
+sc failure MonitoringKantorService reset= 86400 actions= restart/60000
+sc start MonitoringKantorService
+```
+
+Catatan:
+- Service name adalah `MonitoringKantorService`.
+- Recovery: reset counter setiap 86400 detik (1 hari), aksi restart setelah
+  60000 ms (1 menit).
+- Uninstaller menjalankan `sc stop`, `sc delete`, lalu menghapus Service.
+
+### 24.4 ACL Folder Admin-Only
+
+Folder yang diatur ACL:
+
+```text
+C:\\ProgramData\\MonitoringKantor\\Data\\
+%PROGRAMDATA%\\MonitoringKantor\\Logs\\Service\\
+```
+
+Installer mematikan inheritance dan hanya memberikan akses penuh kepada:
+
+- `SYSTEM`
+- `BUILTIN\\Administrators`
+
+Tidak ada entri untuk `Everyone`, `Users`, atau identitas lain. Service berjalan
+sebagai `SYSTEM` sehingga tetap bisa menulis. User biasa ditolak menulis ke
+folder data/logs.
+
+### 24.5 Force-Install Ekstensi Browser
+
+#### Chrome/Edge
+
+Installer menulis policy registry:
+
+```text
+HKLM\\Software\\Policies\\Google\\Chrome\\ExtensionInstallForcelist
+HKLM\\Software\\Policies\\Microsoft\\Edge\\ExtensionInstallForcelist
+
+Value name : 1
+Value data : "<extension_id>;<update_url>"
+```
+
+- `extension_id` adalah ID ekstensi resmi dari manifest produksi.
+- `update_url` adalah URL update resmi ekstensi; browser menggunakannya untuk
+  memperbarui ekstensi secara otomatis. Installer hanya menetapkan policy awal;
+  perubahan `update_url` di masa depan disebarkan melalui policy yang sama.
+
+#### Firefox
+
+Installer menulis file:
+
+```text
+C:\\Program Files\\Mozilla Firefox\\distribution\\policies.json
+```
+
+Isi menggunakan `ExtensionSettings` untuk memaksa instalasi ID ekstensi resmi.
+
+Catatan penting:
+- Folder `distribution` ada di **sibling folder dari executable Firefox**,
+  bukan folder bernama "Mozilla Policies".
+- Installer membuat folder `distribution` jika belum ada.
+
+### 24.6 Uninstaller
+
+Uninstaller:
+
+- Menghapus policy/registry force-install Chrome/Edge.
+- Menghapus `policies.json` Firefox.
+- Menghapus native host registration.
+- `sc stop` dan `sc delete` untuk Service.
+- Menghapus file instalasi dari `C:\\Program Files\\MonitoringKantor\\`.
+
+Uninstaller **mempertahankan**:
+
+```text
+%PROGRAMDATA%\\MonitoringKantor\\Data\\
+%PROGRAMDATA%\\MonitoringKantor\\Logs\\
+```
+
+Jika ada file JSON hari berjalan atau folder tidak kosong, uninstaller
+memberikan peringatan dan tidak menghapus data untuk audit.
+
+### 24.7 Struktur Proyek — Tambahan Tugas 8
+
+```text
+src/Installer/
+├── Bundle.wxs
+├── Package.wxs
+├── ServiceRegistration.wxs
+├── FolderAcl.wxs
+├── BrowserPolicy.wxs
+└── CustomActions/
+    ├── ServiceCustomActions.cs
+    ├── AclCustomActions.cs
+    └── BrowserPolicyCustomActions.cs
+
+tests/Installer.Tests/
+├── DeploymentMetadataTests.cs
+└── AclPolicyTests.cs
+```
+
+### 24.8 Unit Test — Tambahan Tugas 8
+
+- Metadata deployment: lokasi instalasi, service name, dan urutan custom action
+  sesuai desain.
+- ACL policy: verifikasi inheritance dimatikan dan ACE hanya untuk `SYSTEM` dan
+  `Administrators` pada folder data/logs.
+- Browser policy: verifikasi format registry Chrome/Edge dan konten
+  `policies.json` Firefox sesuai manifest resmi.
+
+### 24.9 Batas Tugas 8
+
+JSON v1 tidak berubah. Logika Service/Agen tidak diubah. Distribusi enterprise
+melalui AD/group policy server, domain join, atau installer multi-PC berada di
+luar cakupan. Tugas 9 dinyatakan keluar dari desain ini.
+
+## 25. Batas dan Risiko Tambahan Tugas 7
 
 **Di luar cakupan Tugas 7:**
 - Installer, ACL admin-only, force-install ekstensi, dan registrasi produksi (Tugas 8).
-- Uji runtime manual, uji lintas-PC, multi-user simultan, dan finalisasi DoD publikasi
-  (Tugas 9).
+- Tugas 9, pengujian manusia akhir, dan publikasi rollout berada di luar cakupan.
 
 **Risiko tambahan:**
 
