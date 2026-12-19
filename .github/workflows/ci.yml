@@ -46,4 +46,6 @@ jobs:
         run: node src/Extension/build.cjs
 
       - name: Test extensions
-        run: node --test tests/Extension.Tests/
+        run: |
+          cd tests/Extension.Tests
+          node --test *.test.cjs
