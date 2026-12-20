@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace MonitoringKantor.Core.Domain;
 
 public sealed record AgentObservation
@@ -15,8 +17,21 @@ public sealed record AgentObservation
     public string? MeetingSource { get; init; }
     public string? MeetingUrl { get; init; }
 
+    /// <summary>
+    /// Properti komputasi turunan dari <see cref="MeetingSource"/>, bukan bagian
+    /// kontrak JSON yang dikirim Agen. Diabaikan saat serialisasi agar
+    /// <see cref="AgentObservationStore.Validate"/> tidak menolak observasi
+    /// karena field <c>is_meeting</c>/<c>activity_type</c> yang tidak ada
+    /// dalam daftar izin.
+    /// </summary>
+    [JsonIgnore]
     public bool IsMeeting => !string.IsNullOrWhiteSpace(MeetingSource);
 
+    /// <summary>
+    /// Properti komputasi turunan dari properti lain, bukan bagian
+    /// kontrak JSON. Diabaikan saat serialisasi (lihat <see cref="IsMeeting"/>).
+    /// </summary>
+    [JsonIgnore]
     public ActivityType ActivityType => IsMeeting ? ActivityType.Meeting
         : !string.IsNullOrWhiteSpace(Document) ? ActivityType.Document
         : !string.IsNullOrWhiteSpace(Url) ? ActivityType.BrowserTab

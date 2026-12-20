@@ -71,10 +71,12 @@ try
 
     // Service pipe client: mengirim observasi ke Windows Service via Named Pipe.
     var pipeClient = new ServicePipeClient(
-        message => Log.Debug("[service-pipe] {Message}", message));
+        message => Log.Information("[service-pipe] {Message}", message));
 
     // Collector: mengumpulkan observasi aktivitas lokal (foreground window, idle, meeting).
     var collector = new WindowsMonitoringCollector(browserCache: cache);
+
+    Log.Information("MonitorAgent: memulai loop pengiriman observasi ke Service.");
 
     // Jalankan browser pipe server dan loop pengiriman observasi secara concurrent.
     var browserTask = browserServer.RunAsync(cts.Token);
@@ -113,25 +115,30 @@ static async Task ObservationLoopAsync(IMonitoringCollector collector, ServicePi
     CancellationToken cancellationToken)
 {
     // Pastikan koneksi ke Service terlebih dahulu (handshake hello).
+    Log.Information("ObservationLoop: mencoba koneksi ke Service pipe.");
     await client.ConnectAsync(cancellationToken).ConfigureAwait(false);
+    Log.Information("ObservationLoop: terhubung ke Service pipe, memulai pengiriman observasi.");
 
     while (!cancellationToken.IsCancellationRequested)
     {
         try
         {
             var observation = await collector.CaptureAsync(cancellationToken).ConfigureAwait(false);
+            Log.Information("ObservationLoop: hasil CaptureAsync App={App}, IdleFor={IdleFor}, MeetingSource={MeetingSource}",
+                observation.App, observation.IdleFor, observation.MeetingSource ?? "(none)");
             await client.SendObservationAsync(observation, cancellationToken).ConfigureAwait(false);
-            Log.Debug("Observasi terkirim ke Service: App={App}, Timestamp={Timestamp:O}",
+            Log.Information("ObservationLoop: observasi terkirim ke Service, App={App}, Timestamp={Timestamp:O}",
                 observation.App, observation.Timestamp);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
+            Log.Information("ObservationLoop: pembatalan diminta, keluar.");
             break;
         }
         catch (Exception ex) when (ex is InvalidOperationException or Win32Exception or IOException
                                     or UnauthorizedAccessException)
         {
-            Log.Error(ex, "Gagal mengumpulkan/mengirim observasi.");
+            Log.Error(ex, "ObservationLoop: gagal mengumpulkan/mengirim observasi.");
         }
 
         if (!cancellationToken.IsCancellationRequested)

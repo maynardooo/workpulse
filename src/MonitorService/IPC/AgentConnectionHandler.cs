@@ -53,13 +53,17 @@ public sealed class AgentConnectionHandler
 
             if (message is null)
             {
+                _logger.LogInformation("Klien Agen {ClientId} memutuskan koneksi (EOF).", clientId);
                 return;
             }
+
+            _logger.LogInformation("Pesan Agen diterima dari {ClientId}: type={Type}, session_id={SessionId}",
+                clientId, message.Type, message.SessionId);
 
             AgentResponse response;
             try
             {
-                response = await HandleAsync(message, cancellationToken).ConfigureAwait(false);
+                response = await HandleAsync(message, clientId, cancellationToken).ConfigureAwait(false);
             }
             catch (Exception ex)
             {
@@ -79,7 +83,7 @@ public sealed class AgentConnectionHandler
         }
     }
 
-    private async Task<AgentResponse> HandleAsync(AgentMessage message, CancellationToken cancellationToken)
+    private async Task<AgentResponse> HandleAsync(AgentMessage message, string clientId, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(message);
         cancellationToken.ThrowIfCancellationRequested();
@@ -93,6 +97,8 @@ public sealed class AgentConnectionHandler
         {
             case "hello":
                 _monotonicValidator.ResetSession(message.SessionId);
+                _logger.LogInformation("Handshake hello diterima dari {ClientId}, session_id={SessionId} → welcome.",
+                    clientId, message.SessionId);
                 return new AgentResponse { ProtocolVersion = 1, Type = "welcome", SessionId = message.SessionId, Accepted = true };
             case "observation":
                 if (!TryValidateSequence(message.SessionId, message.MonotonicSequence, out var observationError))
@@ -103,6 +109,8 @@ public sealed class AgentConnectionHandler
                 if (message.Observation is null)
                     throw new ArgumentException("observation wajib diisi untuk tipe observation.");
                 await _observationStore.ProcessAsync(message.Observation, cancellationToken).ConfigureAwait(false);
+                _logger.LogInformation("Observasi diterima dari {ClientId}, session_id={SessionId}, app={App}",
+                    clientId, message.SessionId, message.Observation.App);
                 return new AgentResponse { ProtocolVersion = 1, Type = "ack", SessionId = message.SessionId, Accepted = true };
             case "heartbeat":
                 if (!TryValidateSequence(message.SessionId, message.MonotonicSequence, out var heartbeatError))
