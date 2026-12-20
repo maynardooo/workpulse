@@ -64,7 +64,7 @@ public sealed class AgentPipeServer : IDisposable, IAsyncDisposable
                 {
                     _logger.LogWarning(ex, "Gagal membuat pipe dengan ACL {PipeName}; memakai ACL default", PipeName);
                     stream = new NamedPipeServerStream(PipeName, PipeDirection.InOut,
-                        (uint)NamedPipeServerStream.MaxAllowedServerInstances,
+                        NamedPipeServerStream.MaxAllowedServerInstances,
                         PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.WriteThrough,
                         0, 0);
                 }
@@ -187,7 +187,7 @@ public sealed class AgentPipeServer : IDisposable, IAsyncDisposable
             var handle = CreateNamedPipe("\\\\.\\pipe\\" + pipeName,
                 PIPE_ACCESS_DUPLEX | FILE_FLAG_OVERLAPPED,
                 PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT,
-                NamedPipeServerStream.MaxAllowedServerInstances,
+                (uint)NamedPipeServerStream.MaxAllowedServerInstances,
                 0, 0, 0, ref sa);
             if (handle == null || handle.IsInvalid)
                 throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error(), "CreateNamedPipe gagal");
