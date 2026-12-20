@@ -65,8 +65,10 @@ public sealed class MonitorWorker : BackgroundService
     /// <inheritdoc />
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        Console.WriteLine("[DIAG] MonitorWorker.ExecuteAsync: masuk.");
         _stoppingToken = stoppingToken;
         _logger.LogInformation("MonitorWorker starting");
+        Console.WriteLine("[DIAG] MonitorWorker.ExecuteAsync: 'MonitorWorker starting' sudah di-log.");
 
         _sessionTracker.SessionChanged += OnSessionChanged;
 
@@ -81,6 +83,7 @@ public sealed class MonitorWorker : BackgroundService
 
             while (!stoppingToken.IsCancellationRequested)
             {
+                Console.WriteLine("[DIAG] MonitorWorker.ExecuteAsync: memasuki loop reconcile.");
                 await ReconcileAsync(stoppingToken).ConfigureAwait(false);
 
                 try
@@ -97,6 +100,7 @@ public sealed class MonitorWorker : BackgroundService
         }
         catch (OperationCanceledException)
         {
+            Console.WriteLine("[DIAG] MonitorWorker.ExecuteAsync: OperationCanceledException.");
             _logger.LogInformation("MonitorWorker stopping (cancellation requested)");
         }
         finally
