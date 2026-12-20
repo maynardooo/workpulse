@@ -261,7 +261,9 @@ public sealed class MonitorWorker : BackgroundService
 
                     if (e.Reason == SessionChangeReason.Logon)
                     {
-                        _stateMachine.OnUserLogon(session.LogonTime);
+                        // Konversi UTC DateTime ke local DateTimeOffset untuk konsistensi timestamp
+                        var localLogonTime = TimeZoneInfo.ConvertTime(session.LogonTime, TimeZoneInfo.Utc, TimeZoneInfo.Local);
+                        _stateMachine.OnUserLogon(new DateTimeOffset(localLogonTime));
                     }
 
                     await LaunchAndRegisterAsync(session, cancellationToken).ConfigureAwait(false);
@@ -281,15 +283,21 @@ public sealed class MonitorWorker : BackgroundService
 
                 case SessionChangeReason.Lock:
                 {
-                    _stateMachine.OnScreenLocked(_sessionTracker.GetSessionTime(e.SessionId));
-                    _logger.LogInformation("SessionId={SessionId} locked; state → LOCKED", e.SessionId);
+                    // Konversi UTC DateTime ke local DateTimeOffset untuk konsistensi timestamp
+                    var utcTime = _sessionTracker.GetSessionTime(e.SessionId);
+                    var localTime = TimeZoneInfo.ConvertTime(utcTime, TimeZoneInfo.Utc, TimeZoneInfo.Local);
+                    _stateMachine.OnScreenLocked(new DateTimeOffset(localTime));
+                    _logger.LogInformation("SessionId={SessionId} locked; state → LOCKED at {Time:O}", e.SessionId, localTime);
                     break;
                 }
 
                 case SessionChangeReason.Unlock:
                 {
-                    _stateMachine.OnScreenUnlocked(_sessionTracker.GetSessionTime(e.SessionId));
-                    _logger.LogInformation("SessionId={SessionId} unlocked; state restored", e.SessionId);
+                    // Konversi UTC DateTime ke local DateTimeOffset untuk konsistensi timestamp
+                    var utcTime = _sessionTracker.GetSessionTime(e.SessionId);
+                    var localTime = TimeZoneInfo.ConvertTime(utcTime, TimeZoneInfo.Utc, TimeZoneInfo.Local);
+                    _stateMachine.OnScreenUnlocked(new DateTimeOffset(localTime));
+                    _logger.LogInformation("SessionId={SessionId} unlocked; state restored at {Time:O}", e.SessionId, localTime);
                     break;
                 }
 

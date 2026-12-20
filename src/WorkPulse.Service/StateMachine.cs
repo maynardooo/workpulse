@@ -93,6 +93,16 @@ public sealed class StateMachine : IDisposable, IStateTransitionHandler
     {
         lock (_gate)
         {
+            // Defense: abaikan transisi ActiveApp saat session LOCKED
+            // Agent mungkin melaporkan lock screen sebagai foreground app
+            if (_currentState == ComputerState.Locked && state == ComputerState.ActiveApp)
+            {
+                _logger.LogDebug(
+                    "StateMachine: abaikan Agent event ActiveApp saat session LOCKED (app={App}), timestamp={Ts:O}",
+                    app, timestamp);
+                return;
+            }
+
             if (timestamp < _stateStart)
             {
                 _logger.LogWarning(

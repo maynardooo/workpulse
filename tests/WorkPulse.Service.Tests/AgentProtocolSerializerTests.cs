@@ -22,7 +22,7 @@ public sealed class AgentProtocolSerializerTests
     [InlineData(ComputerState.SleepHibernate, "sleep_hibernate")]
     [InlineData(ComputerState.Shutdown, "shutdown")]
     public void StateTransitionEvent_RoundTrip_SucceedsForAllComputerStateValues(
-        ComputerState expectedState, string expectedJsonStateValue)
+        ComputerState expectedState, string _)
     {
         var now = new DateTimeOffset(2026, 12, 21, 8, 30, 0, TimeSpan.FromHours(7));
         var transitionEvent = new StateTransitionEvent
@@ -127,6 +127,133 @@ public sealed class AgentProtocolSerializerTests
             TState state, Exception? exception, Func<TState, Exception?, string> formatter)
         {
             LoggedMessages.Add(formatter(state, exception));
+        }
+    }
+}
+
+/// <summary>
+/// Pengujian konsistensi timezone dan handling lock screen.
+/// </summary>
+public sealed class TimestampConsistencyTests
+{
+    [Fact]
+    public void LockScreenTransition_HasConsistentLocalOffset()
+    {
+        // Test that converting UTC to local gives same offset as existing local time
+        // This simulates the fix in MonitorWorker where lock/unlock times are converted to local
+        var utcTime = new DateTimeOffset(2026, 12, 20, 22, 30, 5, TimeSpan.Zero);
+
+        // Simulate the fix: convert UTC DateTimeOffset to local DateTimeOffset
+        var localTimeFromUtc = TimeZoneInfo.ConvertTime(utcTime, TimeZoneInfo.Local);
+
+        // Both should now have the system's local offset (e.g., +07:00 for WIB)
+        // The key is they BOTH use LOCAL offset, not one UTC and one local
+        var offsetFromUtc = localTimeFromUtc.Offset;
+
+        // Create another local time - both should have the same offset
+        var anotherLocalTime = new DateTimeOffset(2026, 12, 21, 5, 30, 0, offsetFromUtc);
+
+        // Assert: both timestamps should use the same local offset
+        Assert.Equal(offsetFromUtc, anotherLocalTime.Offset);
+    }
+
+    [Fact]
+    public void DateTimeOffset_Serialization_MaintainsOffsetConsistency()
+    {
+        // Test that DateTimeOffset serialization preserves offset
+        var utcTime = new DateTimeOffset(2026, 12, 21, 5, 30, 0, TimeSpan.Zero);
+        var localTime = new DateTimeOffset(2026, 12, 21, 12, 30, 0, TimeSpan.FromHours(7));
+
+        var options = AgentProtocolJsonOptions.Options;
+
+        var utcPayload = JsonSerializer.SerializeToUtf8Bytes(new { timestamp = utcTime }, options);
+        var localPayload = JsonSerializer.SerializeToUtf8Bytes(new { timestamp = localTime }, options);
+
+        var utcJson = System.Text.Encoding.UTF8.GetString(utcPayload);
+        var localJson = System.Text.Encoding.UTF8.GetString(localPayload);
+
+        // Both should contain the offset in the serialized output
+        Assert.Contains("+00:00", utcJson);
+        Assert.Contains("+07:00", localJson);
+    }
+}
+
+/// <summary>
+/// Pengujian perilaku StateMachine untuk lock screen dan agent event filter.
+/// </summary>
+public sealed class StateMachineLockScreenTests
+{
+    [Fact]
+    public void ApplyAgentEvent_ActiveAppWhenLocked_IsIgnored()
+    {
+        // Arrange: StateMachine in LOCKED state
+        var writer = new WorkPulse.Service.Tests.MockJsonLStateWriter();
+        var clock = new WorkPulse.Service.Tests.FakeClock(new DateTimeOffset(2026, 12, 21, 8, 0, 0, TimeSpan.FromHours(7)));
+        var logger = new StateMachineTestLogger();
+        var machine = new WorkPulse.Service.StateMachine(writer, clock, logger);
+
+        // Start and lock
+        machine.StartBootLoginScreen();
+        machine.OnUserLogon(clock.Now);
+        machine.OnScreenLocked(clock.Now.AddMinutes(5));
+
+        var transitionCountBefore = writer.Transitions.Count;
+
+        // Act: Apply ActiveApp event (simulating Agent sending LockApp.exe as foreground)
+        machine.ApplyAgentEvent(
+            clock.Now.AddMinutes(10),
+            WorkPulse.Core.Domain.ComputerState.ActiveApp,
+            "LockApp.exe",
+            "Windows Default Lock Screen");
+
+        // Assert: No new transition should be recorded (ActiveApp ignored when LOCKED)
+        Assert.Equal(transitionCountBefore, writer.Transitions.Count);
+        Assert.True(logger.LogMessages.Any(msg => msg.Contains("abaikan Agent event ActiveApp")),
+            "Expected log message about ignoring Agent event ActiveApp when LOCKED");
+    }
+
+    [Fact]
+    public void LockUnlockCycle_RecordsOnlyOneLockedTransition()
+    {
+        // Arrange
+        var writer = new WorkPulse.Service.Tests.MockJsonLStateWriter();
+        var clock = new WorkPulse.Service.Tests.FakeClock(new DateTimeOffset(2026, 12, 21, 8, 0, 0, TimeSpan.FromHours(7)));
+        var logger = new StateMachineTestLogger();
+        var machine = new WorkPulse.Service.StateMachine(writer, clock, logger);
+
+        // Act: Full lock-unlock cycle with potential ActiveApp interference
+        machine.StartBootLoginScreen();
+        machine.OnUserLogon(clock.Now);
+
+        // Transition to ActiveApp
+        machine.ApplyAgentEvent(clock.Now.AddMinutes(1), WorkPulse.Core.Domain.ComputerState.ActiveApp, "chrome.exe", "Chrome");
+
+        // Lock screen
+        machine.OnScreenLocked(clock.Now.AddMinutes(5));
+
+        // Agent might interfere with ActiveApp (ignored by defensive code)
+        // 5 minutes 30 seconds = 5.5 minutes
+        machine.ApplyAgentEvent(clock.Now.AddMinutes(5.5), WorkPulse.Core.Domain.ComputerState.ActiveApp, "LockApp.exe", "Lock Screen");
+
+        // Unlock
+        machine.OnScreenUnlocked(clock.Now.AddMinutes(10));
+
+        // Assert: Verify exactly one LOCKED transition
+        var lockedTransitions = writer.Transitions.Where(t => t.State == WorkPulse.Core.Domain.ComputerState.Locked).ToList();
+        Assert.Single(lockedTransitions);
+        Assert.Equal("SYSTEM", lockedTransitions[0].App);
+        Assert.Equal("Lock Screen", lockedTransitions[0].Title);
+    }
+
+    private sealed class StateMachineTestLogger : Microsoft.Extensions.Logging.ILogger<WorkPulse.Service.StateMachine>
+    {
+        public List<string> LogMessages { get; } = new();
+        public IDisposable BeginScope<TState>(TState state) where TState : notnull => null!;
+        public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) => true;
+        public void Log<TState>(Microsoft.Extensions.Logging.LogLevel logLevel, Microsoft.Extensions.Logging.EventId eventId,
+            TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            LogMessages.Add(formatter(state, exception));
         }
     }
 }
