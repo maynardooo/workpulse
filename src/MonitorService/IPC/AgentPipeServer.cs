@@ -15,15 +15,17 @@ public sealed class AgentPipeServer : IDisposable, IAsyncDisposable
     private readonly IOptions<ServiceOptions> _options;
     private readonly ILogger<AgentPipeServer> _logger;
     private readonly Func<Stream, CancellationToken, Task> _handler;
+    private readonly string _userSid;
     private readonly ConcurrentDictionary<string, NamedPipeServerStream> _streams = new();
     private readonly CancellationTokenSource _cts = new();
     private bool _disposed;
 
-    public AgentPipeServer(string pipeName, IOptions<ServiceOptions> options, ILogger<AgentPipeServer> logger, Func<Stream, CancellationToken, Task> handler)
+    public AgentPipeServer(string pipeName, IOptions<ServiceOptions> options, ILogger<AgentPipeServer> logger, string userSid, Func<Stream, CancellationToken, Task> handler)
     {
         PipeName = string.IsNullOrWhiteSpace(pipeName) ? throw new ArgumentException("Nama pipe wajib diisi.", nameof(pipeName)) : pipeName;
         _options = options ?? throw new ArgumentNullException(nameof(options));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+        _userSid = string.IsNullOrWhiteSpace(userSid) ? throw new ArgumentException("User SID wajib diisi.", nameof(userSid)) : userSid;
         _handler = handler ?? throw new ArgumentNullException(nameof(handler));
     }
 
@@ -34,7 +36,8 @@ public sealed class AgentPipeServer : IDisposable, IAsyncDisposable
         // Idempotent: jangan start accept-loop dua kali untuk pipe yang sama.
         if (System.Threading.Interlocked.Exchange(ref _started, 1) == 1)
             return Task.CompletedTask;
-        _logger.LogInformation("AgentPipeServer mulai mendengarkan pipe={PipeName}", PipeName);
+        _logger.LogInformation("AgentPipeServer mulai mendengarkan pipe={PipeName} untuk user SID={UserSid}", PipeName, _userSid);
+        _logger.LogWarning("PIPE ACL: Pipe {PipeName} dibuat tanpa ACL eksplisit. Pada Windows, atur ACL manual via: icacls \"\\\\.\\pipe\\{PipeName}\" /grant \"{UserSid}:(R,W)\" agar Agent di sesi konsol bisa connect.", PipeName, _userSid);
         _ = Task.Run(() => AcceptLoopAsync(_cts.Token), CancellationToken.None);
         return Task.CompletedTask;
     }
@@ -45,8 +48,10 @@ public sealed class AgentPipeServer : IDisposable, IAsyncDisposable
         {
             while (!cancellationToken.IsCancellationRequested)
             {
-                var stream = new NamedPipeServerStream(PipeName, PipeDirection.InOut, NamedPipeServerStream.MaxAllowedServerInstances,
-                    PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.WriteThrough, 0, 0);
+                var stream = new NamedPipeServerStream(PipeName, PipeDirection.InOut,
+                    NamedPipeServerStream.MaxAllowedServerInstances,
+                    PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.WriteThrough,
+                    0, 0);
                 try
                 {
                     await stream.WaitForConnectionAsync(cancellationToken).ConfigureAwait(false);
@@ -63,7 +68,10 @@ public sealed class AgentPipeServer : IDisposable, IAsyncDisposable
                     continue;
                 }
 
-                _ = Task.Run(() => HandleClientAsync(stream, cancellationToken), CancellationToken.None);
+                var clientId = Guid.NewGuid().ToString("N")[..8];
+                _logger.LogInformation("Klien pipe terhubung: Pipe={PipeName}, ClientId={ClientId}, UserSid={UserSid}",
+                    PipeName, clientId, _userSid);
+                _ = Task.Run(() => HandleClientAsync(stream, cancellationToken, clientId), CancellationToken.None);
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
@@ -78,7 +86,7 @@ public sealed class AgentPipeServer : IDisposable, IAsyncDisposable
         }
     }
 
-    private async Task HandleClientAsync(NamedPipeServerStream stream, CancellationToken cancellationToken)
+    private async Task HandleClientAsync(NamedPipeServerStream stream, CancellationToken cancellationToken, string clientId)
     {
         await using (stream.ConfigureAwait(false))
         {
@@ -89,7 +97,7 @@ public sealed class AgentPipeServer : IDisposable, IAsyncDisposable
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
             catch (Exception ex)
             {
-                _logger.LogWarning(ex, "Client pipe {PipeName} berhenti: {Message}", PipeName, ex.Message);
+                _logger.LogWarning(ex, "Client pipe {PipeName} ClientId={ClientId} berhenti: {Message}", PipeName, clientId, ex.Message);
             }
         }
     }

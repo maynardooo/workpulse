@@ -282,7 +282,7 @@ public sealed class MonitorWorker : BackgroundService
         try
         {
             // Pastikan pipe per-SID didengarkan sebelum Agent mencoba koneksi.
-            _pipeServer.EnsurePipeForSession(session.SessionId.ToString());
+            _pipeServer.EnsurePipeForSession(session.SessionId.ToString(), session.UserSid);
 
             var processInfo = await _launcher.LaunchAgentAsync(session, cancellationToken)
                 .ConfigureAwait(false);

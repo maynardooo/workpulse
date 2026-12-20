@@ -92,8 +92,16 @@ public sealed class ServicePipeClient : IAsyncDisposable
                 _log?.Invoke($"Terhubung ke Service pipe={_pipeName} (session={_sessionId}).");
                 return;
             }
-            catch (Exception ex) when (ex is IOException or TimeoutException
-                                        or UnauthorizedAccessException or ObjectDisposedException)
+            catch (UnauthorizedAccessException ex)
+            {
+                // Akses ditolak: pipe ada tetapi security descriptor tidak mengizinkan
+                // user sesi ini connect. Ini bukan "Service belum siap" — retry tidak
+                // akan membantu kalau ACL tidak diperbaiki. Log sebagai Warning yang jelas.
+                _log?.Invoke($"AKSES DITOLAK: Tidak boleh connect ke pipe Service={_pipeName} (session={_sessionId}, user SID diperlukan). Detail: {ex.Message}. Mencoba lagi dalam {delaySeconds} detik.");
+                await Task.Delay(TimeSpan.FromSeconds(delaySeconds), cancellationToken).ConfigureAwait(false);
+                delaySeconds = Math.Min(delaySeconds * 2, 30);
+            }
+            catch (Exception ex) when (ex is IOException or TimeoutException or ObjectDisposedException)
             {
                 _log?.Invoke($"Service belum siap; mencoba lagi dalam {delaySeconds} detik ({ex.GetType().Name}).");
                 await Task.Delay(TimeSpan.FromSeconds(delaySeconds), cancellationToken).ConfigureAwait(false);

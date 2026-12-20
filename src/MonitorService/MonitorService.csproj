@@ -8,6 +8,7 @@
     <AssemblyName>MonitorService</AssemblyName>
     <!-- Service hanya berjalan di Windows (Session 0). -->
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <DefineConstants>$(DefineConstants);WINDOWS</DefineConstants>
   </PropertyGroup>
 
   <ItemGroup>

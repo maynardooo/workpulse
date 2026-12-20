@@ -49,7 +49,7 @@ public sealed class FakePipeServer : IPipeServer
     }
 
     /// <inheritdoc />
-    public void EnsurePipeForSession(string sessionId)
+    public void EnsurePipeForSession(string sessionId, string userSid)
     {
         if (!_activeSessions.Contains(sessionId))
             _activeSessions.Add(sessionId);

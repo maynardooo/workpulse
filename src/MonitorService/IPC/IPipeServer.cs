@@ -23,7 +23,7 @@ public interface IPipeServer : IDisposable, IAsyncDisposable
     /// Membuat <see cref="AgentPipeServer"/> dengan nama pipe
     /// <c>MonitoringKantor.Agent.{sessionId}</c> jika belum ada.
     /// </summary>
-    void EnsurePipeForSession(string sessionId);
+    void EnsurePipeForSession(string sessionId, string userSid);
 
     /// <summary>
     /// Menghentikan dan menghapus pipe untuk sesi tertentu.

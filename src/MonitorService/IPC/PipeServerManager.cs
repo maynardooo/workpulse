@@ -38,20 +38,22 @@ public sealed class PipeServerManager : IPipeServer
     }
 
     /// <inheritdoc />
-    public void EnsurePipeForSession(string sessionId)
+    public void EnsurePipeForSession(string sessionId, string userSid)
     {
         if (string.IsNullOrWhiteSpace(sessionId))
             throw new ArgumentException("Session ID wajib diisi.", nameof(sessionId));
+        if (string.IsNullOrWhiteSpace(userSid))
+            throw new ArgumentException("User SID wajib diisi.", nameof(userSid));
         if (_disposed) throw new ObjectDisposedException(nameof(PipeServerManager));
 
-        var server = CreatePipeServer(sessionId);
+        var server = CreatePipeServer(sessionId, userSid);
         if (_servers.TryAdd(sessionId, server))
         {
             // Server baru harus langsung mendengarkan; RunAsync() manager hanya
             // men-start server yang sudah ada saat startup (saat itu _servers masih kosong).
             _ = server.RunAsync();
         }
-        _logger.LogInformation("Pipe dipastikan untuk SessionId={SessionId} (PipeName=MonitoringKantor.Agent.{SessionId})", sessionId, sessionId);
+        _logger.LogInformation("Pipe dipastikan untuk SessionId={SessionId} UserSid={UserSid} (PipeName=MonitoringKantor.Agent.{SessionId})", sessionId, userSid, sessionId);
     }
 
     /// <inheritdoc />
@@ -113,7 +115,7 @@ public sealed class PipeServerManager : IPipeServer
         return ValueTask.CompletedTask;
     }
 
-    private AgentPipeServer CreatePipeServer(string sessionId)
+    private AgentPipeServer CreatePipeServer(string sessionId, string userSid)
     {
         var pipeName = $"MonitoringKantor.Agent.{sessionId}";
         var handlerLogger = _loggerFactory.CreateLogger<AgentConnectionHandler>();
@@ -123,6 +125,7 @@ public sealed class PipeServerManager : IPipeServer
             pipeName,
             _options,
             pipeLogger,
+            userSid,
             async (stream, ct) => await handler.RunAsync(stream, sessionId, ct).ConfigureAwait(false));
     }
 }
