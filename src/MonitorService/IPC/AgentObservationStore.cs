@@ -31,6 +31,7 @@ public sealed class AgentObservationStore : IAgentObservationStore
         _store = store;
         _jsonOptions = new JsonSerializerOptions()
         {
+            PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
             PropertyNameCaseInsensitive = true
         };
     }
