@@ -44,7 +44,7 @@ public sealed class AgentPipeServer : IDisposable, IAsyncDisposable
         _logger.LogInformation("AgentPipeServer mulai mendengarkan pipe={PipeName} untuk user SID={UserSid}", PipeName, _userSid);
         var aclCommand = "icacls \"\\\\.\\pipe\\" + PipeName + "\" /grant \"" + _userSid + ":(R,W)\"";
 #if WINDOWS
-        _logger.LogInformation("PIPE ACL: Pipe {PipeName} akan dibuat dengan ACL eksplisit via CreateNamedPipe (LocalSystem + Administrators FullControl, user SID={UserSid} ReadWrite).", PipeName, _userSid);
+        _logger.LogInformation("PIPE ACL: Pipe {PipeName} akan dibuat dengan ACL eksplisit via CreateNamedPipe (LocalSystem + Administrators FullControl, user SID={UserSid} ReadWrite+Synchronize).", PipeName, _userSid);
 #else
         _logger.LogWarning("PIPE ACL: Pipe {PipeName} dibuat tanpa ACL eksplisit (non-Windows). Atur ACL manual via icacls.", PipeName);
 #endif
@@ -158,10 +158,13 @@ public sealed class AgentPipeServer : IDisposable, IAsyncDisposable
 
     /// <summary>
     /// ACL eksplisit untuk pipe: LocalSystem + Administrators FullControl,
-    /// user sesi (SID) ReadWrite. Tanpa ini, pipe memakai ACL default yang
-    /// menolak user sesi sehingga Agent selalu "Access to the path is denied".
-    /// DACL dibangun via PipeSecurity (managed), lalu dipasang ke pipe dengan
-    /// SetNamedSecurityInfo berdasarkan nama pipe.
+    /// user sesi (SID) ReadWrite+Synchronize. Tanpa ini, pipe memakai ACL
+    /// default yang menolak user sesi sehingga Agent selalu "Access to the
+    /// path is denied". Synchronize wajib karena NamedPipeClientStream .NET
+    /// meminta GENERIC_READ yang mencakup SYNCHRONIZE (0x100000); tanpa
+    /// hak ini access check gagal meski ReadWrite terpenuhi.
+    /// DACL dibangun via PipeSecurity (managed), lalu dipasang ke pipe
+    /// saat CreateNamedPipe melalui SECURITY_ATTRIBUTES.
     /// </summary>
     private static NamedPipeServerStream CreatePipeWithAcl(string pipeName, string userSid)
     {
@@ -174,7 +177,7 @@ public sealed class AgentPipeServer : IDisposable, IAsyncDisposable
             (int)PipeAccessRights.FullControl, InheritanceFlags.None, PropagationFlags.None);
         dacl.AddAccess(AccessControlType.Allow,
             new SecurityIdentifier(userSid),
-            (int)PipeAccessRights.ReadWrite, InheritanceFlags.None, PropagationFlags.None);
+            (int)(PipeAccessRights.ReadWrite | PipeAccessRights.Synchronize), InheritanceFlags.None, PropagationFlags.None);
 
         var sd = new CommonSecurityDescriptor(false, false, ControlFlags.None, null, null, null, dacl);
         var sdBytes = new byte[sd.BinaryLength];
