@@ -1,6 +1,8 @@
+using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using WorkPulse.Core.Domain;
+using WorkPulse.Core.Serialization;
 using WorkPulse.Service.Agent;
 using WorkPulse.Service.IPC;
 
@@ -37,7 +39,7 @@ public sealed class AgentConnectionHandler
             AgentMessage? message;
             try
             {
-                message = await ReadAsync(connection, cancellationToken).ConfigureAwait(false);
+                message = await ReadAsync(connection, _logger, cancellationToken).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -149,11 +151,11 @@ public sealed class AgentConnectionHandler
         return true;
     }
 
-    private static async ValueTask<AgentMessage?> ReadAsync(Stream stream, CancellationToken cancellationToken)
+    private static async ValueTask<AgentMessage?> ReadAsync(Stream stream, ILogger logger, CancellationToken cancellationToken)
     {
         var frame = await LengthPrefixedFraming.ReadAsync(stream, cancellationToken).ConfigureAwait(false);
         if (frame is null) return null;
-        return AgentProtocolSerializer.Deserialize(frame.AsSpan());
+        return AgentProtocolSerializer.Deserialize(frame.AsSpan(), logger);
     }
 
     private static async ValueTask WriteAsync(Stream stream, AgentResponse response, CancellationToken cancellationToken)
@@ -165,11 +167,11 @@ public sealed class AgentConnectionHandler
 
 public static class AgentProtocolSerializer
 {
-    private static readonly JsonSerializerOptions Options = new()
-    {
-        PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
-        PropertyNameCaseInsensitive = true
-    };
+    /// <summary>
+    /// Menggunakan opsi yang didefinisikan di WorkPulse.Core.Serialization.AgentProtocolJsonOptions
+    /// sebagai satu sumber kebenaran untuk serialisasi JSON.
+    /// </summary>
+    private static readonly JsonSerializerOptions Options = AgentProtocolJsonOptions.Options;
 
     public static byte[] SerializeResponse(AgentResponse response)
     {
@@ -177,7 +179,7 @@ public static class AgentProtocolSerializer
         return JsonSerializer.SerializeToUtf8Bytes(response, Options);
     }
 
-    public static AgentMessage Deserialize(ReadOnlySpan<byte> payload)
+    public static AgentMessage Deserialize(ReadOnlySpan<byte> payload, ILogger? logger = null)
     {
         if (payload.IsEmpty) throw new ArgumentException("Payload Agen kosong.");
         try
@@ -188,6 +190,9 @@ public static class AgentProtocolSerializer
         }
         catch (JsonException ex)
         {
+            var rawPayload = Encoding.UTF8.GetString(payload.ToArray());
+            logger?.LogWarning(ex, "Gagal mendeserialisasi pesan Agen. Payload mentah (truncated): {RawPayload}",
+                rawPayload.Length > 500 ? rawPayload[..500] + "..." : rawPayload);
             throw new ArgumentException("JSON pesan Agen tidak valid.", ex);
         }
     }

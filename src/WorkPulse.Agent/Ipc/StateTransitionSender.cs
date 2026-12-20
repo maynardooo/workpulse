@@ -3,6 +3,7 @@ using System.IO.Pipes;
 using System.Runtime.Versioning;
 using System.Text.Json;
 using WorkPulse.Core.Domain;
+using WorkPulse.Core.Serialization;
 
 namespace WorkPulse.Agent.Ipc;
 
@@ -31,11 +32,11 @@ public sealed class StateTransitionSender : IAsyncDisposable
     private readonly object _pipeLock = new();
     private bool _disposed;
 
-    private static readonly JsonSerializerOptions _jsonOptions = new()
-    {
-        PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
-        PropertyNameCaseInsensitive = true
-    };
+    /// <summary>
+    /// Menggunakan opsi yang didefinisikan di WorkPulse.Core.Serialization.AgentProtocolJsonOptions
+    /// sebagai satu sumber kebenaran untuk serialisasi JSON.
+    /// </summary>
+    private static readonly JsonSerializerOptions _jsonOptions = AgentProtocolJsonOptions.Options;
 
     public StateTransitionSender(string pipeName, Action<string>? log = null)
     {
@@ -169,7 +170,7 @@ public sealed class StateTransitionSender : IAsyncDisposable
             transition_event = new
             {
                 timestamp = transitionEvent.Timestamp,
-                state = transitionEvent.State.ToString(),
+                state = transitionEvent.State,
                 app = transitionEvent.App,
                 title = transitionEvent.Title
             },
