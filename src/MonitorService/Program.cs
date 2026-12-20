@@ -12,11 +12,9 @@ using MonitoringKantor.Service.Storage;
 using MonitoringKantor.Core.Domain;
 using MonitoringKantor.Core.Storage;
 
-Console.WriteLine("[DIAG] Program.Main: memulai.");
 
 try
 {
-    Console.WriteLine("[DIAG] Program.Main: konfigurasi Serilog dimulai.");
     // Configure Serilog from appsettings.json
     Log.Logger = new LoggerConfiguration()
         .ReadFrom.Configuration(new ConfigurationBuilder()
@@ -32,11 +30,8 @@ try
             outputTemplate: "[{Timestamp:yyyy-MM-dd HH:mm:ss.fff} {Level:u3}] {Message:lj}{NewLine}{Exception}")
         .WriteTo.EventLog("MonitoringKantorService", manageEventSource: true)
         .CreateLogger();
-    Console.WriteLine("[DIAG] Program.Main: Serilog konfigurasi selesai.");
 
-    Console.WriteLine("[DIAG] Program.Main: Host.CreateApplicationBuilder dimulai.");
     var builder = Host.CreateApplicationBuilder(args);
-    Console.WriteLine("[DIAG] Program.Main: Host.CreateApplicationBuilder selesai.");
 
     builder.Logging.ClearProviders();
     builder.Logging.AddSerilog(dispose: true);
@@ -87,23 +82,16 @@ try
 
     builder.Services.AddHostedService<MonitorWorker>();
 
-    Console.WriteLine("[DIAG] Program.Main: builder.Build() dimulai.");
     var host = builder.Build();
-    Console.WriteLine("[DIAG] Program.Main: builder.Build() selesai.");
 
-    Console.WriteLine("[DIAG] Program.Main: host.RunAsync() dimulai.");
     await host.RunAsync();
-    Console.WriteLine("[DIAG] Program.Main: host.RunAsync() selesai (kembali).");
 }
 catch (Exception ex)
 {
-    Console.WriteLine($"[DIAG] Program.Main: exception tertangkap: {ex}");
     Log.Fatal(ex, "Service terminated unexpectedly");
 }
 finally
 {
-    Console.WriteLine("[DIAG] Program.Main: Log.CloseAndFlush() dimulai.");
     Log.CloseAndFlush();
-    Console.WriteLine("[DIAG] Program.Main: selesai.");
 }
 
