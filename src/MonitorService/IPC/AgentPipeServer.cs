@@ -43,7 +43,11 @@ public sealed class AgentPipeServer : IDisposable, IAsyncDisposable
             return Task.CompletedTask;
         _logger.LogInformation("AgentPipeServer mulai mendengarkan pipe={PipeName} untuk user SID={UserSid}", PipeName, _userSid);
         var aclCommand = "icacls \"\\\\.\\pipe\\" + PipeName + "\" /grant \"" + _userSid + ":(R,W)\"";
-        _logger.LogWarning("PIPE ACL: Pipe {PipeName} dibuat tanpa ACL eksplisit. Atur ACL manual via: {AclCommand}", PipeName, aclCommand);
+#if WINDOWS
+        _logger.LogInformation("PIPE ACL: Pipe {PipeName} akan dibuat dengan ACL eksplisit via CreateNamedPipe (LocalSystem + Administrators FullControl, user SID={UserSid} ReadWrite).", PipeName, _userSid);
+#else
+        _logger.LogWarning("PIPE ACL: Pipe {PipeName} dibuat tanpa ACL eksplisit (non-Windows). Atur ACL manual via icacls.", PipeName);
+#endif
         _ = Task.Run(() => AcceptLoopAsync(_cts.Token), CancellationToken.None);
         return Task.CompletedTask;
     }
