@@ -41,7 +41,7 @@ try
     var collector = new WindowsMonitoringCollector();
     var sender = new StateTransitionSender(
         pipeName: $"WorkPulse.Agent.{Process.GetCurrentProcess().SessionId}",
-        log: msg => Log.Debug("[service-pipe] {Message}", msg));
+        log: msg => Log.Information("[service-pipe] {Message}", msg));
 
     Log.Information("WorkPulse Agent: memulai loop state-transition ke Service.");
 
