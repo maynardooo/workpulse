@@ -15,6 +15,7 @@ internal sealed class SessionWindow : IDisposable
     private nint _hwnd = nint.Zero;
     private bool _disposed;
     private readonly Action<int, SessionChangeReason> _onSessionChange;
+    private WndProcDelegate? _wndProcDelegate;
 
     public SessionWindow(Action<int, SessionChangeReason> onSessionChange)
     {
@@ -32,8 +33,8 @@ internal sealed class SessionWindow : IDisposable
     {
         try
         {
-            WndProcDelegate wndProcDelegate = WndProc;
-            var wndProcPtr = Marshal.GetFunctionPointerForDelegate(wndProcDelegate);
+            _wndProcDelegate = WndProc;
+            var wndProcPtr = Marshal.GetFunctionPointerForDelegate(_wndProcDelegate);
             var wc = new WNDCLASSEX { cbSize=(uint)Marshal.SizeOf<WNDCLASSEX>(), lpfnWndProc=wndProcPtr, hInstance=GetModuleHandle(null), lpszClassName=WindowClassName };
             if (RegisterClassEx(ref wc)==0) throw new InvalidOperationException($"RegisterClassEx failed: {Marshal.GetLastWin32Error()}");
             _hwnd = CreateWindowEx(0, WindowClassName, "MonitoringKantorSessionWindow", 0, 0,0,0,0, nint.Zero, nint.Zero, GetModuleHandle(null), nint.Zero);
