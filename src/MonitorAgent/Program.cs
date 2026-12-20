@@ -1,10 +1,15 @@
 using System.ComponentModel;
+using System.Diagnostics;
+using System.IO;
 using System.Runtime.InteropServices;
+using System.Text.Json;
 using MonitoringKantor.Agent;
 using MonitoringKantor.Agent.Ipc;
 using MonitoringKantor.Browser;
 using MonitoringKantor.Core.Collection;
 using MonitoringKantor.Core.Domain;
+using Serilog;
+using Serilog.Events;
 
 // Produksi akan mengirim observasi ke Service melalui Named Pipe (Tugas 6).
 // Penulisan JSON lokal hanya tersedia sebagai mode uji opt-in pada build Debug.
@@ -14,7 +19,7 @@ if (AgentDebugOptions.IsRequested(args))
     try { return await DebugAgentRunner.RunAsync(args); }
     catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or IOException or UnauthorizedAccessException or PlatformNotSupportedException)
     {
-        Console.Error.WriteLine($"MonitorAgent debug gagal: {ex.Message}");
+        Log.Fatal(ex, "MonitorAgent debug gagal: {Message}", ex.Message);
         return 2;
     }
 }
@@ -22,18 +27,37 @@ if (AgentDebugOptions.IsRequested(args))
 
 if (args.Length > 0)
 {
-    Console.Error.WriteLine("Argumen tidak dikenal. Mode --debug-output hanya tersedia pada build Debug.");
+    Log.Error("Argumen tidak dikenal. Mode --debug-output hanya tersedia pada build Debug.");
     return 2;
 }
 
 if (!OperatingSystem.IsWindows())
 {
-    Console.Error.WriteLine("MonitorAgent hanya berjalan pada Windows.");
+    Log.Error("MonitorAgent hanya berjalan pada Windows.");
     return 2;
 }
 
-Console.WriteLine("MonitorAgent: receiver browser aktif; pengiriman observasi ke Service melalui Named Pipe.");
-Console.WriteLine("Tekan Ctrl+C untuk berhenti.");
+// Konfigurasi Serilog file logging untuk Agen (console output hilang saat
+// proses diluncurkan oleh Service via CreateProcessAsUser tanpa redirect stdio).
+var logDirectory = @"C:\ProgramData\MonitoringKantor\Logs\Agent";
+try { Directory.CreateDirectory(logDirectory); }
+catch (Exception ex) { Console.Error.WriteLine($"Gagal membuat direktori log Agent: {ex.Message}"); }
+
+Log.Logger = new LoggerConfiguration()
+    .MinimumLevel.Information()
+    .MinimumLevel.Override("Microsoft", Serilog.Events.LogEventLevel.Warning)
+    .MinimumLevel.Override("System", Serilog.Events.LogEventLevel.Warning)
+    .Enrich.FromLogContext()
+    .WriteTo.File(
+        Path.Combine(logDirectory, "agent-.log"),
+        rollingInterval: RollingInterval.Day,
+        retainedFileCountLimit: 30,
+        outputTemplate: "[{Timestamp:yyyy-MM-dd HH:mm:ss.fff} {Level:u3}] {Message:lj}{NewLine}{Exception}")
+    .CreateLogger();
+
+Log.Information("MonitorAgent memulai (SessionId={SessionId}, User={UserName})",
+    Process.GetCurrentProcess().SessionId, Environment.UserName);
+
 using var cts = new CancellationTokenSource();
 Console.CancelKeyPress += (_, e) => { e.Cancel = true; cts.Cancel(); };
 
@@ -43,11 +67,11 @@ try
 
     // Browser pipe server: menerima snapshot dari ekstensi browser via Native Host.
     var browserServer = BrowserAgentRuntime.CreateServer(cache,
-        message => Console.Error.WriteLine($"[browser-ipc] {message}"));
+        message => Log.Debug("[browser-ipc] {Message}", message));
 
     // Service pipe client: mengirim observasi ke Windows Service via Named Pipe.
     var pipeClient = new ServicePipeClient(
-        message => Console.Error.WriteLine($"[service-pipe] {message}"));
+        message => Log.Debug("[service-pipe] {Message}", message));
 
     // Collector: mengumpulkan observasi aktivitas lokal (foreground window, idle, meeting).
     var collector = new WindowsMonitoringCollector(browserCache: cache);
@@ -62,18 +86,22 @@ try
     catch (OperationCanceledException) when (cts.IsCancellationRequested) { }
     if (completed.IsFaulted) await completed.ConfigureAwait(false);
 
-    Console.WriteLine("MonitorAgent berhenti normal.");
+    Log.Information("MonitorAgent berhenti normal.");
     return 0;
 }
 catch (OperationCanceledException) when (cts.IsCancellationRequested)
 {
-    Console.WriteLine("MonitorAgent berhenti normal.");
+    Log.Information("MonitorAgent berhenti normal.");
     return 0;
 }
 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
 {
-    Console.Error.WriteLine($"MonitorAgent gagal menjalankan receiver browser: {ex.Message}");
+    Log.Error(ex, "MonitorAgent gagal menjalankan receiver browser.");
     return 2;
+}
+finally
+{
+    Log.CloseAndFlush();
 }
 
 /// <summary>
@@ -93,6 +121,8 @@ static async Task ObservationLoopAsync(IMonitoringCollector collector, ServicePi
         {
             var observation = await collector.CaptureAsync(cancellationToken).ConfigureAwait(false);
             await client.SendObservationAsync(observation, cancellationToken).ConfigureAwait(false);
+            Log.Debug("Observasi terkirim ke Service: App={App}, Timestamp={Timestamp:O}",
+                observation.App, observation.Timestamp);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -101,7 +131,7 @@ static async Task ObservationLoopAsync(IMonitoringCollector collector, ServicePi
         catch (Exception ex) when (ex is InvalidOperationException or Win32Exception or IOException
                                     or UnauthorizedAccessException)
         {
-            Console.Error.WriteLine($"Gagal mengumpulkan/mengirim observasi: {ex.Message}");
+            Log.Error(ex, "Gagal mengumpulkan/mengirim observasi.");
         }
 
         if (!cancellationToken.IsCancellationRequested)

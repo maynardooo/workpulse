@@ -67,6 +67,7 @@
         <ServiceControl
             Id="MonitoringKantorServiceControl"
             Name="MonitoringKantorService"
+            Start="install"
             Stop="both"
             Remove="uninstall"
             Wait="yes" />
