@@ -279,6 +279,16 @@ public sealed class MonitorWorker : BackgroundService
             return;
         }
 
+        // Jangan launch Agent kalau SID user belum valid (mis. saat boot sebelum
+        // user login). Pipe tidak akan dibuat tanpa SID valid, sehingga Agent
+        // akan selalu ACCESS DENIED. Tunda launch sampai SID valid; reconcile
+        // loop / session Logon akan memanggil lagi.
+        if (!PipeServerManager.IsValidUserSid(session.UserSid))
+        {
+            _logger.LogWarning("SID user tidak valid untuk SessionId={SessionId} UserSid={UserSid}; peluncuran Agent ditunda sampai SID valid.", session.SessionId, session.UserSid);
+            return;
+        }
+
         try
         {
             // Pastikan pipe per-SID didengarkan sebelum Agent mencoba koneksi.

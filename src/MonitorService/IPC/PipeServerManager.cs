@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Security.Principal;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using MonitoringKantor.Service.Configuration;
@@ -46,6 +47,16 @@ public sealed class PipeServerManager : IPipeServer
             throw new ArgumentException("User SID wajib diisi.", nameof(userSid));
         if (_disposed) throw new ObjectDisposedException(nameof(PipeServerManager));
 
+        // Jangan buat pipe kalau SID user belum diketahui (mis. saat boot sebelum
+        // ada user login). Pipe dengan ACL default tidak memberi akses ke user,
+        // sehingga Agent akan selalu ACCESS DENIED. Tunda pembuatan pipe sampai
+        // SID valid; reconcile loop / session Logon akan memanggil lagi.
+        if (!IsValidUserSid(userSid))
+        {
+            _logger.LogWarning("SID user tidak valid untuk SessionId={SessionId} UserSid={UserSid}; pembuatan pipe ditunda sampai SID valid.", sessionId, userSid);
+            return;
+        }
+
         var server = CreatePipeServer(sessionId, userSid);
         if (_servers.TryAdd(sessionId, server))
         {
@@ -54,6 +65,25 @@ public sealed class PipeServerManager : IPipeServer
             _ = server.RunAsync();
         }
         _logger.LogInformation("Pipe dipastikan untuk SessionId={SessionId} UserSid={UserSid} (PipeName=MonitoringKantor.Agent.{SessionId})", sessionId, userSid, sessionId);
+    }
+
+    /// <summary>
+    /// Validasi apakah <paramref name="userSid"/> adalah SID Windows yang valid
+    /// (bukan placeholder UNKNOWN yang dihasilkan saat SID belum dapat di-resolve).
+    /// </summary>
+    public static bool IsValidUserSid(string userSid)
+    {
+        if (string.IsNullOrWhiteSpace(userSid)) return false;
+        if (userSid.StartsWith("UNKNOWN-", StringComparison.OrdinalIgnoreCase)) return false;
+        try
+        {
+            _ = new SecurityIdentifier(userSid);
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     /// <inheritdoc />
