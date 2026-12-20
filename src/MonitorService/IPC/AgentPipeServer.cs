@@ -53,16 +53,15 @@ public sealed class AgentPipeServer : IDisposable, IAsyncDisposable
         {
             while (!cancellationToken.IsCancellationRequested)
             {
-#if WINDOWS
-                var stream = new NamedPipeServerStream(PipeName, PipeDirection.InOut,
-                    NamedPipeServerStream.MaxAllowedServerInstances,
-                    PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.WriteThrough,
-                    0, 0, BuildPipeSecurity());
-#else
                 var stream = new NamedPipeServerStream(PipeName, PipeDirection.InOut,
                     NamedPipeServerStream.MaxAllowedServerInstances,
                     PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.WriteThrough,
                     0, 0);
+#if WINDOWS
+                // .NET 8 tidak punya konstruktor NamedPipeServerStream dengan PipeSecurity
+                // (hanya ada di .NET Framework). ACL dipasang via SetAccessControl
+                // sebelum WaitForConnectionAsync, agar klien pertama pun sudah diizinkan.
+                stream.SetAccessControl(BuildPipeSecurity());
 #endif
                 try
                 {
