@@ -1,6 +1,7 @@
 using System.IO.Pipes;
 using System.Collections.Concurrent;
 #if WINDOWS
+using System.Runtime.InteropServices;
 using System.Security.AccessControl;
 using System.Security.Principal;
 #endif
@@ -58,10 +59,14 @@ public sealed class AgentPipeServer : IDisposable, IAsyncDisposable
                     PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.WriteThrough,
                     0, 0);
 #if WINDOWS
-                // .NET 8 tidak punya konstruktor NamedPipeServerStream dengan PipeSecurity
-                // (hanya ada di .NET Framework). ACL dipasang via SetAccessControl
-                // sebelum WaitForConnectionAsync, agar klien pertama pun sudah diizinkan.
-                stream.SetAccessControl(BuildPipeSecurity());
+                // SetAccessControl TIDAK BISA dipakai: handle NamedPipeServerStream
+                // tidak dibuka dengan WRITE_DAC, sehingga SetSecurityInfo selalu
+                // UnauthorizedAccessException dan membunuh accept-loop (pipe hilang).
+                // ACL dipasang via SetNamedSecurityInfo berdasarkan NAMA pipe.
+                // Kegagalan di sini tidak boleh membunuh pipe server: pipe tetap
+                // dibuat (ACL default), kegagalan hanya di-log sebagai warning.
+                try { ApplyPipeAcl(PipeName, _userSid); }
+                catch (Exception ex) { _logger.LogWarning(ex, "Gagal memasang ACL pipe {PipeName}; memakai ACL default", PipeName); }
 #endif
                 try
                 {
@@ -114,14 +119,31 @@ public sealed class AgentPipeServer : IDisposable, IAsyncDisposable
     }
 
 #if WINDOWS
+    // P/Invoke untuk memasang ACL pipe berdasarkan nama (SetNamedSecurityInfo).
+    // Dipakai karena SetAccessControl gagal: handle NamedPipeServerStream tidak
+    // punya WRITE_DAC. SetNamedSecurityInfo bekerja pada nama pipe dan tidak
+    // butuh handle, sehingga tidak mentok "All pipe instances are busy" seperti icacls.
+    private const uint DACL_SECURITY_INFORMATION = 0x00000004;
+    private const int SE_KERNEL_OBJECT = 6;
+
+    [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    private static extern uint SetNamedSecurityInfo(
+        string pObjectName, int ObjectType, uint SecurityInfo,
+        IntPtr psidOwner, IntPtr psidGroup, IntPtr pSacl, IntPtr pDacl);
+
+    [DllImport("advapi32.dll", SetLastError = true)]
+    private static extern bool GetSecurityDescriptorDacl(
+        IntPtr pSecurityDescriptor, out bool lpbDaclPresent,
+        out IntPtr pDacl, out bool lpbDaclDefaulted);
+
     /// <summary>
     /// ACL eksplisit untuk pipe: LocalSystem + Administrators FullControl,
     /// user sesi (SID) ReadWrite. Tanpa ini, pipe memakai ACL default yang
     /// menolak user sesi sehingga Agent selalu "Access to the path is denied".
-    /// icacls tidak bisa memperbaiki pipe yang sedang hidup (single-instance
-    /// selalu "busy"), jadi ACL harus dipasang di kode saat pipe dibuat.
+    /// DACL dibangun via PipeSecurity (managed), lalu dipasang ke pipe dengan
+    /// SetNamedSecurityInfo berdasarkan nama pipe.
     /// </summary>
-    private PipeSecurity BuildPipeSecurity()
+    private static void ApplyPipeAcl(string pipeName, string userSid)
     {
         var ps = new PipeSecurity();
         ps.AddAccessRule(new PipeAccessRule(
@@ -131,9 +153,27 @@ public sealed class AgentPipeServer : IDisposable, IAsyncDisposable
             new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null),
             PipeAccessRights.FullControl, AccessControlType.Allow));
         ps.AddAccessRule(new PipeAccessRule(
-            new SecurityIdentifier(_userSid),
+            new SecurityIdentifier(userSid),
             PipeAccessRights.ReadWrite, AccessControlType.Allow));
-        return ps;
+
+        ps.GetSecurityDescriptorBinaryForm(out var sd, AccessControlSections.Access);
+        var handle = GCHandle.Alloc(sd, GCHandleType.Pinned);
+        try
+        {
+            var sdPtr = handle.AddrOfPinnedObject();
+            if (!GetSecurityDescriptorDacl(sdPtr, out var present, out var dacl, out _))
+                throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error(), "GetSecurityDescriptorDacl gagal");
+            if (!present || dacl == IntPtr.Zero)
+                throw new InvalidOperationException("DACL tidak ada di security descriptor");
+            var rc = SetNamedSecurityInfo("\\.\pipe\" + pipeName, SE_KERNEL_OBJECT,
+                DACL_SECURITY_INFORMATION, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, dacl);
+            if (rc != 0)
+                throw new System.ComponentModel.Win32Exception((int)rc, "SetNamedSecurityInfo gagal");
+        }
+        finally
+        {
+            handle.Free();
+        }
     }
 #endif
 
