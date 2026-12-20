@@ -104,19 +104,28 @@ async Task ObservationLoopAsync(
                 var app = obs.App ?? "";
                 var title = obs.WindowTitle ?? "";
 
-                if (app != lastForegroundApp || title != lastForegroundTitle)
+                // Abaikan lock screen apps - tidak laporkan sebagai ActiveApp
+                // Lock screen berarti layar terkunci, biarkan Service yang mengatur state LOCKED
+                if (LockScreenDetector.IsLockScreenApp(app))
+                {
+                    // Reset tracking, tapi jangan kirim ActiveApp untuk lock screen
+                    lastForegroundApp = null;
+                    lastForegroundTitle = null;
+                    lastWindowChangeTime = null;
+                }
+                else if (app != lastForegroundApp || title != lastForegroundTitle)
                 {
                     lastForegroundApp = app;
                     lastForegroundTitle = title;
                     lastWindowChangeTime = now;
-                }
 
-                if (lastWindowChangeTime.HasValue &&
-                    (now - lastWindowChangeTime.Value).TotalSeconds >= 2.0)
-                {
-                    reportApp = lastForegroundApp;
-                    reportTitle = lastForegroundTitle;
-                    reportState = ComputerState.ActiveApp;
+                    if (lastWindowChangeTime.HasValue &&
+                        (now - lastWindowChangeTime.Value).TotalSeconds >= 2.0)
+                    {
+                        reportApp = lastForegroundApp;
+                        reportTitle = lastForegroundTitle;
+                        reportState = ComputerState.ActiveApp;
+                    }
                 }
             }
             else
