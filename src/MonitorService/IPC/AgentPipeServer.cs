@@ -131,11 +131,6 @@ public sealed class AgentPipeServer : IDisposable, IAsyncDisposable
         string pObjectName, int ObjectType, uint SecurityInfo,
         IntPtr psidOwner, IntPtr psidGroup, IntPtr pSacl, IntPtr pDacl);
 
-    [DllImport("advapi32.dll", SetLastError = true)]
-    private static extern bool GetSecurityDescriptorDacl(
-        IntPtr pSecurityDescriptor, out bool lpbDaclPresent,
-        out IntPtr pDacl, out bool lpbDaclDefaulted);
-
     /// <summary>
     /// ACL eksplisit untuk pipe: LocalSystem + Administrators FullControl,
     /// user sesi (SID) ReadWrite. Tanpa ini, pipe memakai ACL default yang
@@ -145,29 +140,24 @@ public sealed class AgentPipeServer : IDisposable, IAsyncDisposable
     /// </summary>
     private static void ApplyPipeAcl(string pipeName, string userSid)
     {
-        var ps = new PipeSecurity();
-        ps.AddAccessRule(new PipeAccessRule(
+        var dacl = new DiscretionaryAcl(false, false, 3);
+        dacl.AddAccess(AccessControlType.Allow,
             new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null),
-            PipeAccessRights.FullControl, AccessControlType.Allow));
-        ps.AddAccessRule(new PipeAccessRule(
+            (int)PipeAccessRights.FullControl, InheritanceFlags.None, PropagationFlags.None);
+        dacl.AddAccess(AccessControlType.Allow,
             new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null),
-            PipeAccessRights.FullControl, AccessControlType.Allow));
-        ps.AddAccessRule(new PipeAccessRule(
+            (int)PipeAccessRights.FullControl, InheritanceFlags.None, PropagationFlags.None);
+        dacl.AddAccess(AccessControlType.Allow,
             new SecurityIdentifier(userSid),
-            PipeAccessRights.ReadWrite, AccessControlType.Allow));
+            (int)PipeAccessRights.ReadWrite, InheritanceFlags.None, PropagationFlags.None);
 
-        var sd = new byte[4096];
-        ps.GetSecurityDescriptorBinaryForm(sd, 0, AccessControlSections.Access);
-        var handle = GCHandle.Alloc(sd, GCHandleType.Pinned);
+        var daclBytes = new byte[dacl.BinaryLength];
+        dacl.GetBinaryForm(daclBytes, 0);
+        var handle = GCHandle.Alloc(daclBytes, GCHandleType.Pinned);
         try
         {
-            var sdPtr = handle.AddrOfPinnedObject();
-            if (!GetSecurityDescriptorDacl(sdPtr, out var present, out var dacl, out _))
-                throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error(), "GetSecurityDescriptorDacl gagal");
-            if (!present || dacl == IntPtr.Zero)
-                throw new InvalidOperationException("DACL tidak ada di security descriptor");
             var rc = SetNamedSecurityInfo("\\\\.\\pipe\\" + pipeName, SE_KERNEL_OBJECT,
-                DACL_SECURITY_INFORMATION, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, dacl);
+                DACL_SECURITY_INFORMATION, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, handle.AddrOfPinnedObject());
             if (rc != 0)
                 throw new System.ComponentModel.Win32Exception((int)rc, "SetNamedSecurityInfo gagal");
         }
@@ -176,6 +166,7 @@ public sealed class AgentPipeServer : IDisposable, IAsyncDisposable
             handle.Free();
         }
     }
+
 #endif
 
     public void Dispose()
