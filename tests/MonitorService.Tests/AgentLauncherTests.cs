@@ -1,5 +1,8 @@
+using System.Reflection;
 using FluentAssertions;
+using Microsoft.Extensions.Options;
 using MonitoringKantor.Service.Agent;
+using MonitoringKantor.Service.Configuration;
 using MonitoringKantor.Service.Session;
 using MonitoringKantor.Service.Tests.Fakes;
 using Xunit;
@@ -161,6 +164,50 @@ public class AgentLauncherTests
         var act = async () => await _launcher.LaunchAgentAsync(session, cts.Token);
 
         await act.Should().ThrowAsync<OperationCanceledException>();
+    }
+
+    [Fact]
+    public void ResolvePath_RelativeAgentExePath_ResolvesToAppBaseDirectory()
+    {
+        var options = new ServiceOptions { AgentExePath = "MonitorAgent.exe", AgentWorkingDir = "." };
+        var launcher = CreateAgentLauncher(options);
+
+        var resolvePath = typeof(AgentLauncher).GetMethod("ResolvePath", BindingFlags.NonPublic | BindingFlags.Instance)!;
+        var result = (string?)resolvePath.Invoke(launcher, new object[] { "MonitorAgent.exe" });
+
+        result.Should().Be(Path.Combine(AppContext.BaseDirectory, "MonitorAgent.exe"));
+    }
+
+    [Fact]
+    public void ResolvePath_RelativeAgentWorkingDir_ResolvesToAppBaseDirectory()
+    {
+        var options = new ServiceOptions { AgentExePath = "MonitorAgent.exe", AgentWorkingDir = "." };
+        var launcher = CreateAgentLauncher(options);
+
+        var resolvePath = typeof(AgentLauncher).GetMethod("ResolvePath", BindingFlags.NonPublic | BindingFlags.Instance)!;
+        var result = (string?)resolvePath.Invoke(launcher, new object[] { "." });
+
+        result.Should().Be(AppContext.BaseDirectory);
+    }
+
+    [Fact]
+    public void ResolvePath_AbsolutePath_Unchanged()
+    {
+        var options = new ServiceOptions { AgentExePath = @"C:\Program Files\MonitoringKantor\MonitorAgent.exe", AgentWorkingDir = @"C:\Program Files\MonitoringKantor" };
+        var launcher = CreateAgentLauncher(options);
+
+        var resolvePath = typeof(AgentLauncher).GetMethod("ResolvePath", BindingFlags.NonPublic | BindingFlags.Instance)!;
+        var result = (string?)resolvePath.Invoke(launcher, new object[] { @"C:\Program Files\MonitoringKantor\MonitorAgent.exe" });
+
+        result.Should().Be(@"C:\Program Files\MonitoringKantor\MonitorAgent.exe");
+    }
+
+    private static AgentLauncher CreateAgentLauncher(ServiceOptions options)
+    {
+        return new AgentLauncher(
+            new FakeLogger<AgentLauncher>(),
+            Options.Create(options),
+            Options.Create(new AgentLaunchOptions()));
     }
 
     private static SessionInfo CreateTestSession(int sessionId, string userSid, string userName, nint userToken = 0)

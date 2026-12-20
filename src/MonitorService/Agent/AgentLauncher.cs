@@ -18,6 +18,7 @@ internal sealed class AgentLauncher : IAgentLauncher
     private readonly ILogger<AgentLauncher> _logger;
     private readonly ServiceOptions _serviceOptions;
     private readonly AgentLaunchOptions _launchOptions;
+    private readonly string _baseDirectory;
 
     // Win32 constants
     private const int TOKEN_ASSIGN_PRIMARY = 0x0001;
@@ -249,6 +250,10 @@ internal sealed class AgentLauncher : IAgentLauncher
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         _serviceOptions = serviceOptions?.Value ?? throw new ArgumentNullException(nameof(serviceOptions));
         _launchOptions = launchOptions?.Value ?? throw new ArgumentNullException(nameof(launchOptions));
+        // Resolve path relatif (AgentExePath, AgentWorkingDir) terhadap folder tempat
+        // MonitorService.exe terinstal, bukan working directory proses (biasanya
+        // C:\Windows\System32 untuk Windows Service).
+        _baseDirectory = AppContext.BaseDirectory;
     }
 
     /// <inheritdoc />
@@ -266,7 +271,7 @@ internal sealed class AgentLauncher : IAgentLauncher
             throw new InvalidOperationException("AgentExePath is not configured in ServiceOptions");
         }
 
-        if (!File.Exists(_serviceOptions.AgentExePath))
+        if (!File.Exists(ResolvePath(_serviceOptions.AgentExePath)))
         {
             var ex = new FileNotFoundException($"Agent executable not found: {_serviceOptions.AgentExePath}", _serviceOptions.AgentExePath);
             _logger.LogError(ex, "Agent executable not found at configured path. SID: {UserSid}, SessionId: {SessionId}", sessionInfo.UserSid, sessionInfo.SessionId);
@@ -278,7 +283,7 @@ internal sealed class AgentLauncher : IAgentLauncher
             throw new InvalidOperationException("AgentWorkingDir is not configured in ServiceOptions");
         }
 
-        if (!Directory.Exists(_serviceOptions.AgentWorkingDir))
+        if (!Directory.Exists(ResolvePath(_serviceOptions.AgentWorkingDir)))
         {
             var ex = new DirectoryNotFoundException($"Agent working directory not found: {_serviceOptions.AgentWorkingDir}");
             _logger.LogError(ex, "Agent working directory not found. SID: {UserSid}, SessionId: {SessionId}", sessionInfo.UserSid, sessionInfo.SessionId);
@@ -300,7 +305,7 @@ internal sealed class AgentLauncher : IAgentLauncher
             var processInfo = CreateProcessAsUserWrapper(
                 primaryToken.DangerousGetHandle(),
                 commandLine,
-                _serviceOptions.AgentWorkingDir,
+                ResolvePath(_serviceOptions.AgentWorkingDir),
                 envBlock.DangerousGetHandle(),
                 ref startupInfoEx);
 
@@ -541,7 +546,7 @@ internal sealed class AgentLauncher : IAgentLauncher
 
     private string BuildCommandLine(string userSid)
     {
-        var exeName = Path.GetFileName(_serviceOptions.AgentExePath);
+        var exeName = Path.GetFileName(ResolvePath(_serviceOptions.AgentExePath));
         var args = _launchOptions.AdditionalArguments?.Trim();
 
         if (!string.IsNullOrWhiteSpace(args))
@@ -625,7 +630,8 @@ internal sealed class AgentLauncher : IAgentLauncher
     {
         var creationFlags = CREATE_UNICODE_ENVIRONMENT | CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP;
 
-        var fullCommandLine = "\"" + _serviceOptions.AgentExePath + "\"";
+        var resolvedExePath = ResolvePath(_serviceOptions.AgentExePath);
+        var fullCommandLine = "\"" + resolvedExePath + "\"";
         if (!string.IsNullOrWhiteSpace(_launchOptions.AdditionalArguments))
         {
             fullCommandLine += " " + _launchOptions.AdditionalArguments.Replace("{SID}", "", StringComparison.OrdinalIgnoreCase).Trim();
@@ -664,6 +670,29 @@ internal sealed class AgentLauncher : IAgentLauncher
         }
 
         return processInfo;
+    }
+
+    /// <summary>
+    /// Meng-resolve path konfigurasi agar path relatif (mis. "MonitorAgent.exe" atau ".")
+    /// dicari terhadap folder instalasi <see cref="AppContext.BaseDirectory"/> (tempat
+    /// MonitorService.exe berada), bukan working directory proses (biasanya
+    /// C:\Windows\System32 untuk Windows Service). Path absolut dihormati apa adanya.
+    /// </summary>
+    private string ResolvePath(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+            return path;
+        if (Path.IsPathRooted(path))
+            return path;
+        // Deteksi Windows absolute path (drive letter, e.g. "C:\...") juga di non-Windows,
+        // agar path absolut dari konfigurasi Windows tidak dianggap relatif.
+        if (path.Length >= 2 && path[1] == ':' && char.IsLetter(path[0]))
+            return path;
+        // "." merujuk ke base directory itu sendiri; kembalikan apa adanya
+        // agar tidak ada perbedaan trailing separator.
+        if (path.Trim() == ".")
+            return _baseDirectory;
+        return Path.GetFullPath(Path.Combine(_baseDirectory, path));
     }
 
     #endregion
