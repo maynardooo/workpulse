@@ -54,19 +54,25 @@ public sealed class AgentPipeServer : IDisposable, IAsyncDisposable
         {
             while (!cancellationToken.IsCancellationRequested)
             {
+#if WINDOWS
+                // Buat pipe via CreateNamedPipe dengan SECURITY_ATTRIBUTES berisi DACL.
+                // Gagal di sini (mis. DACL tidak valid) -> fallback ke konstruktor biasa
+                // (ACL default) agar pipe server tetap hidup; kegagalan hanya di-log.
+                NamedPipeServerStream stream;
+                try { stream = CreatePipeWithAcl(PipeName, _userSid); }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "Gagal membuat pipe dengan ACL {PipeName}; memakai ACL default", PipeName);
+                    stream = new NamedPipeServerStream(PipeName, PipeDirection.InOut,
+                        NamedPipeServerStream.MaxAllowedServerInstances,
+                        PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.WriteThrough,
+                        0, 0);
+                }
+#else
                 var stream = new NamedPipeServerStream(PipeName, PipeDirection.InOut,
                     NamedPipeServerStream.MaxAllowedServerInstances,
                     PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.WriteThrough,
                     0, 0);
-#if WINDOWS
-                // SetAccessControl TIDAK BISA dipakai: handle NamedPipeServerStream
-                // tidak dibuka dengan WRITE_DAC, sehingga SetSecurityInfo selalu
-                // UnauthorizedAccessException dan membunuh accept-loop (pipe hilang).
-                // ACL dipasang via SetNamedSecurityInfo berdasarkan NAMA pipe.
-                // Kegagalan di sini tidak boleh membunuh pipe server: pipe tetap
-                // dibuat (ACL default), kegagalan hanya di-log sebagai warning.
-                try { ApplyPipeAcl(PipeName, _userSid); }
-                catch (Exception ex) { _logger.LogWarning(ex, "Gagal memasang ACL pipe {PipeName}; memakai ACL default", PipeName); }
 #endif
                 try
                 {
@@ -119,17 +125,32 @@ public sealed class AgentPipeServer : IDisposable, IAsyncDisposable
     }
 
 #if WINDOWS
-    // P/Invoke untuk memasang ACL pipe berdasarkan nama (SetNamedSecurityInfo).
-    // Dipakai karena SetAccessControl gagal: handle NamedPipeServerStream tidak
-    // punya WRITE_DAC. SetNamedSecurityInfo bekerja pada nama pipe dan tidak
-    // butuh handle, sehingga tidak mentok "All pipe instances are busy" seperti icacls.
-    private const uint DACL_SECURITY_INFORMATION = 0x00000004;
-    private const int SE_KERNEL_OBJECT = 6;
+    // P/Invoke CreateNamedPipe: satu-satunya cara memasang ACL pipe di .NET 8.
+    // Alasan (terverifikasi dari dokumentasi Microsoft + dotnet/runtime #26400):
+    // - Konstruktor NamedPipeServerStream dengan PipeSecurity hanya ada di .NET Framework.
+    // - SetAccessControl selalu gagal: handle tidak punya WRITE_DAC.
+    // - SetNamedSecurityInfo TIDAK mendukung named pipe (dokumen SE_OBJECT_TYPE
+    //   menyebut named pipe sebagai tipe yang tidak didukung) -> error 161.
+    // Jadi ACL harus dipasang SAAT pipe dibuat, via SECURITY_ATTRIBUTES.
+    private const uint PIPE_ACCESS_DUPLEX = 0x00000003;
+    private const uint FILE_FLAG_OVERLAPPED = 0x40000000;
+    private const uint PIPE_TYPE_BYTE = 0x00000000;
+    private const uint PIPE_READMODE_BYTE = 0x00000000;
+    private const uint PIPE_WAIT = 0x00000000;
 
-    [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
-    private static extern uint SetNamedSecurityInfo(
-        string pObjectName, int ObjectType, uint SecurityInfo,
-        IntPtr psidOwner, IntPtr psidGroup, IntPtr pSacl, IntPtr pDacl);
+    [StructLayout(LayoutKind.Sequential)]
+    private struct SECURITY_ATTRIBUTES
+    {
+        public uint nLength;
+        public IntPtr lpSecurityDescriptor;
+        public bool bInheritHandle;
+    }
+
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    private static extern Microsoft.Win32.SafeHandles.SafePipeHandle CreateNamedPipe(
+        string lpName, uint dwOpenMode, uint dwPipeMode, uint nMaxInstances,
+        uint nOutBufferSize, uint nInBufferSize, uint nDefaultTimeOut,
+        ref SECURITY_ATTRIBUTES lpSecurityAttributes);
 
     /// <summary>
     /// ACL eksplisit untuk pipe: LocalSystem + Administrators FullControl,
@@ -138,7 +159,7 @@ public sealed class AgentPipeServer : IDisposable, IAsyncDisposable
     /// DACL dibangun via PipeSecurity (managed), lalu dipasang ke pipe dengan
     /// SetNamedSecurityInfo berdasarkan nama pipe.
     /// </summary>
-    private static void ApplyPipeAcl(string pipeName, string userSid)
+    private static NamedPipeServerStream CreatePipeWithAcl(string pipeName, string userSid)
     {
         var dacl = new DiscretionaryAcl(false, false, 3);
         dacl.AddAccess(AccessControlType.Allow,
@@ -151,19 +172,30 @@ public sealed class AgentPipeServer : IDisposable, IAsyncDisposable
             new SecurityIdentifier(userSid),
             (int)PipeAccessRights.ReadWrite, InheritanceFlags.None, PropagationFlags.None);
 
-        var daclBytes = new byte[dacl.BinaryLength];
-        dacl.GetBinaryForm(daclBytes, 0);
-        var handle = GCHandle.Alloc(daclBytes, GCHandleType.Pinned);
+        var sd = new RawSecurityDescriptor(ControlFlags.None, null, null, null, dacl);
+        var sdBytes = new byte[sd.BinaryLength];
+        sd.GetBinaryForm(sdBytes, 0);
+        var sdHandle = GCHandle.Alloc(sdBytes, GCHandleType.Pinned);
         try
         {
-            var rc = SetNamedSecurityInfo("\\\\.\\pipe\\" + pipeName, SE_KERNEL_OBJECT,
-                DACL_SECURITY_INFORMATION, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, handle.AddrOfPinnedObject());
-            if (rc != 0)
-                throw new System.ComponentModel.Win32Exception((int)rc, "SetNamedSecurityInfo gagal");
+            var sa = new SECURITY_ATTRIBUTES
+            {
+                nLength = (uint)Marshal.SizeOf<SECURITY_ATTRIBUTES>(),
+                lpSecurityDescriptor = sdHandle.AddrOfPinnedObject(),
+                bInheritHandle = false
+            };
+            var handle = CreateNamedPipe("\\\\.\\pipe\\" + pipeName,
+                PIPE_ACCESS_DUPLEX | FILE_FLAG_OVERLAPPED,
+                PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT,
+                NamedPipeServerStream.MaxAllowedServerInstances,
+                0, 0, 0, ref sa);
+            if (handle == null || handle.IsInvalid)
+                throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error(), "CreateNamedPipe gagal");
+            return new NamedPipeServerStream(PipeDirection.InOut, true, false, handle);
         }
         finally
         {
-            handle.Free();
+            sdHandle.Free();
         }
     }
 
