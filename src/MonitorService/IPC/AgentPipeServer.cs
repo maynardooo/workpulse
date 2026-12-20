@@ -156,7 +156,8 @@ public sealed class AgentPipeServer : IDisposable, IAsyncDisposable
             new SecurityIdentifier(userSid),
             PipeAccessRights.ReadWrite, AccessControlType.Allow));
 
-        ps.GetSecurityDescriptorBinaryForm(out var sd, AccessControlSections.Access);
+        var sd = new byte[4096];
+        ps.GetSecurityDescriptorBinaryForm(sd, 0, AccessControlSections.Access);
         var handle = GCHandle.Alloc(sd, GCHandleType.Pinned);
         try
         {
