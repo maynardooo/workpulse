@@ -1,22 +1,36 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>net8.0</TargetFramework>
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>MonitoringKantor.Installer</RootNamespace>
     <AssemblyName>MonitoringKantor.Installer</AssemblyName>
     <!-- Installer logic harus tetap hanya untuk Windows pada runtime. -->
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <!-- Paksa semua DLL NuGet ter-copy ke output agar MakeSfxCA memasukkannya ke .CA.dll. -->
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="System.Text.Json" Version="8.0.5" />
+    <PackageReference Include="System.Text.Json" Version="8.0.0" />
     <!-- DTF (Deployment Tools Foundation): atribut [CustomAction] + Session untuk entry point WiX.
          v6.x dipilih karena v7.x (terbaru) menyuntikkan gate OSMF EULA (error WIX7015) ke semua
          proyek yang mereferensikannya; keduanya sama-sama kompatibel dengan .NET 8 (netstandard2.0). -->
     <PackageReference Include="WixToolset.Dtf.WindowsInstaller" Version="6.0.2" />
+    <!-- DTF CustomAction: MakeSfxCA membungkus assembly + dependensi + SfxCA stub menjadi .CA.dll
+         yang dimuat Windows Installer sebagai custom action. Hanya Windows, karena MakeSfxCA.exe
+         tidak bisa jalan di Linux (build viculus tidak butuh .CA.dll). -->
+    <PackageReference Include="WixToolset.Dtf.CustomAction" Version="6.0.2" Condition="'$(OS)' == 'Windows_NT'" />
     <ProjectReference Include="..\Installer.Abstractions\Installer.Abstractions.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- CustomAction.config ikut dibungkus MakeSfxCA ke dalam .CA.dll
+         (PackCustomAction menyertakan @(Content)). Tanpa ini SfxCA tidak
+         bisa mengikat runtime .NET Framework dan custom action gagal 1603. -->
+    <Content Include="CustomAction.config" CopyToOutputDirectory="Never" />
   </ItemGroup>
 
 </Project>

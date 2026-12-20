@@ -82,9 +82,9 @@ public class AclApplicatorTests
         await applicator.ApplyAdminOnlyAclAsync(@"C:\ProgramData\MonitoringKantor\Data", CancellationToken.None);
 
         runner.Commands.Should().ContainKey("icacls.exe");
-        runner.Commands["icacls.exe"].Should().Contain("(OI)(CI)(F)NT AUTHORITY\\SYSTEM");
-        runner.Commands["icacls.exe"].Should().Contain("(A;;FA;;;SYSTEM)");
-        runner.Commands["icacls.exe"].Should().Contain("(A;;FA;;;BA)");
+        runner.Commands["icacls.exe"].Should().Contain("/inheritance:r");
+        runner.Commands["icacls.exe"].Should().Contain(@"NT AUTHORITY\SYSTEM:(OI)(CI)F");
+        runner.Commands["icacls.exe"].Should().Contain(@"BUILTIN\Administrators:(OI)(CI)F");
         fs.CreatedDirectories.Should().BeEmpty();
     }
 }

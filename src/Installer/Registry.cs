@@ -13,10 +13,10 @@ public sealed class RegistryController : IRegistry, IDisposable
 
     public Task WriteStringValueAsync(string hive, string subKey, string valueName, string value, CancellationToken ct)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(hive);
-        ArgumentException.ThrowIfNullOrWhiteSpace(subKey);
+        Guard.ThrowIfNullOrWhiteSpace(hive, nameof(hive));
+        Guard.ThrowIfNullOrWhiteSpace(subKey, nameof(subKey));
 
-        var hiveKey = hive.Replace("HKEY_LOCAL_MACHINE", "HKLM", StringComparison.OrdinalIgnoreCase);
+        var hiveKey = hive.StartsWith("HKEY_LOCAL_MACHINE", StringComparison.OrdinalIgnoreCase) ? "HKLM" + hive.Substring("HKEY_LOCAL_MACHINE".Length) : hive;
         var fullKey = $"{hiveKey}\\{subKey.TrimStart('\\')}";
         var fullPath = $@"""{fullKey}""";
         var arguments = $"add {fullPath} /v {valueName} /t REG_SZ /d \"{value}\" /f";
@@ -25,10 +25,10 @@ public sealed class RegistryController : IRegistry, IDisposable
 
     public Task DeleteValueAsync(string hive, string subKey, string valueName, CancellationToken ct)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(hive);
-        ArgumentException.ThrowIfNullOrWhiteSpace(subKey);
+        Guard.ThrowIfNullOrWhiteSpace(hive, nameof(hive));
+        Guard.ThrowIfNullOrWhiteSpace(subKey, nameof(subKey));
 
-        var hiveKey = hive.Replace("HKEY_LOCAL_MACHINE", "HKLM", StringComparison.OrdinalIgnoreCase);
+        var hiveKey = hive.StartsWith("HKEY_LOCAL_MACHINE", StringComparison.OrdinalIgnoreCase) ? "HKLM" + hive.Substring("HKEY_LOCAL_MACHINE".Length) : hive;
         var fullKey = $"{hiveKey}\\{subKey.TrimStart('\\')}";
         var fullPath = $@"""{fullKey}""";
         var arguments = $"delete {fullPath} /v {valueName} /f";
@@ -37,10 +37,10 @@ public sealed class RegistryController : IRegistry, IDisposable
 
     public Task DeleteKeyAsync(string hive, string subKey, CancellationToken ct)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(hive);
-        ArgumentException.ThrowIfNullOrWhiteSpace(subKey);
+        Guard.ThrowIfNullOrWhiteSpace(hive, nameof(hive));
+        Guard.ThrowIfNullOrWhiteSpace(subKey, nameof(subKey));
 
-        var hiveKey = hive.Replace("HKEY_LOCAL_MACHINE", "HKLM", StringComparison.OrdinalIgnoreCase);
+        var hiveKey = hive.StartsWith("HKEY_LOCAL_MACHINE", StringComparison.OrdinalIgnoreCase) ? "HKLM" + hive.Substring("HKEY_LOCAL_MACHINE".Length) : hive;
         var fullKey = $"{hiveKey}\\{subKey.TrimStart('\\')}";
         var fullPath = $@"""{fullKey}""";
         var arguments = $"delete {fullPath} /f";
@@ -49,10 +49,10 @@ public sealed class RegistryController : IRegistry, IDisposable
 
     public Task<bool> ValueExistsAsync(string hive, string subKey, string valueName, CancellationToken ct)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(hive);
-        ArgumentException.ThrowIfNullOrWhiteSpace(subKey);
+        Guard.ThrowIfNullOrWhiteSpace(hive, nameof(hive));
+        Guard.ThrowIfNullOrWhiteSpace(subKey, nameof(subKey));
 
-        var hiveKey = hive.Replace("HKEY_LOCAL_MACHINE", "HKLM", StringComparison.OrdinalIgnoreCase);
+        var hiveKey = hive.StartsWith("HKEY_LOCAL_MACHINE", StringComparison.OrdinalIgnoreCase) ? "HKLM" + hive.Substring("HKEY_LOCAL_MACHINE".Length) : hive;
         var fullKey = $"{hiveKey}\\{subKey.TrimStart('\\')}";
         var arguments = $"query {fullKey} /v {valueName}";
 

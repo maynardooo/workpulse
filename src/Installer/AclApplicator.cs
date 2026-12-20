@@ -15,7 +15,7 @@ public sealed class AclApplicator : IAclApplicator, IDisposable
 
     public async Task ApplyAdminOnlyAclAsync(string folderPath, CancellationToken ct)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(folderPath);
+        Guard.ThrowIfNullOrWhiteSpace(folderPath, nameof(folderPath));
 
         if (!_fileSystem.DirectoryExists(folderPath))
         {
@@ -23,9 +23,15 @@ public sealed class AclApplicator : IAclApplicator, IDisposable
         }
 
         var logPath = Path.Combine(Path.GetTempPath(), "MonitoringKantor-Install.log");
-        await File.AppendAllTextAsync(logPath, $"[acl] Applying admin-only ACL to {folderPath}{Environment.NewLine}", ct).ConfigureAwait(false);
+        File.AppendAllText(logPath, $"[acl] Applying admin-only ACL to {folderPath}{Environment.NewLine}");
 
-        var arguments = $@"-Path ""{folderPath}"" -AclObject ""(OI)(CI)(F)NT AUTHORITY\SYSTEM;(A;;FA;;;SYSTEM)(A;;FA;;;BA)""";
+        // icacls tidak mengenal parameter -Path/-AclObject (gaya PowerShell).
+        // Sintaks yang benar: icacls "<path>" /inheritance:r
+        //   /grant:r "NT AUTHORITY\SYSTEM:(OI)(CI)F"
+        //   /grant:r "BUILTIN\Administrators:(OI)(CI)F"
+        // /inheritance:r menghapus ACE warisan; kedua /grant:r memberi Full Control
+        // (OI+CI) hanya kepada SYSTEM dan Administrators.
+        var arguments = $@"""{folderPath}"" /inheritance:r /grant:r ""NT AUTHORITY\SYSTEM:(OI)(CI)F"" /grant:r ""BUILTIN\Administrators:(OI)(CI)F""";
         var exitCode = await _processRunner.RunAsync("icacls.exe", arguments, ct).ConfigureAwait(false);
         if (exitCode != 0)
         {

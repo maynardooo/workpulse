@@ -12,6 +12,14 @@
   <Feature Id="ProductFeature" Title="MonitoringKantor" Level="1">
       <ComponentGroupRef Id="ProductComponents" />
     </Feature>
+
+    <InstallExecuteSequence>
+      <Custom Action="SetAclOnDataFolder" Before="InstallFinalize" Condition="NOT Installed" />
+      <Custom Action="SetAclOnLogsFolder" Before="InstallFinalize" Condition="NOT Installed" />
+      <Custom Action="ApplyBrowserPolicies" Before="InstallFinalize" Condition="NOT Installed" />
+      <Custom Action="SetServiceRecovery" Before="InstallFinalize" Condition="NOT Installed" />
+      <Custom Action="RemoveBrowserPolicies" Before="RemoveFiles" Condition="REMOVE~=&quot;ALL&quot;" />
+    </InstallExecuteSequence>
   </Package>
 
   <Fragment>
@@ -23,6 +31,13 @@
             <Directory Id="ChromeExtensionFolder" Name="chrome" />
             <Directory Id="FirefoxExtensionFolder" Name="firefox" />
             <Directory Id="EdgeExtensionFolder" Name="edge" />
+          </Directory>
+          <Directory Id="RuntimesFolder" Name="runtimes">
+            <Directory Id="RuntimesWinFolder" Name="win">
+              <Directory Id="RuntimesWinLibFolder" Name="lib">
+                <Directory Id="RuntimesWinLibNet80Folder" Name="net8.0" />
+              </Directory>
+            </Directory>
           </Directory>
         </Directory>
       </Directory>
@@ -74,24 +89,68 @@
       <Component Id="BrowserExtensionEdge" Guid="62f2b0f4-48e0-4d05-aa82-a7afc208ca87" Directory="EdgeExtensionFolder">
         <File Id="BrowserExtensionEdge" Source="$(var.BrowserExtensionEdgePath)" KeyPath="yes" />
       </Component>
+      <Component Id="MonitorServiceRuntimeFiles" Guid="3d74a3ed-17f8-5556-8ae1-c74975853a1f">
+        <File Id="Microsoft.Extensions.Configuration.Abstractions.dll" Source="$(var.MonitorServiceBinPath)\Microsoft.Extensions.Configuration.Abstractions.dll" />
+        <File Id="Microsoft.Extensions.Configuration.Binder.dll" Source="$(var.MonitorServiceBinPath)\Microsoft.Extensions.Configuration.Binder.dll" />
+        <File Id="Microsoft.Extensions.Configuration.CommandLine.dll" Source="$(var.MonitorServiceBinPath)\Microsoft.Extensions.Configuration.CommandLine.dll" />
+        <File Id="Microsoft.Extensions.Configuration.dll" Source="$(var.MonitorServiceBinPath)\Microsoft.Extensions.Configuration.dll" />
+        <File Id="Microsoft.Extensions.Configuration.EnvironmentVariables.dll" Source="$(var.MonitorServiceBinPath)\Microsoft.Extensions.Configuration.EnvironmentVariables.dll" />
+        <File Id="Microsoft.Extensions.Configuration.FileExtensions.dll" Source="$(var.MonitorServiceBinPath)\Microsoft.Extensions.Configuration.FileExtensions.dll" />
+        <File Id="Microsoft.Extensions.Configuration.Json.dll" Source="$(var.MonitorServiceBinPath)\Microsoft.Extensions.Configuration.Json.dll" />
+        <File Id="Microsoft.Extensions.Configuration.UserSecrets.dll" Source="$(var.MonitorServiceBinPath)\Microsoft.Extensions.Configuration.UserSecrets.dll" />
+        <File Id="Microsoft.Extensions.DependencyInjection.Abstractions.dll" Source="$(var.MonitorServiceBinPath)\Microsoft.Extensions.DependencyInjection.Abstractions.dll" />
+        <File Id="Microsoft.Extensions.DependencyInjection.dll" Source="$(var.MonitorServiceBinPath)\Microsoft.Extensions.DependencyInjection.dll" />
+        <File Id="Microsoft.Extensions.DependencyModel.dll" Source="$(var.MonitorServiceBinPath)\Microsoft.Extensions.DependencyModel.dll" />
+        <File Id="Microsoft.Extensions.Diagnostics.Abstractions.dll" Source="$(var.MonitorServiceBinPath)\Microsoft.Extensions.Diagnostics.Abstractions.dll" />
+        <File Id="Microsoft.Extensions.Diagnostics.dll" Source="$(var.MonitorServiceBinPath)\Microsoft.Extensions.Diagnostics.dll" />
+        <File Id="Microsoft.Extensions.FileProviders.Abstractions.dll" Source="$(var.MonitorServiceBinPath)\Microsoft.Extensions.FileProviders.Abstractions.dll" />
+        <File Id="Microsoft.Extensions.FileProviders.Physical.dll" Source="$(var.MonitorServiceBinPath)\Microsoft.Extensions.FileProviders.Physical.dll" />
+        <File Id="Microsoft.Extensions.FileSystemGlobbing.dll" Source="$(var.MonitorServiceBinPath)\Microsoft.Extensions.FileSystemGlobbing.dll" />
+        <File Id="Microsoft.Extensions.Hosting.Abstractions.dll" Source="$(var.MonitorServiceBinPath)\Microsoft.Extensions.Hosting.Abstractions.dll" />
+        <File Id="Microsoft.Extensions.Hosting.dll" Source="$(var.MonitorServiceBinPath)\Microsoft.Extensions.Hosting.dll" />
+        <File Id="Microsoft.Extensions.Hosting.WindowsServices.dll" Source="$(var.MonitorServiceBinPath)\Microsoft.Extensions.Hosting.WindowsServices.dll" />
+        <File Id="Microsoft.Extensions.Logging.Abstractions.dll" Source="$(var.MonitorServiceBinPath)\Microsoft.Extensions.Logging.Abstractions.dll" />
+        <File Id="Microsoft.Extensions.Logging.Configuration.dll" Source="$(var.MonitorServiceBinPath)\Microsoft.Extensions.Logging.Configuration.dll" />
+        <File Id="Microsoft.Extensions.Logging.Console.dll" Source="$(var.MonitorServiceBinPath)\Microsoft.Extensions.Logging.Console.dll" />
+        <File Id="Microsoft.Extensions.Logging.Debug.dll" Source="$(var.MonitorServiceBinPath)\Microsoft.Extensions.Logging.Debug.dll" />
+        <File Id="Microsoft.Extensions.Logging.dll" Source="$(var.MonitorServiceBinPath)\Microsoft.Extensions.Logging.dll" />
+        <File Id="Microsoft.Extensions.Logging.EventLog.dll" Source="$(var.MonitorServiceBinPath)\Microsoft.Extensions.Logging.EventLog.dll" />
+        <File Id="Microsoft.Extensions.Logging.EventSource.dll" Source="$(var.MonitorServiceBinPath)\Microsoft.Extensions.Logging.EventSource.dll" />
+        <File Id="Microsoft.Extensions.Options.ConfigurationExtensions.dll" Source="$(var.MonitorServiceBinPath)\Microsoft.Extensions.Options.ConfigurationExtensions.dll" />
+        <File Id="Microsoft.Extensions.Options.dll" Source="$(var.MonitorServiceBinPath)\Microsoft.Extensions.Options.dll" />
+        <File Id="Microsoft.Extensions.Primitives.dll" Source="$(var.MonitorServiceBinPath)\Microsoft.Extensions.Primitives.dll" />
+        <File Id="MonitoringKantor.Browser.dll" Source="$(var.MonitorServiceBinPath)\MonitoringKantor.Browser.dll" />
+        <File Id="MonitoringKantor.Core.dll" Source="$(var.MonitorServiceBinPath)\MonitoringKantor.Core.dll" />
+        <File Id="MonitorService.deps.json" Source="$(var.MonitorServiceBinPath)\MonitorService.deps.json" />
+        <File Id="MonitorService.dll" Source="$(var.MonitorServiceBinPath)\MonitorService.dll" />
+        <File Id="MonitorService.runtimeconfig.json" Source="$(var.MonitorServiceBinPath)\MonitorService.runtimeconfig.json" />
+        <File Id="Serilog.dll" Source="$(var.MonitorServiceBinPath)\Serilog.dll" />
+        <File Id="Serilog.Extensions.Hosting.dll" Source="$(var.MonitorServiceBinPath)\Serilog.Extensions.Hosting.dll" />
+        <File Id="Serilog.Extensions.Logging.dll" Source="$(var.MonitorServiceBinPath)\Serilog.Extensions.Logging.dll" />
+        <File Id="Serilog.Settings.Configuration.dll" Source="$(var.MonitorServiceBinPath)\Serilog.Settings.Configuration.dll" />
+        <File Id="Serilog.Sinks.Console.dll" Source="$(var.MonitorServiceBinPath)\Serilog.Sinks.Console.dll" />
+        <File Id="Serilog.Sinks.EventLog.dll" Source="$(var.MonitorServiceBinPath)\Serilog.Sinks.EventLog.dll" />
+        <File Id="Serilog.Sinks.File.dll" Source="$(var.MonitorServiceBinPath)\Serilog.Sinks.File.dll" />
+        <File Id="System.Diagnostics.EventLog.dll" Source="$(var.MonitorServiceBinPath)\System.Diagnostics.EventLog.dll" />
+        <File Id="System.IO.Pipelines.dll" Source="$(var.MonitorServiceBinPath)\System.IO.Pipelines.dll" />
+        <File Id="System.ServiceProcess.ServiceController.dll" Source="$(var.MonitorServiceBinPath)\System.ServiceProcess.ServiceController.dll" />
+      </Component>
+      <Component Id="MonitorAgentRuntimeFiles" Guid="3fd3c6e7-e499-5c9f-9ca5-85eab82ca0b9">
+        <File Id="MonitorAgent.deps.json" Source="$(var.MonitorAgentBinPath)\MonitorAgent.deps.json" />
+        <File Id="MonitorAgent.dll" Source="$(var.MonitorAgentBinPath)\MonitorAgent.dll" />
+        <File Id="MonitorAgent.runtimeconfig.json" Source="$(var.MonitorAgentBinPath)\MonitorAgent.runtimeconfig.json" />
+      </Component>
+      <Component Id="MonitorAgentNativeHostRuntimeFiles" Guid="b5cf2c59-ae38-5265-b7cd-582a912e39d1">
+        <File Id="MonitorAgent.NativeHost.deps.json" Source="$(var.MonitorAgentNativeHostBinPath)\MonitorAgent.NativeHost.deps.json" />
+        <File Id="MonitorAgent.NativeHost.dll" Source="$(var.MonitorAgentNativeHostBinPath)\MonitorAgent.NativeHost.dll" />
+        <File Id="MonitorAgent.NativeHost.runtimeconfig.json" Source="$(var.MonitorAgentNativeHostBinPath)\MonitorAgent.NativeHost.runtimeconfig.json" />
+      </Component>
+      <Component Id="RuntimesWinLibNet80Files" Guid="150a4f96-0124-57da-8ec2-ba6c9d44c456" Directory="RuntimesWinLibNet80Folder">
+        <File Id="RuntimesWinLibNet80_System.Diagnostics.EventLog.dll" Source="$(var.MonitorServiceBinPath)\runtimes\win\lib\net8.0\System.Diagnostics.EventLog.dll" />
+        <File Id="RuntimesWinLibNet80_System.Diagnostics.EventLog.Messages.dll" Source="$(var.MonitorServiceBinPath)\runtimes\win\lib\net8.0\System.Diagnostics.EventLog.Messages.dll" />
+        <File Id="RuntimesWinLibNet80_System.ServiceProcess.ServiceController.dll" Source="$(var.MonitorServiceBinPath)\runtimes\win\lib\net8.0\System.ServiceProcess.ServiceController.dll" />
+      </Component>
+
     </ComponentGroup>
-  </Fragment>
-
-  <Fragment>
-    <CustomActionRef Id="SetAclOnDataFolder" />
-    <CustomActionRef Id="SetAclOnLogsFolder" />
-    <CustomActionRef Id="ApplyBrowserPolicies" />
-    <CustomActionRef Id="RemoveBrowserPolicies" />
-    <CustomActionRef Id="SetServiceRecovery" />
-  </Fragment>
-
-  <Fragment>
-    <InstallExecuteSequence>
-      <Custom Action="SetAclOnDataFolder" Before="InstallFinalize" Condition="NOT Installed" />
-      <Custom Action="SetAclOnLogsFolder" Before="InstallFinalize" Condition="NOT Installed" />
-      <Custom Action="ApplyBrowserPolicies" Before="InstallFinalize" Condition="NOT Installed" />
-      <Custom Action="SetServiceRecovery" Before="InstallFinalize" Condition="NOT Installed" />
-      <Custom Action="RemoveBrowserPolicies" Before="RemoveFiles" Condition="REMOVE~=&quot;ALL&quot;" />
-    </InstallExecuteSequence>
   </Fragment>
 </Wix>

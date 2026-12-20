@@ -13,8 +13,8 @@ public sealed class ServiceController : IServiceController
 
     public Task CreateAsync(string serviceName, string binPath, CancellationToken ct)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(serviceName);
-        ArgumentException.ThrowIfNullOrWhiteSpace(binPath);
+        Guard.ThrowIfNullOrWhiteSpace(serviceName, nameof(serviceName));
+        Guard.ThrowIfNullOrWhiteSpace(binPath, nameof(binPath));
 
         var quotedBinPath = binPath.Contains(' ') ? $"\"{binPath}\"" : binPath;
         var arguments = $"create {serviceName} binPath= {quotedBinPath} start= auto obj= LocalSystem errorcontrol= severe";
@@ -23,7 +23,7 @@ public sealed class ServiceController : IServiceController
 
     public Task SetRecoveryAsync(string serviceName, int resetPeriodDays, int restartDelayMs, CancellationToken ct)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(serviceName);
+        Guard.ThrowIfNullOrWhiteSpace(serviceName, nameof(serviceName));
         if (resetPeriodDays <= 0) throw new ArgumentOutOfRangeException(nameof(resetPeriodDays));
         if (restartDelayMs <= 0) throw new ArgumentOutOfRangeException(nameof(restartDelayMs));
 
@@ -33,19 +33,19 @@ public sealed class ServiceController : IServiceController
 
     public Task StartAsync(string serviceName, CancellationToken ct)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(serviceName);
+        Guard.ThrowIfNullOrWhiteSpace(serviceName, nameof(serviceName));
         return ExecuteScAsync($"start {serviceName}", ct);
     }
 
     public Task StopAsync(string serviceName, CancellationToken ct)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(serviceName);
+        Guard.ThrowIfNullOrWhiteSpace(serviceName, nameof(serviceName));
         return ExecuteScAsync($"stop {serviceName}", ct);
     }
 
     public Task DeleteAsync(string serviceName, CancellationToken ct)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(serviceName);
+        Guard.ThrowIfNullOrWhiteSpace(serviceName, nameof(serviceName));
         return ExecuteScAsync($"delete {serviceName}", ct);
     }
 

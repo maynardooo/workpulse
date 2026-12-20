@@ -20,7 +20,7 @@ public static class CustomActionEntryPoints
     [CustomAction]
     public static ActionResult SetAclOnDataFolder(Session session)
     {
-        ArgumentNullException.ThrowIfNull(session);
+        Guard.ThrowIfNull(session, nameof(session));
         try
         {
             session.Log($"SetAclOnDataFolder: menerapkan ACL admin-only pada \"{DataFolderPath}\"...");
@@ -42,7 +42,7 @@ public static class CustomActionEntryPoints
     [CustomAction]
     public static ActionResult SetAclOnLogsFolder(Session session)
     {
-        ArgumentNullException.ThrowIfNull(session);
+        Guard.ThrowIfNull(session, nameof(session));
         try
         {
             session.Log($"SetAclOnLogsFolder: menerapkan ACL admin-only pada \"{LogsServiceFolderPath}\"...");
@@ -64,7 +64,7 @@ public static class CustomActionEntryPoints
     [CustomAction]
     public static ActionResult ApplyBrowserPolicies(Session session)
     {
-        ArgumentNullException.ThrowIfNull(session);
+        Guard.ThrowIfNull(session, nameof(session));
         try
         {
             var policies = BrowserPolicyDefaults.Default;
@@ -97,7 +97,7 @@ public static class CustomActionEntryPoints
     [CustomAction]
     public static ActionResult RemoveBrowserPolicies(Session session)
     {
-        ArgumentNullException.ThrowIfNull(session);
+        Guard.ThrowIfNull(session, nameof(session));
         try
         {
             var policies = BrowserPolicyDefaults.Default;
@@ -124,7 +124,7 @@ public static class CustomActionEntryPoints
     [CustomAction]
     public static ActionResult SetServiceRecovery(Session session)
     {
-        ArgumentNullException.ThrowIfNull(session);
+        Guard.ThrowIfNull(session, nameof(session));
         try
         {
             session.Log($"SetServiceRecovery: mengonfigurasi recovery untuk \"{ServiceName}\" (reset {RecoveryResetPeriodDays} hari, restart {RecoveryRestartDelayMs} ms)...");

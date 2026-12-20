@@ -6,8 +6,8 @@ public static class BrowserPolicyCustomActions
 {
     public static async Task ApplyChromePolicyAsync(string extensionId, string updateUrl, IRegistry registry, CancellationToken ct)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(extensionId);
-        ArgumentException.ThrowIfNullOrWhiteSpace(updateUrl);
+        Guard.ThrowIfNullOrWhiteSpace(extensionId, nameof(extensionId));
+        Guard.ThrowIfNullOrWhiteSpace(updateUrl, nameof(updateUrl));
 
         var value = $"{extensionId};{updateUrl}";
         await registry.WriteStringValueAsync("HKEY_LOCAL_MACHINE", @"Software\Policies\Google\Chrome\ExtensionInstallForcelist", "1", value, ct).ConfigureAwait(false);
@@ -16,9 +16,9 @@ public static class BrowserPolicyCustomActions
 
     public static async Task ApplyFirefoxPolicyAsync(string extensionId, string policiesPath, string distributionDirectory, IFileSystem fileSystem, CancellationToken ct)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(extensionId);
-        ArgumentException.ThrowIfNullOrWhiteSpace(policiesPath);
-        ArgumentException.ThrowIfNullOrWhiteSpace(distributionDirectory);
+        Guard.ThrowIfNullOrWhiteSpace(extensionId, nameof(extensionId));
+        Guard.ThrowIfNullOrWhiteSpace(policiesPath, nameof(policiesPath));
+        Guard.ThrowIfNullOrWhiteSpace(distributionDirectory, nameof(distributionDirectory));
 
         if (!fileSystem.DirectoryExists(distributionDirectory))
         {
