@@ -8,25 +8,22 @@ using WorkPulse.Service.Agent;
 using WorkPulse.Service.Configuration;
 using WorkPulse.Service.IPC;
 using WorkPulse.Service.Session;
-using WorkPulse.Service.Storage;
-using WorkPulse.Service.IPC;
+using WorkPulse.Core.Collection;
+using WorkPulse.Core.Storage;
 
 try
 {
-    // Configure Serilog from appsettings.json
     Log.Logger = new LoggerConfiguration()
-        .ReadFrom.Configuration(new ConfigurationBuilder()
-            .SetBasePath(AppDomain.CurrentDomain.BaseDirectory)
-            .AddJsonFile("appsettings.json", optional: true, reloadOnChange: true)
-            .Build())
+        .MinimumLevel.Information()
+        .MinimumLevel.Override("Microsoft", Serilog.Events.LogEventLevel.Warning)
+        .MinimumLevel.Override("System", Serilog.Events.LogEventLevel.Warning)
         .Enrich.FromLogContext()
         .WriteTo.Console()
         .WriteTo.File(
             Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "logs", "workpulse-service-.log"),
-            rollingInterval: RollingInterval.Day,
+            rollingInterval: Serilog.RollingInterval.Day,
             retainedFileCountLimit: 30,
             outputTemplate: "[{Timestamp:yyyy-MM-dd HH:mm:ss.fff} {Level:u3}] {Message:lj}{NewLine}{Exception}")
-        .WriteTo.EventLog("WorkPulseService", manageEventSource: true)
         .CreateLogger();
 
     var builder = Host.CreateApplicationBuilder(args);
@@ -34,26 +31,21 @@ try
     builder.Logging.ClearProviders();
     builder.Logging.AddSerilog(dispose: true);
 
-    // Configuration
     builder.Services.Configure<ServiceOptions>(builder.Configuration.GetSection(ServiceOptions.SectionName));
     builder.Services.Configure<AgentLaunchOptions>(builder.Configuration.GetSection("Service:AgentLaunch"));
     builder.Services.Configure<RestartPolicyOptions>(builder.Configuration.GetSection("Service:RestartPolicy"));
     builder.Services.Configure<WatchdogOptions>(builder.Configuration.GetSection("Service:Watchdog"));
     builder.Services.Configure<HeartbeatOptions>(builder.Configuration.GetSection(HeartbeatOptions.SectionName));
-    builder.Services.Configure<RetentionOptions>(builder.Configuration.GetSection(RetentionOptions.SectionName));
 
-    // Windows Service
     builder.Services.AddWindowsService(options =>
     {
         options.ServiceName = "WorkPulseService";
     });
 
-    // Core services
     builder.Services.AddSingleton<ISessionTracker, SessionTracker>();
     builder.Services.AddSingleton<IAgentLauncher, AgentLauncher>();
     builder.Services.AddSingleton<IAgentWatchdog, AgentWatchdog>();
 
-    // StateMachine + JsonLStateWriter (v2: state-transition logging)
     builder.Services.AddSingleton<IClock, SystemClock>();
     builder.Services.AddSingleton<IJsonLStateWriter>(sp =>
     {
@@ -64,19 +56,8 @@ try
     builder.Services.AddSingleton<StateMachine>();
     builder.Services.AddSingleton<IStateTransitionHandler>(sp => sp.GetRequiredService<StateMachine>());
 
-    // IPipeServer → PipeServerManager (kelola AgentPipeServer per-SID)
     builder.Services.AddSingleton<MonotonicSequenceValidator>();
     builder.Services.AddSingleton<IPipeServer, PipeServerManager>();
-
-    // ReportRetentionService
-    builder.Services.AddSingleton<ReportRetentionService>(sp =>
-    {
-        var serviceOptions = sp.GetRequiredService<IOptions<ServiceOptions>>();
-        var retentionOptions = sp.GetRequiredService<IOptions<RetentionOptions>>();
-        var logger = sp.GetRequiredService<ILogger<ReportRetentionService>>();
-        string dataDirectory = serviceOptions.Value.DataDirectory ?? @"C:\ProgramData\WorkPulse\Data\";
-        return new ReportRetentionService(dataDirectory, retentionOptions, logger);
-    });
 
     builder.Services.AddHostedService<MonitorWorker>();
 

@@ -1,3 +1,4 @@
+using System;
 using System.Security.Principal;
 
 namespace WorkPulse.Service.Session;
@@ -17,4 +18,9 @@ public interface ISessionTracker : IDisposable, IAsyncDisposable
     int GetActiveConsoleSessionId();
     nint GetUserToken(int sessionId);
     bool IsRunning { get; }
+
+    /// <summary>
+    /// Mendapatkan waktu sesi (fallback ke DateTime.UtcNow jika tidak diketahui).
+    /// </summary>
+    DateTime GetSessionTime(int sessionId);
 }

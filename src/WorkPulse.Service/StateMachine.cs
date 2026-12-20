@@ -254,3 +254,4 @@ public sealed class StateMachine : IDisposable, IStateTransitionHandler
         if (_disposed) return;
         _disposed = true;
     }
+}

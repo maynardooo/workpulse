@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -5,7 +6,6 @@ using WorkPulse.Service.Agent;
 using WorkPulse.Service.Configuration;
 using WorkPulse.Service.IPC;
 using WorkPulse.Service.Session;
-using WorkPulse.Service.Storage;
 using WorkPulse.Core.Domain;
 
 namespace WorkPulse.Service;
@@ -18,7 +18,6 @@ public sealed class MonitorWorker : BackgroundService
     private readonly IPipeServer _pipeServer;
     private readonly StateMachine _stateMachine;
     private readonly ServiceOptions _options;
-    private readonly ReportRetentionService _retentionService;
     private readonly ILogger<MonitorWorker> _logger;
     private readonly ConcurrentDictionary<int, AgentProcessInfo> _agents = new();
     private CancellationToken _stoppingToken;
@@ -30,7 +29,6 @@ public sealed class MonitorWorker : BackgroundService
         IPipeServer pipeServer,
         StateMachine stateMachine,
         IOptions<ServiceOptions> options,
-        ReportRetentionService retentionService,
         ILogger<MonitorWorker> logger)
     {
         _sessionTracker = sessionTracker ?? throw new ArgumentNullException(nameof(sessionTracker));
@@ -39,7 +37,6 @@ public sealed class MonitorWorker : BackgroundService
         _pipeServer = pipeServer ?? throw new ArgumentNullException(nameof(pipeServer));
         _stateMachine = stateMachine ?? throw new ArgumentNullException(nameof(stateMachine));
         _options = options?.Value ?? throw new ArgumentNullException(nameof(options));
-        _retentionService = retentionService ?? throw new ArgumentNullException(nameof(retentionService));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
     }
 
@@ -52,7 +49,6 @@ public sealed class MonitorWorker : BackgroundService
         try
         {
             _ = _pipeServer.RunAsync(stoppingToken);
-            _ = _retentionService.StartAsync(stoppingToken);
             await _sessionTracker.StartAsync(stoppingToken).ConfigureAwait(false);
             _stateMachine.StartBootLoginScreen();
             await LaunchAgentsForActiveSessionsAsync(stoppingToken).ConfigureAwait(false);
@@ -73,8 +69,6 @@ public sealed class MonitorWorker : BackgroundService
             _logger.LogInformation("Stopping Agent pipe server");
             try { await _pipeServer.DisposeAsync().ConfigureAwait(false); }
             catch (Exception ex) { _logger.LogWarning(ex, "Error stopping Agent pipe server"); }
-            try { await _retentionService.StopAsync(CancellationToken.None).ConfigureAwait(false); }
-            catch (Exception ex) { _logger.LogWarning(ex, "Error stopping retention service"); }
 
             _sessionTracker.SessionChanged -= OnSessionChanged;
             await StopAllAgentsAsync().ConfigureAwait(false);
@@ -267,7 +261,7 @@ public sealed class MonitorWorker : BackgroundService
 
                     if (e.Reason == SessionChangeReason.Logon)
                     {
-                        _stateMachine.OnUserLogon(session.LogonTime ?? _sessionTracker.GetSessionTime(e.SessionId));
+                        _stateMachine.OnUserLogon(session.LogonTime);
                     }
 
                     await LaunchAndRegisterAsync(session, cancellationToken).ConfigureAwait(false);
@@ -319,3 +313,4 @@ public sealed class MonitorWorker : BackgroundService
             _logger.LogWarning(ex, "Error handling session change {Reason} for SessionId={SessionId}", e.Reason, e.SessionId);
         }
     }
+}

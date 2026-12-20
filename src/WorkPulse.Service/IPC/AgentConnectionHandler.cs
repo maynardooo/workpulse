@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using WorkPulse.Core.Domain;
+using WorkPulse.Service.Agent;
 using WorkPulse.Service.IPC;
 
 namespace WorkPulse.Service.IPC;
@@ -152,7 +153,7 @@ public sealed class AgentConnectionHandler
     {
         var frame = await LengthPrefixedFraming.ReadAsync(stream, cancellationToken).ConfigureAwait(false);
         if (frame is null) return null;
-        return AgentProtocolSerializer.Deserialize(frame.Value.Span);
+        return AgentProtocolSerializer.Deserialize(frame.AsSpan());
     }
 
     private static async ValueTask WriteAsync(Stream stream, AgentResponse response, CancellationToken cancellationToken)
