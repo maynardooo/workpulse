@@ -11,9 +11,6 @@ using MonitoringKantor.Service.Session;
 using MonitoringKantor.Service.Storage;
 using MonitoringKantor.Core.Domain;
 using MonitoringKantor.Core.Storage;
-using System.IO;
-using System.Text.Json;
-using System.Text.Json.Serialization;
 
 try
 {
@@ -68,60 +65,9 @@ try
         return new AgentObservationStore(context, options, store);
     });
 
-    // IPipeServer → AgentPipeServer (factory)
-    builder.Services.AddSingleton<IPipeServer>(sp =>
-    {
-        var serviceOptions = sp.GetRequiredService<IOptions<ServiceOptions>>();
-        var logger = sp.GetRequiredService<ILogger<AgentPipeServer>>();
-        var store = sp.GetRequiredService<IAgentObservationStore>();
-        string pipeName = "MonitoringKantor.Agent.Default";
-        var jsonOptions = new JsonSerializerOptions
-        {
-            PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
-            PropertyNameCaseInsensitive = true,
-            Converters = { new JsonStringEnumConverter(JsonNamingPolicy.SnakeCaseLower) }
-        };
-        Func<Stream, CancellationToken, Task> handler = async (stream, ct) =>
-        {
-            using var reader = new StreamReader(stream);
-            while (!ct.IsCancellationRequested)
-            {
-                string? line;
-                try
-                {
-                    line = await reader.ReadLineAsync(ct).ConfigureAwait(false);
-                }
-                catch (OperationCanceledException)
-                {
-                    break;
-                }
-                if (line is null) break;
-                if (string.IsNullOrWhiteSpace(line)) continue;
-                AgentObservation? observation;
-                try
-                {
-                    observation = JsonSerializer.Deserialize<AgentObservation>(line, jsonOptions);
-                }
-                catch (JsonException ex)
-                {
-                    logger.LogWarning(ex, "Gagal mendeserialisasi observasi dari pipe: {Line}", line);
-                    continue;
-                }
-                if (observation is not null)
-                {
-                    try
-                    {
-                        await store.ProcessAsync(observation, ct).ConfigureAwait(false);
-                    }
-                    catch (Exception ex)
-                    {
-                        logger.LogWarning(ex, "Gagal memproses observasi dari pipe");
-                    }
-                }
-            }
-        };
-        return new AgentPipeServer(pipeName, serviceOptions, logger, handler);
-    });
+    // IPipeServer → PipeServerManager (kelola AgentPipeServer per-SID)
+    builder.Services.AddSingleton<MonotonicSequenceValidator>();
+    builder.Services.AddSingleton<IPipeServer, PipeServerManager>();
 
     // ReportRetentionService (factory)
     builder.Services.AddSingleton<ReportRetentionService>(sp =>

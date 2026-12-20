@@ -8,7 +8,8 @@ namespace MonitoringKantor.Service.IPC;
 public interface IPipeServer : IDisposable, IAsyncDisposable
 {
     /// <summary>
-    /// Nama pipe yang didengarkan server.
+    /// Nama pipe yang didengarkan server. Untuk manajer multi-pipe,
+    /// ini adalah deskripsional (mis. "MonitoringKantor.Agent.<SID>").
     /// </summary>
     string PipeName { get; }
 
@@ -16,4 +17,16 @@ public interface IPipeServer : IDisposable, IAsyncDisposable
     /// Memulai server dan menerima koneksi sampai token pembatalan terpicu.
     /// </summary>
     Task RunAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Memastikan ada pipe yang didengarkan untuk sesi tertentu.
+    /// Membuat <see cref="AgentPipeServer"/> dengan nama pipe
+    /// <c>MonitoringKantor.Agent.{sessionId}</c> jika belum ada.
+    /// </summary>
+    void EnsurePipeForSession(string sessionId);
+
+    /// <summary>
+    /// Menghentikan dan menghapus pipe untuk sesi tertentu.
+    /// </summary>
+    void RemovePipeForSession(string sessionId);
 }

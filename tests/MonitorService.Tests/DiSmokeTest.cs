@@ -10,9 +10,6 @@ using MonitoringKantor.Service.Session;
 using MonitoringKantor.Service.Storage;
 using MonitoringKantor.Core.Domain;
 using MonitoringKantor.Core.Storage;
-using System.IO;
-using System.Text.Json;
-using System.Text.Json.Serialization;
 using Xunit;
 
 namespace MonitoringKantor.Service.Tests;
@@ -28,7 +25,7 @@ public sealed class DiSmokeTest
     [SupportedOSPlatform("windows")]
     public void ResolveMonitorWorker_Sukses()
     {
-        // SessionTracker dan AgentPipeServer memakai Win32 API (user32.dll);
+        // SessionTracker dan PipeServerManager memakai Win32 API (user32.dll);
         // uji DI hanya pada Windows.
         if (!OperatingSystem.IsWindows()) return;
 
@@ -47,6 +44,9 @@ public sealed class DiSmokeTest
         services.AddSingleton<IAgentLauncher, AgentLauncher>();
         services.AddSingleton<IAgentWatchdog, AgentWatchdog>();
 
+        // MonotonicSequenceValidator (mirip Program.cs)
+        services.AddSingleton<MonotonicSequenceValidator>();
+
         // IAgentObservationStore → AgentObservationStore (factory, mirip Program.cs)
         services.AddSingleton<IAgentObservationStore>(sp =>
         {
@@ -58,36 +58,8 @@ public sealed class DiSmokeTest
             return new AgentObservationStore(context, options, store);
         });
 
-        // IPipeServer → AgentPipeServer (factory, mirip Program.cs)
-        services.AddSingleton<IPipeServer>(sp =>
-        {
-            var serviceOptions = sp.GetRequiredService<IOptions<ServiceOptions>>();
-            var logger = sp.GetRequiredService<ILogger<AgentPipeServer>>();
-            var store = sp.GetRequiredService<IAgentObservationStore>();
-            string pipeName = "MonitoringKantor.Agent.Default";
-            var jsonOptions = new JsonSerializerOptions
-            {
-                PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
-                PropertyNameCaseInsensitive = true,
-                Converters = { new JsonStringEnumConverter(JsonNamingPolicy.SnakeCaseLower) }
-            };
-            Func<Stream, CancellationToken, Task> handler = async (stream, ct) =>
-            {
-                using var reader = new StreamReader(stream);
-                while (!ct.IsCancellationRequested)
-                {
-                    var line = await reader.ReadLineAsync(ct).ConfigureAwait(false);
-                    if (line is null) break;
-                    if (string.IsNullOrWhiteSpace(line)) continue;
-                    var observation = JsonSerializer.Deserialize<AgentObservation>(line, jsonOptions);
-                    if (observation is not null)
-                    {
-                        await store.ProcessAsync(observation, ct).ConfigureAwait(false);
-                    }
-                }
-            };
-            return new AgentPipeServer(pipeName, serviceOptions, logger, handler);
-        });
+        // IPipeServer → PipeServerManager (mirip Program.cs, kelola AgentPipeServer per-SID)
+        services.AddSingleton<IPipeServer, PipeServerManager>();
 
         // ReportRetentionService (factory, mirip Program.cs)
         services.AddSingleton<ReportRetentionService>(sp =>

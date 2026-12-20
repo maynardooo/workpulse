@@ -281,6 +281,9 @@ public sealed class MonitorWorker : BackgroundService
 
         try
         {
+            // Pastikan pipe per-SID didengarkan sebelum Agent mencoba koneksi.
+            _pipeServer.EnsurePipeForSession(session.SessionId.ToString());
+
             var processInfo = await _launcher.LaunchAgentAsync(session, cancellationToken)
                 .ConfigureAwait(false);
 
@@ -321,6 +324,9 @@ public sealed class MonitorWorker : BackgroundService
     {
         // Hapus dari map dulu agar reconcile bersamaan tidak mencoba stop dua kali.
         _agents.TryRemove(sessionId, out _);
+
+        // Hentikan pipe per-SID untuk sesi ini.
+        _pipeServer.RemovePipeForSession(sessionId.ToString());
 
         try
         {

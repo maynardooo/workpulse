@@ -9,7 +9,7 @@ using System.IO;
 namespace MonitoringKantor.Service.IPC;
 
 [SupportedOSPlatform("windows")]
-public sealed class AgentPipeServer : IPipeServer
+public sealed class AgentPipeServer : IDisposable, IAsyncDisposable
 {
     public string PipeName { get; }
     private readonly IOptions<ServiceOptions> _options;

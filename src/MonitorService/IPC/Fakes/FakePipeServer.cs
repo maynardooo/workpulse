@@ -13,6 +13,7 @@ public sealed class FakePipeServer : IPipeServer
     private readonly CancellationTokenSource _cts = new();
     private bool _disposed;
     public int ReceivedCount { get; private set; }
+    private readonly HashSet<string> _activeSessions = new();
 
     public FakePipeServer(string pipeName)
     {
@@ -45,6 +46,19 @@ public sealed class FakePipeServer : IPipeServer
         }, CancellationToken.None);
 
         return Task.CompletedTask;
+    }
+
+    /// <inheritdoc />
+    public void EnsurePipeForSession(string sessionId)
+    {
+        if (!_activeSessions.Contains(sessionId))
+            _activeSessions.Add(sessionId);
+    }
+
+    /// <inheritdoc />
+    public void RemovePipeForSession(string sessionId)
+    {
+        _activeSessions.Remove(sessionId);
     }
 
     public void Dispose()
