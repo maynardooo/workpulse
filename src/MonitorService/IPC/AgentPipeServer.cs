@@ -165,7 +165,7 @@ public sealed class AgentPipeServer : IDisposable, IAsyncDisposable
                 throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error(), "GetSecurityDescriptorDacl gagal");
             if (!present || dacl == IntPtr.Zero)
                 throw new InvalidOperationException("DACL tidak ada di security descriptor");
-            var rc = SetNamedSecurityInfo("\\.\pipe\" + pipeName, SE_KERNEL_OBJECT,
+            var rc = SetNamedSecurityInfo("\\\\.\\pipe\\" + pipeName, SE_KERNEL_OBJECT,
                 DACL_SECURITY_INFORMATION, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, dacl);
             if (rc != 0)
                 throw new System.ComponentModel.Win32Exception((int)rc, "SetNamedSecurityInfo gagal");
