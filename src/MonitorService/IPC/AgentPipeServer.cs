@@ -64,7 +64,7 @@ public sealed class AgentPipeServer : IDisposable, IAsyncDisposable
                 {
                     _logger.LogWarning(ex, "Gagal membuat pipe dengan ACL {PipeName}; memakai ACL default", PipeName);
                     stream = new NamedPipeServerStream(PipeName, PipeDirection.InOut,
-                        NamedPipeServerStream.MaxAllowedServerInstances,
+                        (uint)NamedPipeServerStream.MaxAllowedServerInstances,
                         PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.WriteThrough,
                         0, 0);
                 }
@@ -172,7 +172,7 @@ public sealed class AgentPipeServer : IDisposable, IAsyncDisposable
             new SecurityIdentifier(userSid),
             (int)PipeAccessRights.ReadWrite, InheritanceFlags.None, PropagationFlags.None);
 
-        var sd = new RawSecurityDescriptor(ControlFlags.None, null, null, null, dacl);
+        var sd = new CommonSecurityDescriptor(false, false, ControlFlags.None, null, null, null, dacl);
         var sdBytes = new byte[sd.BinaryLength];
         sd.GetBinaryForm(sdBytes, 0);
         var sdHandle = GCHandle.Alloc(sdBytes, GCHandleType.Pinned);
