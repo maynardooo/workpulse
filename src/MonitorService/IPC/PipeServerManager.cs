@@ -44,7 +44,13 @@ public sealed class PipeServerManager : IPipeServer
             throw new ArgumentException("Session ID wajib diisi.", nameof(sessionId));
         if (_disposed) throw new ObjectDisposedException(nameof(PipeServerManager));
 
-        _servers.TryAdd(sessionId, CreatePipeServer(sessionId));
+        var server = CreatePipeServer(sessionId);
+        if (_servers.TryAdd(sessionId, server))
+        {
+            // Server baru harus langsung mendengarkan; RunAsync() manager hanya
+            // men-start server yang sudah ada saat startup (saat itu _servers masih kosong).
+            _ = server.RunAsync();
+        }
         _logger.LogInformation("Pipe dipastikan untuk SessionId={SessionId} (PipeName=MonitoringKantor.Agent.{SessionId})", sessionId, sessionId);
     }
 

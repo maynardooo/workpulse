@@ -27,8 +27,13 @@ public sealed class AgentPipeServer : IDisposable, IAsyncDisposable
         _handler = handler ?? throw new ArgumentNullException(nameof(handler));
     }
 
+    private int _started;
+
     public Task RunAsync(CancellationToken cancellationToken = default)
     {
+        // Idempotent: jangan start accept-loop dua kali untuk pipe yang sama.
+        if (System.Threading.Interlocked.Exchange(ref _started, 1) == 1)
+            return Task.CompletedTask;
         _logger.LogInformation("AgentPipeServer mulai mendengarkan pipe={PipeName}", PipeName);
         _ = Task.Run(() => AcceptLoopAsync(_cts.Token), CancellationToken.None);
         return Task.CompletedTask;

@@ -36,7 +36,15 @@ public sealed class MonotonicSequenceValidator
             return true;
         }
 
-        var last = _lastSequenceBySid.AddOrUpdate(sessionId, sequence, (_, current) => current);
+        // Pesan pertama untuk sesi ini: terima apa pun sequence-nya dan catat.
+        // (AddOrUpdate lama menyimpan sequence lalu membandingkannya dengan dirinya
+        // sendiri, sehingga pesan pertama selalu ditolak sebagai "duplikat".)
+        if (!_lastSequenceBySid.TryGetValue(sessionId, out var last))
+        {
+            _lastSequenceBySid[sessionId] = sequence;
+            return true;
+        }
+
         if (sequence > last)
         {
             _lastSequenceBySid[sessionId] = sequence;

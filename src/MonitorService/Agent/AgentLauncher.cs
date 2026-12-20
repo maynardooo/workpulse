@@ -44,7 +44,7 @@ internal sealed class AgentLauncher : IAgentLauncher
     private const int STARTF_USESHOWWINDOW = 0x00000001;
     private const int STARTF_FORCEONFEEDBACK = 0x00000040;
 
-    private const int PROC_THREAD_ATTRIBUTE_DESKTOP = 0x0002000A;
+    private const int PROC_THREAD_ATTRIBUTE_DESKTOP = 0x00020008; // winbase.h: ProcThreadAttributeValue(8, FALSE, TRUE, FALSE); 0x0002000A adalah JOB_LIST
 
     private const int ERROR_ACCESS_DENIED = 5;
     private const int ERROR_PRIVILEGE_NOT_HELD = 1314;
@@ -99,11 +99,11 @@ internal sealed class AgentLauncher : IAgentLauncher
         ref STARTUPINFOEX lpStartupInfo,
         out PROCESS_INFORMATION lpProcessInformation);
 
-    [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    [DllImport("userenv.dll", SetLastError = true, CharSet = CharSet.Unicode)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool CreateEnvironmentBlock(out nint lpEnvironment, nint hToken, [MarshalAs(UnmanagedType.Bool)] bool bInherit);
 
-    [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    [DllImport("userenv.dll", SetLastError = true, CharSet = CharSet.Unicode)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool DestroyEnvironmentBlock(nint lpEnvironment);
 
@@ -153,7 +153,7 @@ internal sealed class AgentLauncher : IAgentLauncher
         nint lpAttributeList,
         int dwAttributeCount,
         int dwFlags,
-        out nint lpSize);
+        ref nint lpSize);
 
     [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
     [return: MarshalAs(UnmanagedType.Bool)]
@@ -566,16 +566,20 @@ internal sealed class AgentLauncher : IAgentLauncher
         startupInfoEx.StartupInfo.wShowWindow = 0;
 
         var attributeCount = 1;
-        if (!InitializeProcThreadAttributeList(nint.Zero, attributeCount, 0, out var size))
+        nint size = 0;
+        if (!InitializeProcThreadAttributeList(nint.Zero, attributeCount, 0, ref size))
         {
             var error = Marshal.GetLastWin32Error();
-            throw new InvalidOperationException($"InitializeProcThreadAttributeList (query size) failed. Win32 Error: {error}");
+            // Error 122 (ERROR_INSUFFICIENT_BUFFER) is EXPECTED here: querying with a
+            // null list fails by design and `size` now holds the required buffer size.
+            if (error != 122)
+                throw new InvalidOperationException($"InitializeProcThreadAttributeList (query size) failed. Win32 Error: {error}");
         }
 
         var attributeList = Marshal.AllocHGlobal((int)size);
         try
         {
-            if (!InitializeProcThreadAttributeList(attributeList, attributeCount, 0, out _))
+            if (!InitializeProcThreadAttributeList(attributeList, attributeCount, 0, ref size))
             {
                 var error = Marshal.GetLastWin32Error();
                 throw new InvalidOperationException($"InitializeProcThreadAttributeList (init) failed. Win32 Error: {error}");
