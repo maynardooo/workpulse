@@ -1,4 +1,6 @@
 using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
 using FluentAssertions;
 using Microsoft.Extensions.Options;
 using MonitoringKantor.Service.Agent;
@@ -16,6 +18,9 @@ namespace MonitoringKantor.Service.Tests;
 public class AgentLauncherTests
 {
     private readonly FakeAgentLauncher _launcher;
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool CloseHandle(nint handle);
 
     public AgentLauncherTests()
     {
@@ -200,6 +205,57 @@ public class AgentLauncherTests
         var result = (string?)resolvePath.Invoke(launcher, new object[] { @"C:\Program Files\MonitoringKantor\MonitorAgent.exe" });
 
         result.Should().Be(@"C:\Program Files\MonitoringKantor\MonitorAgent.exe");
+    }
+
+    /// <summary>
+    /// Zero token harus dilempar InvalidOperationException sebelum memanggil Win32 API,
+    /// tidak biarkan handle nol masuk ke DuplicateTokenEx.
+    /// </summary>
+    [Fact]
+    public void DuplicateTokenForLaunch_ZeroToken_ThrowsInvalidOperationException()
+    {
+        var launcher = CreateAgentLauncher(new ServiceOptions { AgentExePath = "MonitorAgent.exe", AgentWorkingDir = "." });
+
+        var duplicateTokenForLaunch = typeof(AgentLauncher).GetMethod("DuplicateTokenForLaunch", BindingFlags.NonPublic | BindingFlags.Instance)!;
+
+        var act = () => duplicateTokenForLaunch.Invoke(launcher, new object[] { nint.Zero });
+
+        act.Should().Throw<TargetInvocationException>()
+            .WithInnerException<InvalidOperationException>()
+            .Which.Message.Should().Contain("User token");
+    }
+
+    /// <summary>
+    /// Windows-only: token dari WTSQueryUserToken sudah merupakan primary token sesi user,
+    /// langsung dapat diduplikasi tanpa OpenProcessToken.
+    /// </summary>
+    [Fact]
+    [SupportedOSPlatform("windows")]
+    public void DuplicateTokenForLaunch_ValidToken_DuplicatesWithoutOpenProcessToken_OnWindows()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+
+        var activeConsoleId = WtsApi.WTSGetActiveConsoleSessionId();
+        if (activeConsoleId == 0) return; // Tidak ada console session aktif di environment uji
+
+        if (!WtsApi.WTSQueryUserToken(activeConsoleId, out var userToken) || userToken == nint.Zero)
+            return; // Tidak bisa mendapatkan token untuk pengujian
+
+        try
+        {
+            var launcher = CreateAgentLauncher(new ServiceOptions { AgentExePath = "MonitorAgent.exe", AgentWorkingDir = "." });
+
+            var duplicateTokenForLaunch = typeof(AgentLauncher).GetMethod("DuplicateTokenForLaunch", BindingFlags.NonPublic | BindingFlags.Instance)!;
+
+            using var result = (SafeHandle)duplicateTokenForLaunch.Invoke(launcher, new object[] { userToken })!;
+
+            result.DangerousGetHandle().Should().NotBe(nint.Zero);
+            result.IsInvalid.Should().BeFalse();
+        }
+        finally
+        {
+            CloseHandle(userToken);
+        }
     }
 
     private static AgentLauncher CreateAgentLauncher(ServiceOptions options)

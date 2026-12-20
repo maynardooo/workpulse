@@ -466,20 +466,20 @@ internal sealed class AgentLauncher : IAgentLauncher
 
     private SafeTokenHandle DuplicateTokenForLaunch(nint userToken)
     {
-        if (!OpenProcessToken(userToken, TOKEN_DUPLICATE | TOKEN_QUERY | TOKEN_ASSIGN_PRIMARY | TOKEN_ADJUST_DEFAULT | TOKEN_ADJUST_SESSIONID, out var tokenHandle))
+        // Token dari WTSQueryUserToken sudah merupakan primary token sesi user.
+        // Langsung duplikasi tanpa OpenProcessToken (yang mengharapkan process handle,
+        // bukan token handle — pemanggilan itu gagal dengan ERROR_INVALID_HANDLE).
+        if (userToken == nint.Zero)
         {
-            var error = Marshal.GetLastWin32Error();
-            throw new InvalidOperationException($"OpenProcessToken failed for user token. Win32 Error: {error}");
+            throw new InvalidOperationException("User token is null (WTSQueryUserToken returned zero handle).");
         }
 
-        using var existingToken = new SafeTokenHandle(tokenHandle);
-
         if (!DuplicateTokenEx(
-                existingToken.DangerousGetHandle(),
+                userToken,
                 MAXIMUM_ALLOWED,
                 nint.Zero,
-                2,
-                1,
+                2, // SecurityImpersonation
+                1, // TokenPrimary
                 out var newTokenHandle))
         {
             var error = Marshal.GetLastWin32Error();
