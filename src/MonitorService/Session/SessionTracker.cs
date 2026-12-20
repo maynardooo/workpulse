@@ -52,9 +52,16 @@ public sealed class SessionTracker : ISessionTracker
 
     public async Task<IReadOnlyList<SessionInfo>> GetActiveConsoleSessionsAsync(CancellationToken cancellationToken = default)
     {
+        // Enumerasi langsung via WTS setiap kali dipanggil, bukan hanya membaca cache,
+        // agar sesi yang sudah aktif sebelum service start tetap terdeteksi.
+        await EnumerateAndCacheSessionsAsync(cancellationToken).ConfigureAwait(false);
+
         var result = new List<SessionInfo>();
-        foreach (var s in _sessions.Values)
-            if (s.IsConsole && (s.State==SessionState.Active || s.State==SessionState.Connected)) result.Add(s);
+        lock (_lock)
+        {
+            foreach (var s in _sessions.Values)
+                if (s.IsConsole && (s.State == SessionState.Active || s.State == SessionState.Connected)) result.Add(s);
+        }
         return await Task.FromResult(result.AsReadOnly());
     }
 
@@ -108,7 +115,11 @@ public sealed class SessionTracker : ISessionTracker
         try
         {
             var info = WtsApi.GetSessionInfo(sessionId);
-            if (!info.HasValue) return;
+            if (!info.HasValue)
+            {
+                _logger.LogWarning("GetSessionInfo tidak dapat membaca informasi untuk SessionId={SessionId}; sesi diabaikan.", sessionId);
+                return;
+            }
             var (userName, domainName, connectState, logonTime) = info.Value;
             var fullUserName = string.IsNullOrEmpty(domainName) ? userName : $"{domainName}\\{userName}";
             var isConsole = connectState==WtsApi.WtsConnectState.WTSActive || connectState==WtsApi.WtsConnectState.WTSConnected;

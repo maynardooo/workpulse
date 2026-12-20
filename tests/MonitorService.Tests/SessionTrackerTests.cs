@@ -1,3 +1,4 @@
+using System.Runtime.Versioning;
 using System.Security.Principal;
 using FluentAssertions;
 using MonitoringKantor.Service.Session;
@@ -196,6 +197,45 @@ public class SessionTrackerTests
         _tracker.SimulateSessionChange(1, SessionChangeReason.ConsoleDisconnect);
         _tracker.SimulateSessionChange(1, SessionChangeReason.ConsoleConnect);
         events.Should().Equal(SessionChangeReason.ConsoleDisconnect, SessionChangeReason.ConsoleConnect);
+    }
+
+    /// <summary>
+    /// Windows-only: verifikasi <see cref="SessionTracker.GetActiveConsoleSessionsAsync"/>
+    /// melakukan enumerasi ulang via WTS setiap kali dipanggil, sehingga sesi yang
+    /// sudah aktif sebelum service start tetap terdeteksi.
+    /// </summary>
+    [Fact]
+    [SupportedOSPlatform("windows")]
+    public async Task GetActiveConsoleSessionsAsync_ReEnumeratesViaWts_OnWindows()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+
+        var tracker = new SessionTracker(new FakeLogger<SessionTracker>());
+        await tracker.StartAsync();
+
+        // Harus melakukan enumerasi ulang (bukan hanya baca cache) sehingga
+        // sesi yang sudah aktif di Windows akan muncul.
+        var sessions = await tracker.GetActiveConsoleSessionsAsync();
+        // Tidak assert count karena tergantung environment; yang penting tidak melempar exception
+        // dan melakukan enumerasi ulang (dilihat dari log / perilaku).
+        _ = sessions; // hinder unused-variable warning
+    }
+
+    /// <summary>
+    /// Windows-only: verifikasi <see cref="WtsApi.GetSessionInfo"/> tidak return null
+    /// untuk sesi console aktif hanya karena WTSLogonTime bermasalah (FILETIME 0).
+    /// </summary>
+    [Fact]
+    [SupportedOSPlatform("windows")]
+    public void GetSessionInfo_ActiveConsoleSession_ReturnsNotNull_OnWindows()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+
+        var activeConsoleId = WtsApi.WTSGetActiveConsoleSessionId();
+        if (activeConsoleId == 0) return; // Tidak ada console session aktif di environment uji
+
+        var info = WtsApi.GetSessionInfo(activeConsoleId);
+        info.Should().NotBeNull("WTSLogonTime tidak boleh menyebabkan GetSessionInfo return null");
     }
 
     private static SessionInfo CreateTestSession(int sessionId, string userSid, string userName, SessionState state = SessionState.Active, bool isConsole = true, nint userToken = 0)

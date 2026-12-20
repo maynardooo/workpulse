@@ -60,8 +60,23 @@ internal static class WtsApi
         var domainName = Marshal.PtrToStringUni(domainNamePtr) ?? string.Empty; WTSFreeMemory(domainNamePtr);
         if (!WTSQuerySessionInformation(IntPtr.Zero, sessionId, WtsInfoClass.WTSConnectState, out var statePtr, out _)) return null;
         var state = (WtsConnectState)Marshal.ReadInt32(statePtr); WTSFreeMemory(statePtr);
-        if (!WTSQuerySessionInformation(IntPtr.Zero, sessionId, WtsInfoClass.WTSLogonTime, out var logonTimePtr, out _)) return null;
-        var logonTime = DateTime.FromFileTimeUtc(Marshal.ReadInt64(logonTimePtr)); WTSFreeMemory(logonTimePtr);
+
+        // WTSLogonTime bersifat optional: beberapa sesi (terutama console yang sudah aktif
+        // sebelum service start) dapat mengembalikan FILETIME 0 atau gagal secara keseluruhan.
+        // Jangan return null untuk seluruh sesi hanya karena logon time tidak terbaca;
+        // gunakan DateTime.UtcNow sebagai fallback.
+        DateTime logonTime;
+        if (!WTSQuerySessionInformation(IntPtr.Zero, sessionId, WtsInfoClass.WTSLogonTime, out var logonTimePtr, out _))
+        {
+            logonTime = DateTime.UtcNow;
+        }
+        else
+        {
+            var raw = Marshal.ReadInt64(logonTimePtr);
+            WTSFreeMemory(logonTimePtr);
+            logonTime = raw == 0 ? DateTime.UtcNow : DateTime.FromFileTimeUtc(raw);
+        }
+
         return (userName, domainName, state, logonTime);
     }
 
