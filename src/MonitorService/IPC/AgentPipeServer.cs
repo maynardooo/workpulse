@@ -37,7 +37,8 @@ public sealed class AgentPipeServer : IDisposable, IAsyncDisposable
         if (System.Threading.Interlocked.Exchange(ref _started, 1) == 1)
             return Task.CompletedTask;
         _logger.LogInformation("AgentPipeServer mulai mendengarkan pipe={PipeName} untuk user SID={UserSid}", PipeName, _userSid);
-        _logger.LogWarning("PIPE ACL: Pipe {PipeName} dibuat tanpa ACL eksplisit. Pada Windows, atur ACL manual via: icacls \"\\\\.\\pipe\\{PipeName}\" /grant \"{UserSid}:(R,W)\" agar Agent di sesi konsol bisa connect.", PipeName, _userSid);
+        var aclCommand = "icacls \"\\\\.\\pipe\\" + PipeName + "\" /grant \"" + _userSid + ":(R,W)\"";
+        _logger.LogWarning("PIPE ACL: Pipe {PipeName} dibuat tanpa ACL eksplisit. Atur ACL manual via: {AclCommand}", PipeName, aclCommand);
         _ = Task.Run(() => AcceptLoopAsync(_cts.Token), CancellationToken.None);
         return Task.CompletedTask;
     }
