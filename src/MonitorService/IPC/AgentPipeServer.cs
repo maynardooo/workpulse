@@ -1,5 +1,9 @@
 using System.IO.Pipes;
 using System.Collections.Concurrent;
+#if WINDOWS
+using System.Security.AccessControl;
+using System.Security.Principal;
+#endif
 using System.Runtime.Versioning;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -49,10 +53,17 @@ public sealed class AgentPipeServer : IDisposable, IAsyncDisposable
         {
             while (!cancellationToken.IsCancellationRequested)
             {
+#if WINDOWS
+                var stream = new NamedPipeServerStream(PipeName, PipeDirection.InOut,
+                    NamedPipeServerStream.MaxAllowedServerInstances,
+                    PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.WriteThrough,
+                    0, 0, BuildPipeSecurity());
+#else
                 var stream = new NamedPipeServerStream(PipeName, PipeDirection.InOut,
                     NamedPipeServerStream.MaxAllowedServerInstances,
                     PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.WriteThrough,
                     0, 0);
+#endif
                 try
                 {
                     await stream.WaitForConnectionAsync(cancellationToken).ConfigureAwait(false);
@@ -102,6 +113,30 @@ public sealed class AgentPipeServer : IDisposable, IAsyncDisposable
             }
         }
     }
+
+#if WINDOWS
+    /// <summary>
+    /// ACL eksplisit untuk pipe: LocalSystem + Administrators FullControl,
+    /// user sesi (SID) ReadWrite. Tanpa ini, pipe memakai ACL default yang
+    /// menolak user sesi sehingga Agent selalu "Access to the path is denied".
+    /// icacls tidak bisa memperbaiki pipe yang sedang hidup (single-instance
+    /// selalu "busy"), jadi ACL harus dipasang di kode saat pipe dibuat.
+    /// </summary>
+    private PipeSecurity BuildPipeSecurity()
+    {
+        var ps = new PipeSecurity();
+        ps.AddAccessRule(new PipeAccessRule(
+            new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null),
+            PipeAccessRights.FullControl, AccessControlType.Allow));
+        ps.AddAccessRule(new PipeAccessRule(
+            new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null),
+            PipeAccessRights.FullControl, AccessControlType.Allow));
+        ps.AddAccessRule(new PipeAccessRule(
+            new SecurityIdentifier(_userSid),
+            PipeAccessRights.ReadWrite, AccessControlType.Allow));
+        return ps;
+    }
+#endif
 
     public void Dispose()
     {
