@@ -21,6 +21,7 @@ Log.Logger = new LoggerConfiguration()
         Path.Combine(logDirectory, "agent-.log"),
         rollingInterval: RollingInterval.Day,
         retainedFileCountLimit: 30,
+        shared: true, // Allow multiple Agent instances (Service-launched and manual) to write to same log file
         outputTemplate: "[{Timestamp:yyyy-MM-dd HH:mm:ss.fff} {Level:u3}] {Message:lj}{NewLine}{Exception}")
     .CreateLogger();
 

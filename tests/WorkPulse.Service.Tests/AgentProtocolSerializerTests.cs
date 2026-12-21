@@ -257,3 +257,85 @@ public sealed class StateMachineLockScreenTests
         }
     }
 }
+
+/// <summary>
+/// Pengujian penolakan interval dengan durasi negatif di StateMachine.
+/// </summary>
+public sealed class NegativeDurationTests
+{
+    [Fact]
+    public void CloseCurrent_NegativeDuration_IsRejected_NotWritten()
+    {
+        // Arrange: StateMachine with mock writer
+        var writer = new WorkPulse.Service.Tests.MockJsonLStateWriter();
+        var clock = new WorkPulse.Service.Tests.FakeClock(new DateTimeOffset(2026, 12, 21, 8, 30, 0, TimeSpan.FromHours(7)));
+        var logger = new StateMachineNegativeDurationTestLogger();
+        var machine = new WorkPulse.Service.StateMachine(writer, clock, logger);
+
+        machine.StartBootLoginScreen();
+        machine.OnUserLogon(clock.Now.AddMinutes(5)); // Forward logontime to establish state
+
+        var transitionCountBefore = writer.Transitions.Count;
+
+        // Act: Try to close with end time BEFORE start time (negative duration)
+        // This simulates clock skew or other issues
+        var earlierEnd = clock.Now.AddMinutes(0); // Current time as "start"
+        var earlierLockTime = clock.Now.AddMinutes(-5); // 5 minutes in the past = negative duration
+        machine.OnScreenLocked(earlierLockTime);
+
+        // Assert: No transition should be written with negative duration
+        // The locked state should NOT be written since end < start
+        Assert.Equal(transitionCountBefore, writer.Transitions.Count);
+        
+        // Verify warning was logged for the timestamp inversion
+        Assert.True(logger.LogMessages.Any(msg => msg.Contains("INVERSI TIMESTAMP")),
+            "Expected INVERSI TIMESTAMP warning in logs");
+    }
+
+    [Fact]
+    public void CloseCurrent_ZeroDuration_IsRejected()
+    {
+        // Arrange: StateMachine with mock writer
+        var writer = new WorkPulse.Service.Tests.MockJsonLStateWriter();
+        var clock = new WorkPulse.Service.Tests.FakeClock(new DateTimeOffset(2026, 12, 21, 8, 30, 0, TimeSpan.FromHours(7)));
+        var logger = new StateMachineNegativeDurationTestLogger();
+        var machine = new WorkPulse.Service.StateMachine(writer, clock, logger);
+
+        machine.StartBootLoginScreen();
+        machine.OnUserLogon(clock.Now);
+
+        var transitionCountBefore = writer.Transitions.Count;
+
+        // Act: Try to close with end time equal to start time (zero duration)
+        var sameTime = clock.Now;
+        machine.OnScreenLocked(sameTime);
+
+        // Assert: No transition should be written with zero duration
+        Assert.Equal(transitionCountBefore, writer.Transitions.Count);
+    }
+
+    [Fact]
+    public void CloseCurrent_ZeroOrNegativeDuration_IsHandledGracefully()
+    {
+        // Test that StateTransition.Create throws for negative duration
+        // This verifies the domain-level validation exists
+        var start = new DateTimeOffset(2026, 12, 21, 8, 0, 0, TimeSpan.FromHours(7));
+        var end = new DateTimeOffset(2026, 12, 21, 7, 0, 0, TimeSpan.FromHours(7)); // 1 hour in the past
+
+        // StateTransition.Create should throw for negative duration
+        var ex = Assert.Throws<ArgumentException>(() => StateTransition.Create(start, end, ComputerState.ActiveApp, "test", "test"));
+        Assert.Contains("Durasi tidak boleh negatif", ex.Message);
+    }
+
+    private sealed class StateMachineNegativeDurationTestLogger : Microsoft.Extensions.Logging.ILogger<WorkPulse.Service.StateMachine>
+    {
+        public List<string> LogMessages { get; } = new();
+        public IDisposable BeginScope<TState>(TState state) where TState : notnull => null!;
+        public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) => true;
+        public void Log<TState>(Microsoft.Extensions.Logging.LogLevel logLevel, Microsoft.Extensions.Logging.EventId eventId,
+            TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            LogMessages.Add(formatter(state, exception));
+        }
+    }
+}
