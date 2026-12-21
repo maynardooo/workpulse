@@ -339,3 +339,104 @@ public sealed class NegativeDurationTests
         }
     }
 }
+
+/// <summary>
+/// Pengujian penulisan interval terakhir saat shutdown.
+/// </summary>
+public sealed class ShutdownIntervalTests
+{
+    [Fact]
+    public async Task OnSystemShutdownAsync_WritesLastIntervalBeforeShutdown()
+    {
+        // Arrange: StateMachine with mock writer
+        var writer = new WorkPulse.Service.Tests.MockJsonLStateWriter();
+        var clock = new WorkPulse.Service.Tests.FakeClock(new DateTimeOffset(2026, 12, 21, 8, 30, 0, TimeSpan.FromHours(7)));
+        var logger = new StateMachineShutdownTestLogger();
+        var machine = new WorkPulse.Service.StateMachine(writer, clock, logger);
+
+        machine.StartBootLoginScreen();
+        machine.OnUserLogon(clock.Now);
+        machine.ApplyAgentEvent(clock.Now.AddMinutes(1), ComputerState.ActiveApp, "explorer.exe", "Explorer");
+
+        // Simulasi ada aktivitas - buat transisi
+        machine.ApplyAgentEvent(clock.Now.AddMinutes(5), ComputerState.ActiveApp, "chrome.exe", "Chrome");
+
+        var transitionCountBeforeShutdown = writer.Transitions.Count;
+        // Setelah kedua ApplyAgentEvent: 
+        // 1. ApplyAgentEvent 08:31: CloseCurrent(08:30, ActiveApp, ...) - end > start, menulis transisi ActiveApp 08:30 → 08:31
+        // 2. ApplyAgentEvent 08:35: CloseCurrent(08:31, ActiveApp, ...) - end > start, menulis transisi ActiveApp 08:31 → 08:35
+        // Jadi harusnya 2 transisi ditulis
+        Assert.Equal(2, transitionCountBeforeShutdown);
+
+        // Act: Shutdown
+        await machine.OnSystemShutdownAsync(clock.Now.AddMinutes(10));
+
+        // Assert: Harus ada 2 transisi baru
+        // 1. Interval terakhir (ActiveApp: 08:35 → 08:40)
+        // 2. Marker SHUTDOWN (durasi 0)
+        var newTransitions = writer.Transitions.Skip(transitionCountBeforeShutdown).ToList();
+        Assert.Equal(2, newTransitions.Count);
+
+        // Verifikasi interval terakhir
+        var lastInterval = newTransitions[0];
+        Assert.Equal(ComputerState.ActiveApp, lastInterval.State);
+        Assert.Equal("chrome.exe", lastInterval.App);
+        Assert.Equal("Chrome", lastInterval.Title);
+        Assert.Equal(clock.Now.AddMinutes(5), lastInterval.Start);
+        Assert.Equal(clock.Now.AddMinutes(10), lastInterval.End);
+
+        // Verifikasi shutdown marker
+        var shutdownMarker = newTransitions[1];
+        Assert.Equal(ComputerState.Shutdown, shutdownMarker.State);
+        Assert.Equal("SYSTEM", shutdownMarker.App);
+        Assert.Equal("System Shutdown", shutdownMarker.Title);
+        Assert.Equal(0, shutdownMarker.Dur);
+    }
+
+    [Fact]
+    public async Task OnSystemShutdownAsync_DoesNotDuplicateIfAlreadyWritten()
+    {
+        // Arrange
+        var writer = new WorkPulse.Service.Tests.MockJsonLStateWriter();
+        var clock = new WorkPulse.Service.Tests.FakeClock(new DateTimeOffset(2026, 12, 21, 8, 30, 0, TimeSpan.FromHours(7)));
+        var logger = new StateMachineShutdownTestLogger();
+        var machine = new WorkPulse.Service.StateMachine(writer, clock, logger);
+
+        machine.StartBootLoginScreen();
+        machine.OnUserLogon(clock.Now);
+
+        // Act: Shutdown pertama kali
+        await machine.OnSystemShutdownAsync(clock.Now.AddMinutes(5));
+
+        // Assert: Setelah shutdown pertama, ada 2 transisi
+        // 1. Interval terakhir (ActiveApp: 08:30 → 08:35)
+        // 2. Marker SHUTDOWN (durasi 0)
+        var transitionsAfterFirstShutdown = writer.Transitions.ToList();
+        Assert.Equal(2, transitionsAfterFirstShutdown.Count);
+        Assert.Equal(ComputerState.ActiveApp, transitionsAfterFirstShutdown[0].State);
+        Assert.Equal(ComputerState.Shutdown, transitionsAfterFirstShutdown[1].State);
+
+        // Act: Shutdown kedua kali (seharusnya tidak menulis apa-apa)
+        await machine.OnSystemShutdownAsync(clock.Now.AddMinutes(10));
+
+        // Assert: Tidak ada transisi baru yang ditulis (tidak ada duplikat)
+        var transitionsAfterSecondShutdown = writer.Transitions.ToList();
+        Assert.Equal(2, transitionsAfterSecondShutdown.Count);
+
+        // Dan hanya ada satu marker SHUTDOWN
+        var shutdownCount = transitionsAfterSecondShutdown.Count(t => t.State == ComputerState.Shutdown);
+        Assert.Equal(1, shutdownCount);
+    }
+
+    private sealed class StateMachineShutdownTestLogger : Microsoft.Extensions.Logging.ILogger<WorkPulse.Service.StateMachine>
+    {
+        public List<string> LogMessages { get; } = new();
+        public IDisposable BeginScope<TState>(TState state) where TState : notnull => null!;
+        public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) => true;
+        public void Log<TState>(Microsoft.Extensions.Logging.LogLevel logLevel, Microsoft.Extensions.Logging.EventId eventId,
+            TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            LogMessages.Add(formatter(state, exception));
+        }
+    }
+}

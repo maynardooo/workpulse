@@ -227,17 +227,56 @@ public sealed class StateMachine : IDisposable, IStateTransitionHandler
     /// </summary>
     public async Task OnSystemShutdownAsync(DateTimeOffset shutdownTime, CancellationToken cancellationToken = default)
     {
+        // Dapatkan info shutdown & tutup interval terakhir di dalam lock
+        StateTransition? lastTransition = null;
+        ComputerState finalState = ComputerState.BootLoginScreen;
+        string finalApp = "SYSTEM";
+        string finalTitle = "";
+
         lock (_gate)
         {
             if (_shutdownWritten) return;
             _shutdownWritten = true;
+
+            // Tutup interval terakhir yang sedang terbuka (dari _stateStart ke shutdownTime)
+            // Ini penting: sebelum shutdown, kita harus menulis apa yang sedang aktif
+            if (shutdownTime > _stateStart)
+            {
+                lastTransition = StateTransition.Create(
+                    _stateStart, shutdownTime, _currentState, _currentApp, _currentTitle);
+                finalState = _currentState;
+                finalApp = _currentApp;
+                finalTitle = _currentTitle;
+
+                // Reset state setelah menulis
+                _currentState = ComputerState.Shutdown;
+                _stateStart = shutdownTime;
+                _currentApp = "SYSTEM";
+                _currentTitle = "System Shutdown";
+            }
+            else
+            {
+                // Jika shutdownTime <= _stateStart, tidak ada interval yang aktif
+                finalState = ComputerState.Shutdown;
+                _stateStart = shutdownTime;
+                _currentApp = "SYSTEM";
+                _currentTitle = "System Shutdown";
+            }
         }
 
-        // Tutup blok terakhir dengan durasi 0 (penanda akhir hari)
-        var transition = StateTransition.Create(
+        // Tulis interval terakhir jika ada (di luar lock, tidak menahan await)
+        if (lastTransition != null)
+        {
+            await _writer.WriteTransitionAsync(lastTransition, cancellationToken).ConfigureAwait(false);
+            _logger.LogInformation("StateMachine: interval terakhir ditulis sebelum SHUTDOWN: {State} {Start:O} → {End:O}",
+                finalState, lastTransition.Start, lastTransition.End);
+        }
+
+        // Tulis marker SHUTDOWN dengan durasi 0 (penanda akhir hari)
+        var shutdownTransition = StateTransition.Create(
             shutdownTime, shutdownTime, ComputerState.Shutdown, "SYSTEM", "System Shutdown");
 
-        await _writer.WriteTransitionAsync(transition, cancellationToken).ConfigureAwait(false);
+        await _writer.WriteTransitionAsync(shutdownTransition, cancellationToken).ConfigureAwait(false);
 
         _logger.LogInformation("StateMachine: SHUTDOWN ditulis pada {Time:O}", shutdownTime);
     }
