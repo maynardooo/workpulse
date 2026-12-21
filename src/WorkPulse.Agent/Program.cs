@@ -87,10 +87,22 @@ async Task ObservationLoopAsync(
     string? lastForegroundApp = null;
     string? lastForegroundTitle = null;
 
+    // Heartbeat counter untuk deteksi jeda pencatatan
+    int iterationCount = 0;
+    DateTimeOffset lastHeartBeatTime = DateTimeOffset.UtcNow;
+
     while (!cancellationToken.IsCancellationRequested)
     {
         try
         {
+            // Debug/Info heartbeat setiap ~1 menit (60 iterasi dengan delay 1 detik)
+            if (++iterationCount % 60 == 0)
+            {
+                var timeSinceLastReport = DateTimeOffset.UtcNow - lastHeartBeatTime;
+                Log.Information("ObservationLoop: heartbeat OK, time_since_last_report={TimeSinceLastReport}", timeSinceLastReport);
+                lastHeartBeatTime = DateTimeOffset.UtcNow;
+            }
+
             var obs = await collector.CaptureAsync(cancellationToken).ConfigureAwait(false);
             var currentState = ResolveState(obs);
             var now = obs.Timestamp;
@@ -98,6 +110,13 @@ async Task ObservationLoopAsync(
             string? reportApp = null;
             string? reportTitle = null;
             ComputerState? reportState = null;
+
+            // Deteksi tidak aktivitas lama (warning)
+            if (obs.IdleFor > TimeSpan.FromMinutes(10))
+            {
+                Log.Warning("ObservationLoop: tidak ada aktivitas selama {IdleFor} (app={App}), timestamp={Ts:O}",
+                    obs.IdleFor, obs.App, now);
+            }
 
             if (currentState == ComputerState.ActiveApp)
             {
@@ -151,15 +170,22 @@ async Task ObservationLoopAsync(
                     Title = reportTitle ?? ""
                 };
 
-                await sender.SendStateTransitionAsync(transitionEvent, cancellationToken).ConfigureAwait(false);
+                try
+                {
+                    await sender.SendStateTransitionAsync(transitionEvent, cancellationToken).ConfigureAwait(false);
 
-                lastReportedState = reportState.Value;
-                lastReportedApp = reportApp ?? "";
-                lastReportedTitle = reportTitle ?? "";
+                    lastReportedState = reportState.Value;
+                    lastReportedApp = reportApp ?? "";
+                    lastReportedTitle = reportTitle ?? "";
 
-                Log.Information(
-                    "State transition dikirim: {State} app={App} title={Title} pada {Ts:O}",
-                    reportState.Value, reportApp, reportTitle, now);
+                    Log.Information(
+                        "State transition dikirim: {State} app={App} title={Title} pada {Ts:O}",
+                        reportState.Value, reportApp, reportTitle, now);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    Log.Error(ex, "Gagal mengirim state transition ke Service: {Error}", ex.Message);
+                }
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)

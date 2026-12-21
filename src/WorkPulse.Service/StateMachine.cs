@@ -105,9 +105,10 @@ public sealed class StateMachine : IDisposable, IStateTransitionHandler
 
             if (timestamp < _stateStart)
             {
+                var delta = (timestamp - _stateStart).Duration();
                 _logger.LogWarning(
-                    "StateMachine: timestamp Agent {Ts:O} lebih awal dari state start {Start:O}; diabaikan.",
-                    timestamp, _stateStart);
+                    "StateMachine: timestamp Agent {Ts:O} lebih awal dari state start {Start:O} (delta={Delta}). state={State}, app={App}.",
+                    timestamp, _stateStart, delta, _currentState, _currentApp);
                 return;
             }
 
@@ -246,7 +247,22 @@ public sealed class StateMachine : IDisposable, IStateTransitionHandler
     /// </summary>
     private void CloseCurrent(DateTimeOffset end, ComputerState nextState, string nextApp, string nextTitle)
     {
-        if (end <= _stateStart) return; // hindari periode nol
+        if (end <= _stateStart)
+        {
+            // Log warning dengan detail untuk debugging inversi timestamp
+            if (end < _stateStart)
+            {
+                _logger.LogWarning(
+                    "StateMachine: INVERSI TIMESTAMP - end {End:O} lebih awal dari start {Start:O} (delta={Delta}). state={State}, app={App}. Ditolak penulisan JSONL.",
+                    end, _stateStart, (end - _stateStart).Duration(), _currentState, _currentApp);
+            }
+            else
+            {
+                _logger.LogDebug(
+                    "StateMachine: melewati periode nol (end <= start), tidak menulis transisi.");
+            }
+            return;
+        }
 
         var transition = StateTransition.Create(
             _stateStart, end, _currentState, _currentApp, _currentTitle);
