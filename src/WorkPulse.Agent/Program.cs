@@ -115,13 +115,31 @@ async Task ObservationLoopAsync(
 
     var heartbeat = new ObservationHeartbeat(Log.Logger);
 
+    // Watchdog independen: mencatat timestamp iterasi loop terakhir selesai.
+    // Jika selisih melebihi ~3x interval normal, log CRITICAL dan self-restart.
+    var lastIterationCompletedUtc = DateTimeOffset.UtcNow;
+    const int WatchdogStallThresholdSeconds = 9; // 3 x interval 3 detik (capture timeout)
+    using var watchdogCts = new CancellationTokenSource();
+    var watchdogTask = WatchdogLoopAsync(
+        Log.Logger,
+        () => lastIterationCompletedUtc,
+        WatchdogStallThresholdSeconds,
+        watchdogCts.Token);
+
     while (!cancellationToken.IsCancellationRequested)
     {
         try
         {
             heartbeat.Tick();
 
+            Log.Information("ObservationLoop: mulai capture foreground window.");
+            var captureStartUtc = DateTimeOffset.UtcNow;
             var obs = await collector.CaptureAsync(cancellationToken).ConfigureAwait(false);
+            Log.Information(
+                "ObservationLoop: capture selesai dalam {CaptureMs} ms, app={App}, title={Title}.",
+                (DateTimeOffset.UtcNow - captureStartUtc).TotalMilliseconds,
+                obs.App,
+                obs.WindowTitle ?? string.Empty);
             var currentState = ResolveState(obs);
             var now = obs.Timestamp;
 
@@ -190,21 +208,25 @@ async Task ObservationLoopAsync(
 
                 try
                 {
+                    Log.Information("ObservationLoop: mengirim transisi ke pipe, app={App} title={Title}.",
+                        reportApp, reportTitle);
+                    var sendStartUtc = DateTimeOffset.UtcNow;
                     await sender.SendStateTransitionAsync(transitionEvent, cancellationToken).ConfigureAwait(false);
+                    Log.Information(
+                        "ObservationLoop: transisi terkirim dalam {SendMs} ms, state={State} app={App} title={Title} pada {Ts:O}",
+                        (DateTimeOffset.UtcNow - sendStartUtc).TotalMilliseconds,
+                        reportState.Value, reportApp, reportTitle, now);
 
                     lastReportedState = reportState.Value;
                     lastReportedApp = reportApp ?? "";
                     lastReportedTitle = reportTitle ?? "";
-
-                    Log.Information(
-                        "State transition dikirim: {State} app={App} title={Title} pada {Ts:O}",
-                        reportState.Value, reportApp, reportTitle, now);
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
                     Log.Error(ex, "Gagal mengirim state transition ke Service: {Error}", ex.Message);
                 }
             }
+            lastIterationCompletedUtc = DateTimeOffset.UtcNow;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -215,6 +237,10 @@ async Task ObservationLoopAsync(
                                     or UnauthorizedAccessException)
         {
             Log.Error(ex, "ObservationLoop: gagal mengumpulkan/mengirim state transition.");
+            // Jangan perbarui lastForegroundApp / lastForegroundTitle saat capture gagal,
+            // supaya capture berikutnya yang berhasil tetap mendeteksi perubahan dan
+            // mengirim transisinya (observasi yang gagal tidak menghilangkan deteksi
+            // pergantian aplikasi).
         }
 
         if (!cancellationToken.IsCancellationRequested)
@@ -222,6 +248,41 @@ async Task ObservationLoopAsync(
             await Task.Delay(TimeSpan.FromSeconds(1), cancellationToken).ConfigureAwait(false);
         }
     }
+
+    watchdogCts.Cancel();
+    try { await watchdogTask.ConfigureAwait(false); } catch { }
+}
+
+/// <summary>
+/// Watchdog independen yang berjalan seiring loop observasi. Jika selisih waktu
+/// antara sekarang dan iterasi loop terakhir selesai melebihi ambang batas,
+/// log CRITICAL dan mematikan proses Agent dengan kode keluar khusus agar
+/// wrapper/installer dapat memulai ulang secara otomatis (self-restart).
+/// </summary>
+static async Task WatchdogLoopAsync(
+    Serilog.ILogger logger,
+    Func<DateTimeOffset> getLastIterationCompletedUtc,
+    int stallThresholdSeconds,
+    CancellationToken cancellationToken)
+{
+    try
+    {
+        while (!cancellationToken.IsCancellationRequested)
+        {
+            await Task.Delay(TimeSpan.FromSeconds(3), cancellationToken).ConfigureAwait(false);
+
+            var lastCompleted = getLastIterationCompletedUtc();
+            var stallSeconds = (DateTimeOffset.UtcNow - lastCompleted).TotalSeconds;
+            if (stallSeconds > stallThresholdSeconds)
+            {
+                logger.ForContext<Program>().Error(
+                    "ObservationLoop stall terdeteksi: iterasi terakhir selesai {StallSeconds:F1} detik yang lalu (ambang {Threshold} detik). Mematikan proses Agent untuk self-restart.",
+                    stallSeconds, stallThresholdSeconds);
+                Environment.Exit(3); // Kode keluar khusus: observation loop stall
+            }
+        }
+    }
+    catch (OperationCanceledException) { }
 }
 
 ComputerState ResolveState(AgentObservation obs)

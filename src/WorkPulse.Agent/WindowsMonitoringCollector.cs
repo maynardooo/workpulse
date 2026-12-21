@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Text;
+using System.Threading;
 using WorkPulse.Core.Domain;
 
 namespace WorkPulse.Agent;
@@ -13,7 +14,13 @@ namespace WorkPulse.Agent;
 /// </summary>
 public sealed class WindowsMonitoringCollector
 {
-    public ValueTask<AgentObservation> CaptureAsync(CancellationToken cancellationToken)
+    private const int CaptureTimeoutMilliseconds = 3000;
+
+    // Jumlah kali capture melewati timeout (jaring pengaman untuk diagnostik).
+    // Diakses dari satu thread (loop observasi), tidak perlu lock ekstra.
+    public int CaptureTimeoutCount { get; private set; }
+
+    public async ValueTask<AgentObservation> CaptureAsync(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
 
@@ -32,11 +39,9 @@ public sealed class WindowsMonitoringCollector
             throw new InvalidOperationException($"Proses foreground PID {processId} tidak dapat dibaca.", ex);
         }
 
-        var capacity = GetWindowTextLength(hwnd) + 1;
-        var titleBuilder = new StringBuilder(Math.Max(capacity, 1));
-        if (capacity > 1 && GetWindowText(hwnd, titleBuilder, capacity) == 0)
-            throw new Win32Exception(Marshal.GetLastWin32Error(), $"Gagal membaca judul jendela PID {processId}.");
-        var title = titleBuilder.ToString();
+        // Baca judul jendela via SendMessageTimeout agar tidak menggantung tanpa batas
+        // saat target adalah jendela UWP/WinUI (mis. Calculator) yang tidak kooperatif.
+        var title = ReadWindowTitleWithTimeout(hwnd, processId);
 
         var input = new LastInputInfo { Size = (uint)Marshal.SizeOf<LastInputInfo>() };
         if (!GetLastInputInfo(ref input))
@@ -55,16 +60,63 @@ public sealed class WindowsMonitoringCollector
             MeetingSource = null
         };
 
-        return ValueTask.FromResult(observation);
+        return observation;
+    }
+
+    /// <summary>
+    /// Membaca judul jendela dengan <c>SendMessageTimeout</c> agar tidak deadlock
+    /// saat jendela target (UWP/WinUI) tidak merespons <c>WM_GETTEXT</c>.
+    /// </summary>
+    private string ReadWindowTitleWithTimeout(IntPtr hwnd, uint processId)
+    {
+        var capacity = GetWindowTextLength(hwnd) + 1;
+        var titleBuilder = new StringBuilder(Math.Max(capacity, 1));
+
+        if (capacity <= 1)
+            return string.Empty;
+
+        var result = SendMessageTimeout(
+            hwnd,
+            WM_GETTEXT,
+            titleBuilder.Capacity,
+            titleBuilder,
+            SMTO_ABORTIFHUNG | SMTO_BLOCK,
+            CaptureTimeoutMilliseconds,
+            out var _);
+
+        if (result == IntPtr.Zero)
+        {
+            // Jendela tidak merespons dalam batas timeout (hung).
+            // Interlocked.Increment tidak tersedia di sini karena instance method;
+            // kita pakai field langsung (diakses satu thread loop observasi).
+            CaptureTimeoutCount++;
+            throw new Win32Exception(
+                Marshal.GetLastWin32Error(),
+                $"Gagal membaca judul jendela PID {processId} dalam {CaptureTimeoutMilliseconds} ms (jendela mungkin hung).");
+        }
+
+        return titleBuilder.ToString();
     }
 
     [StructLayout(LayoutKind.Sequential)]
     private struct LastInputInfo { public uint Size; public uint Time; }
 
+    private const int WM_GETTEXT = 0x000D;
+    private const uint SMTO_ABORTIFHUNG = 0x0002;
+    private const uint SMTO_BLOCK = 0x0000;
+
     [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint processId);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowTextLength(IntPtr hwnd);
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowText(IntPtr hwnd, StringBuilder text, int maxCount);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern IntPtr SendMessageTimeout(
+        IntPtr hWnd,
+        int Msg,
+        int wParam,
+        StringBuilder lParam,
+        uint fuFlags,
+        uint uTimeout,
+        out IntPtr lpdwResult);
     [DllImport("user32.dll")] private static extern bool GetLastInputInfo(ref LastInputInfo info);
     [DllImport("kernel32.dll")] private static extern ulong GetTickCount64();
 }

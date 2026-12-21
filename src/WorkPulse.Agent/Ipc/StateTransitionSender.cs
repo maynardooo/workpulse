@@ -180,10 +180,15 @@ public sealed class StateTransitionSender : IAsyncDisposable
 
         var payload = JsonSerializer.SerializeToUtf8Bytes(message, _jsonOptions);
 
-        await LengthPrefixedFraming.WriteAsync(pipe, payload, cancellationToken)
+        // Timeout pengiriman pipe 5 detik agar loop observasi tidak diam selamanya
+        // saat Service tidak merespons / pipe macet.
+        using var writeCts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        var writeCtsToken = writeCts.Token;
+
+        await LengthPrefixedFraming.WriteAsync(pipe, payload, writeCtsToken)
             .ConfigureAwait(false);
 
-        var frame = await LengthPrefixedFraming.ReadAsync(pipe, cancellationToken)
+        var frame = await LengthPrefixedFraming.ReadAsync(pipe, writeCtsToken)
             .ConfigureAwait(false);
         if (frame is null)
             throw new EndOfStreamException("Service menutup koneksi saat membaca respons.");
