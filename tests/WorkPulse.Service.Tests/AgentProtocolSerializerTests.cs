@@ -439,4 +439,54 @@ public sealed class ShutdownIntervalTests
             LogMessages.Add(formatter(state, exception));
         }
     }
+
+    /// <summary>
+    /// Pengujian untuk memverifikasi bahwa StateMachine mengabaikan ActiveApp saat LOCKED.
+    /// Ini mencerminkan perbaikan Anomaly 1: Agent tidak seharusnya melaporkan ActiveApp
+    /// saat layar terkunci, dan Service harus mengabaikan event sejenis.
+    /// </summary>
+    public sealed class LockScreenHandlingTests
+    {
+        [Fact]
+        public void ApplyAgentEvent_ActiveAppWhenLocked_IsIgnored()
+        {
+            // Arrange: StateMachine dalam state LOCKED
+            var writer = new WorkPulse.Service.Tests.MockJsonLStateWriter();
+            var clock = new WorkPulse.Service.Tests.FakeClock(new DateTimeOffset(2026, 12, 21, 8, 30, 0, TimeSpan.FromHours(7)));
+            var logger = new StateMachineLockTestLogger();
+            var machine = new WorkPulse.Service.StateMachine(writer, clock, logger);
+
+            machine.StartBootLoginScreen();
+            machine.OnUserLogon(clock.Now);
+            machine.ApplyAgentEvent(clock.Now.AddMinutes(1), ComputerState.ActiveApp, "explorer.exe", "Explorer");
+
+            // Lock screen
+            machine.OnScreenLocked(clock.Now.AddMinutes(5));
+
+            var transitionCountBefore = writer.Transitions.Count;
+
+            // Act: ApplyAgentEvent dengan ActiveApp saat LOCKED
+            machine.ApplyAgentEvent(clock.Now.AddMinutes(6), ComputerState.ActiveApp, "chrome.exe", "Chrome");
+
+            // Assert: Tidak ada transisi baru yang ditulis
+            var transitionCountAfter = writer.Transitions.Count;
+            Assert.Equal(transitionCountBefore, transitionCountAfter);
+
+            // Dan ada log warning
+            var hasWarningLog = logger.LogMessages.Any(m => m.Contains("abaikan") && m.Contains("LOCKED"));
+            Assert.True(hasWarningLog);
+        }
+
+        private sealed class StateMachineLockTestLogger : Microsoft.Extensions.Logging.ILogger<WorkPulse.Service.StateMachine>
+        {
+            public List<string> LogMessages { get; } = new();
+            public IDisposable BeginScope<TState>(TState state) where TState : notnull => null!;
+            public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) => true;
+            public void Log<TState>(Microsoft.Extensions.Logging.LogLevel logLevel, Microsoft.Extensions.Logging.EventId eventId,
+                TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+            {
+                LogMessages.Add(formatter(state, exception));
+            }
+        }
+    }
 }
