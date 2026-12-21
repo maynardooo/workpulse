@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using System.IO;
 using System.Runtime.InteropServices;
 using WorkPulse.Agent;
 using WorkPulse.Agent.Ipc;
@@ -8,22 +9,45 @@ using WorkPulse.Core.Domain;
 using Serilog;
 using Serilog.Events;
 
+// Bootstrap Serilog SelfLog FIRST for debugging silent failures
+Serilog.Debugging.SelfLog.Enable(msg =>
+{
+    var debugPath = Path.Combine(Path.GetTempPath(), "workpulse-serilog-selflog.txt");
+    File.AppendAllText(debugPath, $"[{DateTime.Now:O}] {msg}{Environment.NewLine}");
+});
+
 var logDirectory = @"C:\ProgramData\WorkPulse\Logs\Agent";
 try { Directory.CreateDirectory(logDirectory); }
 catch (Exception ex) { Console.Error.WriteLine($"Gagal membuat direktori log Agent: {ex.Message}"); }
 
-Log.Logger = new LoggerConfiguration()
-    .MinimumLevel.Information()
-    .MinimumLevel.Override("Microsoft", LogEventLevel.Warning)
-    .MinimumLevel.Override("System", LogEventLevel.Warning)
-    .Enrich.FromLogContext()
-    .WriteTo.File(
-        Path.Combine(logDirectory, "agent-.log"),
-        rollingInterval: RollingInterval.Day,
-        retainedFileCountLimit: 30,
-        shared: true, // Allow multiple Agent instances (Service-launched and manual) to write to same log file
-        outputTemplate: "[{Timestamp:yyyy-MM-dd HH:mm:ss.fff} {Level:u3}] {Message:lj}{NewLine}{Exception}")
-    .CreateLogger();
+try
+{
+    Log.Logger = new LoggerConfiguration()
+        .MinimumLevel.Information()
+        .MinimumLevel.Override("Microsoft", LogEventLevel.Warning)
+        .MinimumLevel.Override("System", LogEventLevel.Warning)
+        .Enrich.FromLogContext()
+        .WriteTo.File(
+            Path.Combine(logDirectory, "agent-.log"),
+            rollingInterval: RollingInterval.Day,
+            retainedFileCountLimit: 30,
+            shared: true, // Allow multiple Agent instances (Service-launched and manual) to write to same log file
+            outputTemplate: "[{Timestamp:yyyy-MM-dd HH:mm:ss.fff} {Level:u3}] {Message:lj}{NewLine}{Exception}")
+        .CreateLogger();
+}
+catch (Exception ex)
+    {
+        Console.Error.WriteLine($"Gagal menginisialisasi Serilog: {ex.Message}");
+        // Create fallback file logger to temp directory
+        var fallbackLog = Path.Combine(Path.GetTempPath(), "workpulse-agent-fallback.log");
+        var fallbackDir = Path.GetDirectoryName(fallbackLog) ?? Path.GetTempPath();
+        try { Directory.CreateDirectory(fallbackDir); } catch { }
+        Log.Logger = new LoggerConfiguration()
+            .MinimumLevel.Information()
+            .WriteTo.File(fallbackLog, shared: true)
+            .CreateLogger();
+        Log.Error("Fallback logger activated: {Message}", ex.Message);
+    }
 
 Log.Information("WorkPulse Agent memulai (SessionId={SessionId}, User={UserName})",
     Process.GetCurrentProcess().SessionId, Environment.UserName);
@@ -31,6 +55,7 @@ Log.Information("WorkPulse Agent memulai (SessionId={SessionId}, User={UserName}
 if (!OperatingSystem.IsWindows())
 {
     Log.Error("WorkPulse Agent hanya berjalan pada Windows.");
+    Log.CloseAndFlush();
     return 2;
 }
 
