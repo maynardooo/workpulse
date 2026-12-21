@@ -109,11 +109,9 @@ async Task ObservationLoopAsync(
     ComputerState? lastReportedState = null;
     string lastReportedApp = "";
     string lastReportedTitle = "";
-    DateTimeOffset? lastWindowChangeTime = null;
-    string? lastForegroundApp = null;
-    string? lastForegroundTitle = null;
 
     var heartbeat = new ObservationHeartbeat(Log.Logger);
+    var debouncer = new ForegroundDebouncer();
 
     // Watchdog independen: mencatat timestamp iterasi loop terakhir selesai.
     // Jika selisih melebihi ~3x interval normal, log CRITICAL dan self-restart.
@@ -159,38 +157,23 @@ async Task ObservationLoopAsync(
                 var app = obs.App ?? "";
                 var title = obs.WindowTitle ?? "";
 
-                // Abaikan lock screen apps - tidak laporkan sebagai ActiveApp
-                // Lock screen berarti layar terkunci, biarkan Service yang mengatur state LOCKED
-                if (LockScreenDetector.IsLockScreenApp(app))
+                var result = debouncer.Process(ComputerState.ActiveApp, app, title, now);
+                if (result.HasValue)
                 {
-                    // Reset tracking, tapi jangan kirim ActiveApp untuk lock screen
-                    lastForegroundApp = null;
-                    lastForegroundTitle = null;
-                    lastWindowChangeTime = null;
-                }
-                else if (app != lastForegroundApp || title != lastForegroundTitle)
-                {
-                    lastForegroundApp = app;
-                    lastForegroundTitle = title;
-                    lastWindowChangeTime = now;
-
-                    if (lastWindowChangeTime.HasValue &&
-                        (now - lastWindowChangeTime.Value).TotalSeconds >= 2.0)
-                    {
-                        reportApp = lastForegroundApp;
-                        reportTitle = lastForegroundTitle;
-                        reportState = ComputerState.ActiveApp;
-                    }
+                    reportApp = result.Value.App;
+                    reportTitle = result.Value.Title;
+                    reportState = result.Value.State;
                 }
             }
             else
             {
-                reportApp = obs.App ?? "SYSTEM";
-                reportTitle = obs.WindowTitle ?? "";
-                reportState = currentState;
-                lastForegroundApp = null;
-                lastForegroundTitle = null;
-                lastWindowChangeTime = null;
+                var result = debouncer.Process(currentState, obs.App ?? "SYSTEM", obs.WindowTitle ?? "", now);
+                if (result.HasValue)
+                {
+                    reportApp = result.Value.App;
+                    reportTitle = result.Value.Title;
+                    reportState = result.Value.State;
+                }
             }
 
             if (reportState.HasValue &&
