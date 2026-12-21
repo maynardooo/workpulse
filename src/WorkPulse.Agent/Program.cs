@@ -113,21 +113,13 @@ async Task ObservationLoopAsync(
     string? lastForegroundApp = null;
     string? lastForegroundTitle = null;
 
-    // Heartbeat counter untuk deteksi jeda pencatatan
-    int iterationCount = 0;
-    DateTimeOffset lastHeartBeatTime = DateTimeOffset.UtcNow;
+    var heartbeat = new ObservationHeartbeat(Log.Logger);
 
     while (!cancellationToken.IsCancellationRequested)
     {
         try
         {
-            // Debug/Info heartbeat setiap ~1 menit (60 iterasi dengan delay 1 detik)
-            if (++iterationCount % 60 == 0)
-            {
-                var timeSinceLastReport = DateTimeOffset.UtcNow - lastHeartBeatTime;
-                Log.Information("ObservationLoop: heartbeat OK, time_since_last_report={TimeSinceLastReport}", timeSinceLastReport);
-                lastHeartBeatTime = DateTimeOffset.UtcNow;
-            }
+            heartbeat.Tick();
 
             var obs = await collector.CaptureAsync(cancellationToken).ConfigureAwait(false);
             var currentState = ResolveState(obs);
