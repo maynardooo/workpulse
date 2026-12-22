@@ -401,5 +401,113 @@ public sealed class StateMachineTests
         Assert.Equal(validWakeTime, activeTransitions[2].Start);
         Assert.Equal(afterWake, activeTransitions[2].End);
     }
+
+    /// <summary>
+    /// Bug fix: Transisi pertama setelah Service start dengan timestamp basi
+    /// (mis. DesktopIdle dari Temuan 7 dengan idle 2 jam) DITERIMA dengan
+    /// waktu terima event (_clock.Now + 1 tick), BUKAN ditolak.
+    /// Interval boot tertutup di waktu terima, state baru mulai di waktu terima.
+    /// Test ini HARUS GAGAL di kode lama (event ditolak) dan LOLOS setelah perbaikan.
+    /// </summary>
+    [Fact]
+    public void ApplyAgentEvent_FirstTransitionAfterBoot_WithStaleTimestamp_AcceptedWithClampedTime()
+    {
+        var writer = new MockJsonLStateWriter();
+        var clock = new FakeClock(new DateTimeOffset(2026, 12, 23, 3, 44, 6, TimeSpan.FromHours(7))); // Service start 03:44:06
+        var logger = new CapturingTestLogger();
+        var machine = new WorkPulse.Service.StateMachine(writer, clock, logger);
+
+        machine.StartBootLoginScreen(); // _stateStart = 03:44:06, state = BootLoginScreen
+
+        // Act: Agent mengirim event DesktopIdle dengan timestamp basi (idle 2 jam = 01:43:19)
+        // Timestamp ini lebih awal dari _stateStart (03:44:06)
+        var staleTimestamp = new DateTimeOffset(2026, 12, 23, 1, 43, 19, TimeSpan.FromHours(7)); // 01:43:19
+        machine.ApplyAgentEvent(staleTimestamp, ComputerState.DesktopIdle, "SYSTEM", "Desktop Idle");
+
+        // Assert: Event DITERIMA (bukan ditolak)
+        var transitions = writer.Transitions;
+        Assert.Single(transitions);
+
+        var transition = transitions[0];
+        // Interval boot: 03:44:06 → waktu terima + 1 tick (dijepit dari stale timestamp)
+        // Title adalah state SAAT INI (BootLoginScreen -> "Windows Sign-in"), bukan state berikutnya
+        Assert.Equal(ComputerState.BootLoginScreen, transition.State);
+        Assert.Equal(clock.Now, transition.Start); // _stateStart saat StartBootLoginScreen
+        Assert.Equal(clock.Now.AddTicks(1), transition.End);   // Dijepit ke waktu terima + 1 tick
+        Assert.Equal(0, transition.Dur);           // Durasi 0 karena 1 tick < 1 detik
+        Assert.Equal("Windows Sign-in", transition.Title); // Title state saat ini (BootLoginScreen)
+
+        // State baru: DesktopIdle mulai di waktu terima + 1 tick
+        Assert.Equal(ComputerState.DesktopIdle, machine.GetCurrentStateForTest());
+        Assert.Equal(clock.Now.AddTicks(1), machine.GetStateStartForTest()); // _stateStart = waktu terima + 1 tick
+        Assert.Equal("SYSTEM", transition.App);
+
+        // Assert: Ada log Info tentang clamping
+        Assert.Contains(logger.LogMessages, m => m.Contains("transisi pertama (BootLoginScreen)") && m.Contains("Dijepit ke waktu terima"));
+    }
+
+    /// <summary>
+    /// Regresi: Event basi di tengah jalan (state sudah bukan BootLoginScreen)
+    /// TETAP ditolak seperti biasa.
+    /// </summary>
+    [Fact]
+    public void ApplyAgentEvent_MidSession_WithStaleTimestamp_StillRejected()
+    {
+        var writer = new MockJsonLStateWriter();
+        var clock = new FakeClock(new DateTimeOffset(2026, 12, 21, 8, 0, 0, TimeSpan.FromHours(7)));
+        var logger = new CapturingTestLogger();
+        var machine = new WorkPulse.Service.StateMachine(writer, clock, logger);
+
+        machine.StartBootLoginScreen();
+        machine.OnUserLogon(clock.Now); // state → ActiveApp, _stateStart = 08:00:00
+        machine.ApplyAgentEvent(clock.Now.AddMinutes(1), ComputerState.ActiveApp, "chrome.exe", "Chrome");
+
+        var transitionCountBefore = writer.Transitions.Count;
+        var stateStartBefore = clock.Now.AddMinutes(1);
+
+        // Act: Event basi di tengah jalan (mis. duplikat tertunda dari sebelum lock)
+        var staleTimestamp = clock.Now.AddSeconds(30); // 30 detik sebelum _stateStart
+        machine.ApplyAgentEvent(staleTimestamp, ComputerState.DesktopIdle, "SYSTEM", "Idle");
+
+        // Assert: Event DITOLAK
+        Assert.Equal(transitionCountBefore, writer.Transitions.Count);
+
+        // Assert: Ada Warning log
+        Assert.Contains(logger.LogMessages, m => m.Contains("timestamp Agent") && m.Contains("lebih awal dari state start") && m.Contains("Event diabaikan"));
+
+        // Assert: State dan _stateStart tidak berubah
+        Assert.Equal(ComputerState.ActiveApp, machine.GetCurrentStateForTest());
+        Assert.Equal(stateStartBefore, machine.GetStateStartForTest());
+    }
+
+    /// <summary>
+    /// Regresi: Event normal (timestamp >= _stateStart) tetap diproses seperti biasa.
+    /// </summary>
+    [Fact]
+    public void ApplyAgentEvent_NormalTimestamp_StillProcessed()
+    {
+        var writer = new MockJsonLStateWriter();
+        var clock = new FakeClock(new DateTimeOffset(2026, 12, 21, 8, 0, 0, TimeSpan.FromHours(7)));
+        var logger = new CapturingTestLogger();
+        var machine = new WorkPulse.Service.StateMachine(writer, clock, logger);
+
+        machine.StartBootLoginScreen();
+        machine.OnUserLogon(clock.Now);
+        machine.ApplyAgentEvent(clock.Now.AddMinutes(1), ComputerState.ActiveApp, "chrome.exe", "Chrome");
+
+        var transitionCountBefore = writer.Transitions.Count;
+
+        // Act: Event normal dengan timestamp >= _stateStart
+        var normalTimestamp = clock.Now.AddMinutes(5);
+        machine.ApplyAgentEvent(normalTimestamp, ComputerState.DesktopIdle, "SYSTEM", "Idle");
+
+        // Assert: Event DIPROSES
+        Assert.Equal(transitionCountBefore + 1, writer.Transitions.Count);
+
+        var transition = writer.Transitions.Last();
+        Assert.Equal(ComputerState.ActiveApp, transition.State); // state yang BERAKHIR
+        Assert.Equal(clock.Now.AddMinutes(1), transition.Start);
+        Assert.Equal(normalTimestamp, transition.End);
+    }
 }
 }

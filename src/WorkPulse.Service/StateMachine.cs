@@ -107,9 +107,38 @@ public sealed class StateMachine : IDisposable, IStateTransitionHandler
             // Temuan 5: Jika timestamp event lebih awal dari state start,
             // gunakan waktu event sebagai timestamp (bukan TTL waktu WTSLogonTime yang mungkin basi).
             // Namun, jangan biarkan state mundur - abaikan event jika waktunya secara fatal konsisten.
+            // PENGECEKAN: transisi pertama setelah Service start (BootLoginScreen) boleh menerima
+            // timestamp basi (mis. idle lama dari Temuan 7). Kita clamp ke waktu terima event.
             if (timestamp < _stateStart)
             {
                 var delta = (timestamp - _stateStart).Duration();
+                
+                // Khusus untuk transisi pertama setelah Service start (state BootLoginScreen):
+                // Terima event tapi gunakan waktu terima (_clock.Now) sebagai timestamp transisi.
+                // Instance Service yang baru tidak tahu histori sebelum start; interval boot
+                // berakhir di waktu terima event, state baru mulai di waktu terima event.
+                if (_currentState == ComputerState.BootLoginScreen)
+                {
+                    // Gunakan _clock.Now + 1 tick untuk memastikan end > _stateStart,
+                    // agar CloseCurrent menulis transisi boot (walau durasi ~0).
+                    var clampedTimestamp = _clock.Now.AddTicks(1);
+                    _logger.LogInformation(
+                        "StateMachine: timestamp Agent {Ts:O} lebih awal dari state start {Start:O} (delta={Delta}) pada transisi pertama (BootLoginScreen). Dijepit ke waktu terima {ClampedTs:O}.",
+                        timestamp, _stateStart, delta, clampedTimestamp);
+                    
+                    CloseCurrent(clampedTimestamp, state, app, title);
+                    _currentState = state;
+                    _stateStart = clampedTimestamp;
+                    _currentApp = app;
+                    _currentTitle = title;
+                    
+                    _logger.LogDebug(
+                        "StateMachine: Agent event {State} app={App} title={Title} pada {Ts:O} (dijepit dari {OriginalTs:O})",
+                        state, app, title, clampedTimestamp, timestamp);
+                    return;
+                }
+
+                // Untuk state lain (bukan BootLoginScreen): tolak event basi seperti biasa
                 _logger.LogWarning(
                     "StateMachine: timestamp Agent {Ts:O} lebih awal dari state start {Start:O} (delta={Delta}). state={State}, app={App}. Event diabaikan - waktu tidak konsisten.",
                     timestamp, _stateStart, delta, _currentState, _currentApp);
@@ -369,5 +398,21 @@ public sealed class StateMachine : IDisposable, IStateTransitionHandler
     {
         if (_disposed) return;
         _disposed = true;
+    }
+
+    /// <summary>
+    /// Hanya untuk unit test: mengembalikan state saat ini.
+    /// </summary>
+    internal ComputerState GetCurrentStateForTest()
+    {
+        lock (_gate) return _currentState;
+    }
+
+    /// <summary>
+    /// Hanya untuk unit test: mengembalikan _stateStart saat ini.
+    /// </summary>
+    internal DateTimeOffset GetStateStartForTest()
+    {
+        lock (_gate) return _stateStart;
     }
 }
