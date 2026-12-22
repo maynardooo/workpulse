@@ -36,7 +36,17 @@ internal sealed class SessionWindow : IDisposable
             _wndProcDelegate = WndProc;
             var wndProcPtr = Marshal.GetFunctionPointerForDelegate(_wndProcDelegate);
             var wc = new WNDCLASSEX { cbSize = (uint)Marshal.SizeOf<WNDCLASSEX>(), lpfnWndProc = wndProcPtr, hInstance = GetModuleHandle(null), lpszClassName = WindowClassName };
-            if (RegisterClassEx(ref wc) == 0) throw new InvalidOperationException($"RegisterClassEx failed: {Marshal.GetLastWin32Error()}");
+            if (RegisterClassEx(ref wc) == 0)
+            {
+                // ERROR_CLASS_ALREADY_EXISTS (1410): class sudah didaftarkan oleh
+                // SessionWindow sebelumnya dalam proses yang sama (class tidak pernah
+                // di-unregister saat Dispose). Itu bukan error — pakai class yang ada.
+                // Tanpa ini, SessionWindow kedua dalam satu proses (mis. DiSmokeTest
+                // setelah test SessionTracker lain) selalu gagal.
+                const int ErrorClassAlreadyExists = 1410;
+                var err = Marshal.GetLastWin32Error();
+                if (err != ErrorClassAlreadyExists) throw new InvalidOperationException($"RegisterClassEx failed: {err}");
+            }
             _hwnd = CreateWindowEx(0, WindowClassName, "MonitoringKantorSessionWindow", 0, 0, 0, 0, 0, nint.Zero, nint.Zero, GetModuleHandle(null), nint.Zero);
             if (_hwnd == nint.Zero) throw new InvalidOperationException($"CreateWindowEx failed: {Marshal.GetLastWin32Error()}");
             if (!WtsApi.WTSRegisterSessionNotification(_hwnd, WtsApi.NOTIFY_FOR_ALL_SESSIONS)) throw new InvalidOperationException($"WTSRegisterSessionNotification failed: {Marshal.GetLastWin32Error()}");

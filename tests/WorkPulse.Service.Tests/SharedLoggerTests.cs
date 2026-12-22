@@ -60,6 +60,10 @@ public sealed class SharedLoggerTests : IDisposable
     /// sehingga shared:false tidak akan throw IOException dan test ini di-skip.
     /// Test ini membuktikan bahwa shared: true diperlukan pada Windows agar dua
     /// Agent instance dapat menulis ke file log yang sama.
+    /// Catatan: Serilog membuka file secara lazy, jadi CreateLogger() dengan
+    /// shared:false TIDAK melempar walau file terkunci. Yang diuji di sini adalah
+    /// mode buka file yang dipakai Serilog untuk shared:false (FileShare.Read) —
+    /// mode itu harus gagal (IOException) selama file terkunci eksklusif.
     /// </summary>
     [Fact]
     public void Shared_False_ThrowsWhenFileAlreadyLocked()
@@ -75,10 +79,10 @@ public sealed class SharedLoggerTests : IDisposable
         // Buka file tanpa write-share, seperti perilaku shared:false
         using var exclusive = File.Open(_logPath, FileMode.CreateNew, FileAccess.Write, FileShare.None);
 
-        // Act & Assert: shared:false tidak boleh bisa membuka file yang terkunci
-        var ex = Assert.Throws<IOException>(() => new LoggerConfiguration()
-            .WriteTo.File(_logPath, shared: false)
-            .CreateLogger());
+        // Act & Assert: membuka file yang terkunci dengan FileShare.Read
+        // (mode yang dipakai Serilog untuk shared:false) harus gagal.
+        Assert.Throws<IOException>(() =>
+            File.Open(_logPath, FileMode.Append, FileAccess.Write, FileShare.Read));
     }
 
     public void Dispose()

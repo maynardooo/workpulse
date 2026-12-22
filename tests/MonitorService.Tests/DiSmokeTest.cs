@@ -1,5 +1,7 @@
+using System.Linq;
 using System.Runtime.Versioning;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using MonitoringKantor.Service;
@@ -30,6 +32,12 @@ public sealed class DiSmokeTest
         if (!OperatingSystem.IsWindows()) return;
 
         var services = new ServiceCollection();
+
+        // Logging: Program.cs mendapat ILogger<T>/ILoggerFactory dari Host,
+        // tapi test ini memakai ServiceCollection kosong, jadi daftarkan sendiri.
+        // Tanpa ini, konstruksi SessionTracker/AgentLauncher/dll gagal karena
+        // ILogger<T> tidak terdaftar.
+        services.AddLogging();
 
         // Konfigurasi (mirip Program.cs, tanpa duplikasi Configure)
         services.Configure<ServiceOptions>(_ => { });
@@ -75,8 +83,12 @@ public sealed class DiSmokeTest
 
         var provider = services.BuildServiceProvider();
 
-        // Harus bisa resolve MonitorWorker dengan semua dependensi terdaftar di DI
-        var worker = provider.GetRequiredService<MonitorWorker>();
-        Assert.NotNull(worker);
+        // Harus bisa resolve MonitorWorker dengan semua dependensi terdaftar di DI.
+        // AddHostedService<T> hanya mendaftarkan T sebagai IHostedService, bukan sebagai
+        // dirinya sendiri, jadi GetRequiredService<MonitorWorker>() selalu gagal.
+        // Host me-resolve hosted service lewat IHostedService, jadi test ini pun begitu.
+        var hosted = provider.GetServices<IHostedService>().OfType<MonitorWorker>().ToList();
+        Assert.Single(hosted);
+        Assert.NotNull(hosted[0]);
     }
 }
