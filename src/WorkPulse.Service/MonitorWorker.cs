@@ -2,12 +2,12 @@ using System.Collections.Concurrent;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using System.Runtime.Versioning;
 using WorkPulse.Service.Agent;
 using WorkPulse.Service.Configuration;
 using WorkPulse.Service.IPC;
 using WorkPulse.Service.Session;
 using WorkPulse.Core.Domain;
-using System.Runtime.Versioning;
 
 namespace WorkPulse.Service;
 
@@ -22,6 +22,10 @@ public sealed class MonitorWorker : BackgroundService
     private readonly ILogger<MonitorWorker> _logger;
     private readonly ConcurrentDictionary<int, AgentProcessInfo> _agents = new();
     private CancellationToken _stoppingToken;
+
+    // Power event handling using Microsoft.Win32.SystemEvents
+    private readonly object _powerLock = new();
+    private volatile bool _powerSubscribed;
 
     public MonitorWorker(
         ISessionTracker sessionTracker,
@@ -46,6 +50,10 @@ public sealed class MonitorWorker : BackgroundService
         _stoppingToken = stoppingToken;
         _logger.LogInformation("MonitorWorker starting");
         _sessionTracker.SessionChanged += OnSessionChanged;
+
+        // Subscribe to power events (requires Windows Forms/SystemEvents on non-Win10+)
+        // These are critical for accurate sleep/hibernate tracking
+        SubscribeToPowerEvents();
 
         try
         {
@@ -72,10 +80,96 @@ public sealed class MonitorWorker : BackgroundService
             catch (Exception ex) { _logger.LogWarning(ex, "Error stopping Agent pipe server"); }
 
             _sessionTracker.SessionChanged -= OnSessionChanged;
+            UnsubscribeFromPowerEvents();
             await StopAllAgentsAsync().ConfigureAwait(false);
             try { await _sessionTracker.StopAsync(CancellationToken.None).ConfigureAwait(false); }
             catch (Exception ex) { _logger.LogWarning(ex, "Error stopping session tracker"); }
             _logger.LogInformation("MonitorWorker stopped");
+        }
+    }
+
+    [SupportedOSPlatform("windows")]
+    private void SubscribeToPowerEvents()
+    {
+        if (_powerSubscribed) return;
+        lock (_powerLock)
+        {
+            if (_powerSubscribed) return;
+            Microsoft.Win32.SystemEvents.PowerModeChanged += OnPowerModeChanged;
+            Microsoft.Win32.SystemEvents.SessionEnding += OnSessionEnding;
+            _powerSubscribed = true;
+            _logger.LogInformation("Subscribed to power and session events");
+        }
+    }
+
+    [SupportedOSPlatform("windows")]
+    private void UnsubscribeFromPowerEvents()
+    {
+        if (!_powerSubscribed) return;
+        lock (_powerLock)
+        {
+            if (!_powerSubscribed) return;
+            Microsoft.Win32.SystemEvents.PowerModeChanged -= OnPowerModeChanged;
+            Microsoft.Win32.SystemEvents.SessionEnding -= OnSessionEnding;
+            _powerSubscribed = false;
+        }
+    }
+
+    [SupportedOSPlatform("windows")]
+    private void OnPowerModeChanged(object? sender, Microsoft.Win32.PowerModeChangedEventArgs e)
+    {
+        try
+        {
+            if (e.Mode == Microsoft.Win32.PowerModes.Suspend)
+            {
+                _logger.LogInformation("PowerModeChanged: SUSPEND detected");
+                _stateMachine.OnSystemSleep(DateTimeOffset.Now);
+            }
+            else if (e.Mode == Microsoft.Win32.PowerModes.Resume)
+            {
+                _logger.LogInformation("PowerModeChanged: RESUME detected");
+                _stateMachine.OnSystemWake(DateTimeOffset.Now);
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Error handling PowerModeChanged event");
+        }
+    }
+
+    [SupportedOSPlatform("windows")]
+    private void OnSessionEnding(object? sender, Microsoft.Win32.SessionEndingEventArgs e)
+    {
+        try
+        {
+            if (e.Reason == Microsoft.Win32.SessionEndReasons.SystemShutdown)
+            {
+                _logger.LogInformation("SessionEnding: SYSTEM_SHUTDOWN detected");
+                _ = OnShutdownAsync(e.Cancel);
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Error handling SessionEnding event");
+        }
+    }
+
+    private async Task OnShutdownAsync(bool cancel)
+    {
+        try
+        {
+            // Allow up to 30 seconds for graceful shutdown
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            await _stateMachine.OnSystemShutdownAsync(DateTimeOffset.Now, cts.Token).ConfigureAwait(false);
+            _logger.LogInformation("Shutdown completed: last interval and SHUTDOWN marker written");
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error during shutdown: {Message}", ex.Message);
+        }
+        finally
+        {
+            cancel = true; // Signal that we're handling it
         }
     }
 
@@ -287,21 +381,21 @@ public sealed class MonitorWorker : BackgroundService
 
                 case SessionChangeReason.Lock:
                     {
-                        // Konversi UTC DateTime ke local DateTimeOffset untuk konsistensi timestamp
-                        var utcTime = _sessionTracker.GetSessionTime(e.SessionId);
-                        var localTime = TimeZoneInfo.ConvertTime(utcTime, TimeZoneInfo.Utc, TimeZoneInfo.Local);
-                        _stateMachine.OnScreenLocked(new DateTimeOffset(localTime));
-                        _logger.LogInformation("SessionId={SessionId} locked; state → LOCKED at {Time:O}", e.SessionId, localTime);
+                        // Gunakan waktu event diterima (DateTimeOffset.Now) bukan WTSLogonTime yang basi.
+                        // WTSLogonTime sering gagal (ERROR_NOT_SUPPORTED) dan fallback ke UtcNow
+                        // yang di-refresh hanya tiap 30 detik, menyebabkan timestamp mundur.
+                        var eventTime = DateTimeOffset.Now;
+                        _stateMachine.OnScreenLocked(eventTime);
+                        _logger.LogInformation("SessionId={SessionId} locked; state → LOCKED at {Time:O}", e.SessionId, eventTime);
                         break;
                     }
 
                 case SessionChangeReason.Unlock:
                     {
-                        // Konversi UTC DateTime ke local DateTimeOffset untuk konsistensi timestamp
-                        var utcTime = _sessionTracker.GetSessionTime(e.SessionId);
-                        var localTime = TimeZoneInfo.ConvertTime(utcTime, TimeZoneInfo.Utc, TimeZoneInfo.Local);
-                        _stateMachine.OnScreenUnlocked(new DateTimeOffset(localTime));
-                        _logger.LogInformation("SessionId={SessionId} unlocked; state restored at {Time:O}", e.SessionId, localTime);
+                        // Gunakan waktu event diterima, bukan WTSLogonTime yang basi.
+                        var eventTime = DateTimeOffset.Now;
+                        _stateMachine.OnScreenUnlocked(eventTime);
+                        _logger.LogInformation("SessionId={SessionId} unlocked; state restored at {Time:O}", e.SessionId, eventTime);
                         break;
                     }
 

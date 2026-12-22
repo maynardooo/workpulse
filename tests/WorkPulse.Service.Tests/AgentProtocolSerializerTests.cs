@@ -288,8 +288,9 @@ public sealed class NegativeDurationTests
         Assert.Equal(transitionCountBefore, writer.Transitions.Count);
 
         // Verify warning was logged for the timestamp inversion
-        Assert.True(logger.LogMessages.Any(msg => msg.Contains("INVERSI TIMESTAMP")),
-            "Expected INVERSI TIMESTAMP warning in logs");
+        // Now the validation happens BEFORE CloseCurrent, with new message format
+        Assert.True(logger.LogMessages.Any(msg => msg.Contains("timestamp lock") && msg.Contains("lebih awal dari state start")),
+            "Expected timestamp validation warning in logs");
     }
 
     [Fact]

@@ -199,4 +199,207 @@ public sealed class StateMachineTests
         public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) { }
         public void Dispose() { }
     }
+
+    /// <summary>
+    /// Test logger yang menangkap log messages untuk verifikasi.
+    /// </summary>
+    public sealed class CapturingTestLogger : ILogger<WorkPulse.Service.StateMachine>
+    {
+        public List<string> LogMessages { get; } = new();
+        public IDisposable BeginScope<TState>(TState state) where TState : notnull => null!;
+        public bool IsEnabled(LogLevel logLevel) => true;
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            LogMessages.Add(formatter(state, exception));
+        }
+        /// <summary>
+    /// Temuan 5: Event lock dengan timestamp lebih awal dari _stateStart
+    /// → event ditolak dengan Warning, _stateStart tidak mundur.
+    /// Lock valid sesudahnya + unlock valid harus jalan normal.
+    /// </summary>
+    [Fact]
+    public void OnScreenLocked_TimestampBeforeStateStart_IsRejected_StateStartUnchanged()
+    {
+        var writer = new MockJsonLStateWriter();
+        var clock = new FakeClock(new DateTimeOffset(2026, 12, 21, 8, 0, 0, TimeSpan.FromHours(7)));
+        var logger = new CapturingTestLogger();
+        var machine = new WorkPulse.Service.StateMachine(writer, clock, logger);
+
+        machine.StartBootLoginScreen();
+        machine.OnUserLogon(clock.Now);
+        machine.ApplyAgentEvent(clock.Now.AddMinutes(5), ComputerState.ActiveApp, "chrome.exe", "Chrome");
+
+        var transitionCountBefore = writer.Transitions.Count;
+        var stateStartBefore = clock.Now.AddMinutes(5);
+
+        // Act: Lock dengan timestamp mundur (mis. WTSLogonTime basi 30 detik)
+        var staleLockTime = clock.Now.AddMinutes(4).AddSeconds(30);
+        machine.OnScreenLocked(staleLockTime);
+
+        // Assert: Tidak ada transisi baru ditulis
+        Assert.Equal(transitionCountBefore, writer.Transitions.Count);
+
+        // Assert: Ada Warning log (pesan baru dari validasi awal, bukan dari CloseCurrent)
+        Assert.Contains(logger.LogMessages, m => m.Contains("timestamp lock") && m.Contains("lebih awal dari state start"));
+
+        // Assert: State masih ActiveApp (bukan Locked), _stateStart tidak berubah
+        // Lock valid sesudahnya
+        var validLockTime = clock.Now.AddMinutes(6);
+        machine.OnScreenLocked(validLockTime);
+
+        // Unlock valid
+        var unlockTime = clock.Now.AddMinutes(10);
+        machine.OnScreenUnlocked(unlockTime);
+
+        // Assert: LOCKED interval utuh dari validLockTime ke unlockTime
+        var lockedTransitions = writer.Transitions.Where(t => t.State == ComputerState.Locked).ToList();
+        Assert.Single(lockedTransitions);
+        Assert.Equal(validLockTime, lockedTransitions[0].Start);
+        Assert.Equal(unlockTime, lockedTransitions[0].End);
+    }
+
+    /// <summary>
+    /// Temuan 5: Event unlock dengan timestamp basi → ditolak, interval LOCKED tidak rusak.
+    /// Unlock valid sesudahnya harus jalan normal.
+    /// </summary>
+    [Fact]
+    public void OnScreenUnlocked_TimestampBeforeStateStart_IsRejected_LockedIntervalIntact()
+    {
+        var writer = new MockJsonLStateWriter();
+        var clock = new FakeClock(new DateTimeOffset(2026, 12, 21, 8, 0, 0, TimeSpan.FromHours(7)));
+        var logger = new CapturingTestLogger();
+        var machine = new WorkPulse.Service.StateMachine(writer, clock, logger);
+
+        machine.StartBootLoginScreen();
+        machine.OnUserLogon(clock.Now);
+        machine.ApplyAgentEvent(clock.Now.AddMinutes(1), ComputerState.ActiveApp, "chrome.exe", "Chrome");
+
+        var lockTime = clock.Now.AddMinutes(5);
+        machine.OnScreenLocked(lockTime);
+
+        var transitionCountAfterLock = writer.Transitions.Count;
+
+        // Act: Unlock dengan timestamp mundur (basi - sebelum lockTime!)
+        var staleUnlockTime = clock.Now.AddMinutes(4).AddSeconds(30);
+        machine.OnScreenUnlocked(staleUnlockTime);
+
+        // Assert: Tidak ada transisi baru
+        Assert.Equal(transitionCountAfterLock, writer.Transitions.Count);
+
+        // Assert: Ada Warning log
+        Assert.Contains(logger.LogMessages, m => m.Contains("timestamp unlock") && m.Contains("lebih awal dari state start"));
+
+        // Act: Unlock yang valid sesudahnya
+        var validUnlockTime = clock.Now.AddMinutes(10);
+        machine.OnScreenUnlocked(validUnlockTime);
+
+        // Assert: LOCKED interval utuh dari lockTime ke validUnlockTime
+        var lockedTransitions = writer.Transitions.Where(t => t.State == ComputerState.Locked).ToList();
+        Assert.Single(lockedTransitions);
+        Assert.Equal(lockTime, lockedTransitions[0].Start);
+        Assert.Equal(validUnlockTime, lockedTransitions[0].End);
+    }
+
+    /// <summary>
+    /// Temuan 5: Event sleep dengan timestamp basi → ditolak, tidak mundurkan _stateStart.
+    /// Sleep valid sesudahnya harus jalan normal.
+    /// Catatan: transisi yang ditulis adalah state yang BERAKHIR (ActiveApp),
+    /// bukan state yang baru dimulai (SleepHibernate).
+    /// </summary>
+    [Fact]
+    public void OnSystemSleep_TimestampBeforeStateStart_IsRejected()
+    {
+        var writer = new MockJsonLStateWriter();
+        var clock = new FakeClock(new DateTimeOffset(2026, 12, 21, 8, 0, 0, TimeSpan.FromHours(7)));
+        var logger = new CapturingTestLogger();
+        var machine = new WorkPulse.Service.StateMachine(writer, clock, logger);
+
+        machine.StartBootLoginScreen();
+        machine.OnUserLogon(clock.Now);
+        machine.ApplyAgentEvent(clock.Now.AddMinutes(1), ComputerState.ActiveApp, "chrome.exe", "Chrome");
+
+        var transitionCountBefore = writer.Transitions.Count;
+        var stateStartBefore = clock.Now.AddMinutes(1);
+
+        // Act: Sleep dengan timestamp mundur
+        var staleSleepTime = clock.Now.AddSeconds(30);
+        machine.OnSystemSleep(staleSleepTime);
+
+        // Assert: Tidak ada transisi baru
+        Assert.Equal(transitionCountBefore, writer.Transitions.Count);
+
+        // Assert: Ada Warning
+        Assert.Contains(logger.LogMessages, m => m.Contains("timestamp sleep") && m.Contains("lebih awal dari state start"));
+
+        // Act: Sleep yang valid
+        var validSleepTime = clock.Now.AddMinutes(5);
+        machine.OnSystemSleep(validSleepTime);
+
+        // Assert: ActiveApp interval valid ditutup di validSleepTime
+        // (transisi mencatat state yang BERAKHIR, yaitu ActiveApp)
+        var activeTransitions = writer.Transitions.Where(t => t.State == ComputerState.ActiveApp).ToList();
+        // Harus ada 2: satu dari ApplyAgentEvent, satu dari sleep
+        Assert.Equal(2, activeTransitions.Count);
+        Assert.Equal(stateStartBefore, activeTransitions[1].Start);
+        Assert.Equal(validSleepTime, activeTransitions[1].End);
+    }
+
+    /// <summary>
+    /// Temuan 5: Event wake dengan timestamp basi → ditolak.
+    /// Wake valid sesudahnya harus jalan normal.
+    /// Catatan: ActiveApp setelah wake dimulai di wakeTime (bukan sleepTime).
+    /// SleepHibernate interval adalah sleepTime → wakeTime.
+    /// ActiveApp interval BARU setelah wake belum ditutup (open interval).
+    /// </summary>
+    [Fact]
+    public void OnSystemWake_TimestampBeforeStateStart_IsRejected()
+    {
+        var writer = new MockJsonLStateWriter();
+        var clock = new FakeClock(new DateTimeOffset(2026, 12, 21, 8, 0, 0, TimeSpan.FromHours(7)));
+        var logger = new CapturingTestLogger();
+        var machine = new WorkPulse.Service.StateMachine(writer, clock, logger);
+
+        machine.StartBootLoginScreen();
+        machine.OnUserLogon(clock.Now);
+        machine.ApplyAgentEvent(clock.Now.AddMinutes(1), ComputerState.ActiveApp, "chrome.exe", "Chrome");
+
+        var sleepTime = clock.Now.AddMinutes(5);
+        machine.OnSystemSleep(sleepTime);
+
+        var transitionCountAfterSleep = writer.Transitions.Count;
+
+        // Act: Wake dengan timestamp mundur (sebelum sleepTime)
+        var staleWakeTime = clock.Now.AddMinutes(4).AddSeconds(30);
+        machine.OnSystemWake(staleWakeTime);
+
+        // Assert: Tidak ada transisi baru
+        Assert.Equal(transitionCountAfterSleep, writer.Transitions.Count);
+
+        // Assert: Ada Warning
+        Assert.Contains(logger.LogMessages, m => m.Contains("timestamp wake") && m.Contains("lebih awal dari state start"));
+
+        // Act: Wake yang valid
+        var validWakeTime = clock.Now.AddMinutes(10);
+        machine.OnSystemWake(validWakeTime);
+
+        // Assert: SleepHibernate interval valid (sleepTime → validWakeTime)
+        var sleepTransitions = writer.Transitions.Where(t => t.State == ComputerState.SleepHibernate).ToList();
+        Assert.Single(sleepTransitions);
+        Assert.Equal(sleepTime, sleepTransitions[0].Start);
+        Assert.Equal(validWakeTime, sleepTransitions[0].End);
+
+        // Assert: State machine kembali ke ActiveApp dengan _stateStart = validWakeTime
+        // Verifikasi via state machine internal state (bukan via transitions list karena interval baru masih open)
+        // Kita verifikasi dengan memanggil ApplyAgentEvent - seharusnya menutup interval dari validWakeTime
+        var afterWake = validWakeTime.AddMinutes(1);
+        machine.ApplyAgentEvent(afterWake, ComputerState.ActiveApp, "notepad.exe", "Notepad");
+
+        // Sekarang harus ada transisi ActiveApp: validWakeTime → afterWake
+        var activeTransitions = writer.Transitions.Where(t => t.State == ComputerState.ActiveApp).ToList();
+        // Harus ada 3: 1) ApplyAgentEvent awal, 2) sleep menutup ActiveApp, 3) interval baru setelah wake
+        Assert.Equal(3, activeTransitions.Count);
+        Assert.Equal(validWakeTime, activeTransitions[2].Start);
+        Assert.Equal(afterWake, activeTransitions[2].End);
+    }
+}
 }

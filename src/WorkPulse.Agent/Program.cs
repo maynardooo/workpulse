@@ -138,12 +138,24 @@ async Task ObservationLoopAsync(
                 (DateTimeOffset.UtcNow - captureStartUtc).TotalMilliseconds,
                 obs.App,
                 obs.WindowTitle ?? string.Empty);
-            var currentState = ResolveState(obs);
+            ComputerState currentState = ResolveState(obs);
             var now = obs.Timestamp;
 
             string? reportApp = null;
             string? reportTitle = null;
             ComputerState? reportState = null;
+            DateTimeOffset eventTimestamp = now; // Default timestamp for the transition event
+
+            // Temuan 7: When transitioning to DesktopIdle, use last input time as the transition point
+            // This ensures ActiveApp interval closes at actual input stop, not idle detection time.
+            // The Service will handle the case where timestamp would be earlier than state start.
+            if (currentState == ComputerState.DesktopIdle && obs.IdleFor > TimeSpan.Zero)
+            {
+                // Calculate when the user actually stopped interacting
+                var lastInputTime = now - obs.IdleFor;
+                // Use lastInputTime as the event timestamp - Service will validate it
+                eventTimestamp = lastInputTime;
+            }
 
             // Deteksi tidak aktivitas lama (warning)
             if (obs.IdleFor > TimeSpan.FromMinutes(10))
@@ -167,6 +179,10 @@ async Task ObservationLoopAsync(
             }
             else
             {
+                // For non-ActiveApp states (DesktopIdle, Locked, Sleep, Shutdown),
+                // reset the debouncer to clear "already reported" status
+                // This fixes Temuan 4: after lock/unlock, first ActiveApp should be sent
+                debouncer.ResetOnStateChange();
                 var result = debouncer.Process(currentState, obs.App ?? "SYSTEM", obs.WindowTitle ?? "", now);
                 if (result.HasValue)
                 {
@@ -183,30 +199,37 @@ async Task ObservationLoopAsync(
             {
                 var transitionEvent = new StateTransitionEvent
                 {
-                    Timestamp = now,
+                    Timestamp = eventTimestamp, // Use calculated timestamp for idle transitions
                     State = reportState.Value,
                     App = reportApp ?? "",
                     Title = reportTitle ?? ""
                 };
 
-                try
+                // Temuan 6: Only update lastReported* after successful ack
+                // SendStateTransitionAsync now returns a SendResult
+                Log.Information("ObservationLoop: mengirim transisi ke pipe, app={App} title={Title}.",
+                    reportApp, reportTitle);
+                var sendStartUtc = DateTimeOffset.UtcNow;
+                var sendResult = await sender.SendStateTransitionAsync(transitionEvent, cancellationToken).ConfigureAwait(false);
+                
+                if (sendResult.Success)
                 {
-                    Log.Information("ObservationLoop: mengirim transisi ke pipe, app={App} title={Title}.",
-                        reportApp, reportTitle);
-                    var sendStartUtc = DateTimeOffset.UtcNow;
-                    await sender.SendStateTransitionAsync(transitionEvent, cancellationToken).ConfigureAwait(false);
                     Log.Information(
                         "ObservationLoop: transisi terkirim dalam {SendMs} ms, state={State} app={App} title={Title} pada {Ts:O}",
                         (DateTimeOffset.UtcNow - sendStartUtc).TotalMilliseconds,
                         reportState.Value, reportApp, reportTitle, now);
 
+                    // Only update lastReported* on successful send
                     lastReportedState = reportState.Value;
                     lastReportedApp = reportApp ?? "";
                     lastReportedTitle = reportTitle ?? "";
                 }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                else
                 {
-                    Log.Error(ex, "Gagal mengirim state transition ke Service: {Error}", ex.Message);
+                    Log.Warning(
+                        "ObservationLoop: gagal kirim transisi (attempt akan coba lagi): {Error}",
+                        sendResult.ErrorMessage);
+                    // Don't update lastReported* - will retry on next iteration
                 }
             }
             lastIterationCompletedUtc = DateTimeOffset.UtcNow;

@@ -110,4 +110,17 @@ public sealed class ForegroundDebouncer
         _lastReportedApp = "";
         _lastReportedTitle = "";
     }
+
+    /// <summary>
+    /// Reset hanya status "already reported" saat pergantine state non-ActiveApp
+    /// (idle, locked, sleep, shutdown). Ini memastikan bahwa ActiveApp pertama
+    /// setelah transition akan dikirim walaupun app/nya sama dengan sebelumnya.
+    /// Ini memperbaiki Temuan 4: setelah lock singkat, waktu tidak tercatat sebagai SYSTEM.
+    /// </summary>
+    public void ResetOnStateChange()
+    {
+        _lastReportedState = null;
+        _lastReportedApp = "";
+        _lastReportedTitle = "";
+    }
 }

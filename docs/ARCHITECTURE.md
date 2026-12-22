@@ -138,8 +138,9 @@ Framing: length-prefix 4 byte little-endian, lalu payload UTF-8 JSON.
 Startup:
   1. Mulai pipe server per-SID
   2. Mulai SessionTracker (WTSAPI32 notifikasi)
-  3. StateMachine.StartBootLoginScreen()
-  4. Launch Agent untuk sesi console yang sudah login
+  3. Subscribe SystemEvents (PowerModeChanged, SessionEnding) — critical untuk sleep/hibernate/shutdown
+  4. StateMachine.StartBootLoginScreen()
+  5. Launch Agent untuk sesi console yang sudah login
 
 Loop (setiap SessionPollIntervalSeconds, cancellable):
   5. Enumerate sesi console aktif → cocokkan dengan daftar Agent hidup
@@ -149,8 +150,9 @@ Loop (setiap SessionPollIntervalSeconds, cancellable):
 
 Shutdown:
   9. Untuk setiap Agent: RequestStop, wait, force terminate
-  10. SessionTracker.Dispose (unregister notifikasi)
-  11. Flush Serilog
+  10. Unsubscribe SystemEvents
+  11. SessionTracker.Dispose (unregister notifikasi)
+  12. Flush Serilog
 ```
 
 Event sesi (`WM_WTSSESSION_CHANGE` via hidden window pada dedicated STA thread):
@@ -163,6 +165,37 @@ Event sesi (`WM_WTSSESSION_CHANGE` via hidden window pada dedicated STA thread):
 - `WTS_SESSION_REMOTE_CONTROL` / `Unknown` → no action
 
 Hanya console session (Session 1+) yang diproses; Session 0 diabaikan.
+
+### Power & Session Events via SystemEvents (.NET 8)
+
+`MonitorWorker` subscribe `Microsoft.Win32.SystemEvents` untuk event yang tidak dikirim via WTS:
+
+| Event .NET | Win32 Source | Handler | Action |
+|------------|--------------|---------|--------|
+| `PowerModeChanged` (Suspend) | `PBT_APMSUSPEND` | `OnPowerModeChanged` | `StateMachine.OnSystemSleep(Now)` |
+| `PowerModeChanged` (Resume) | `PBT_APMRESUMEAUTOMATIC` | `OnPowerModeChanged` | `StateMachine.OnSystemWake(Now)` |
+| `SessionEnding` (SystemShutdown) | `WM_QUERYENDSESSION` / `WM_ENDSESSION` | `OnSessionEnding` | `StateMachine.OnSystemShutdownAsync(Now)` |
+
+**Catatan kritis:** `SystemEvents` di .NET 8 (sejak PR #53467, .NET 6) membuat hidden window + message loop thread sendiri saat subscription pertama. **Mungkin** jalan di Windows Service Session 0, TAPI:
+- Dokumentasi Microsoft: "In a Windows service, unless a hidden form is used or the message pump has been started manually, this event will not be raised."
+- Perilaku **harus diuji di Windows** (lihat `docs/TEST-WINDOWS-TEMUAN-1.md`).
+
+**Fallback Service-Native (jika SystemEvents gagal):**
+Override `ServiceBase` virtual methods di custom `ServiceBase` subclass:
+```csharp
+protected override bool OnPowerEvent(PowerBroadcastStatus powerStatus) {
+    if (powerStatus == PowerBroadcastStatus.Suspend) OnSystemSleep(Now);
+    if (powerStatus == PowerBroadcastStatus.Resume) OnSystemWake(Now);
+    return true;
+}
+protected override void OnShutdown() => OnSystemShutdownAsync(Now);
+protected override void OnSessionChange(SessionChangeDescription changeDescription) {
+    // Handle Lock/Unlock/Logon/Logoff jika WTS tidak sampai
+}
+```
+Set `CanHandlePowerEvent = true`, `CanShutdown = true`, `CanHandleSessionChangeEvent = true` di `ServiceBase`.
+
+Keputusan implementasi fallback ditunda sampai hasil uji Windows (lihat `docs/TEST-WINDOWS-TEMUAN-1.md`).
 
 ## 8. Konfigurasi dan Logging
 

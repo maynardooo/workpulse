@@ -108,7 +108,21 @@ public sealed class StateTransitionSender : IAsyncDisposable
         }
     }
 
-    public async Task SendStateTransitionAsync(
+    /// <summary>
+    /// Result of sending a state transition to the Service.
+    /// </summary>
+    public sealed record SendResult
+    {
+        public bool Success { get; init; }
+        public bool IsInvalidSequence { get; init; }
+        public string? ErrorMessage { get; init; }
+        
+        public static SendResult Ok { get; } = new() { Success = true };
+        public static SendResult ForInvalidSequence(string? message = null) => new() { Success = false, IsInvalidSequence = true, ErrorMessage = message };
+        public static SendResult ForFailure(string? message) => new() { Success = false, ErrorMessage = message };
+    }
+
+    public async ValueTask<SendResult> SendStateTransitionAsync(
         StateTransitionEvent transitionEvent,
         CancellationToken cancellationToken = default)
     {
@@ -117,11 +131,12 @@ public sealed class StateTransitionSender : IAsyncDisposable
 
         try
         {
-            await SendStateTransitionInternalAsync(transitionEvent, cancellationToken).ConfigureAwait(false);
+            return await SendStateTransitionInternalAsync(transitionEvent, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
             _log?.Invoke($"Gagal mengirim state transition ke Service: {ex.Message}");
+            return SendResult.ForFailure(ex.Message);
         }
     }
 
@@ -147,7 +162,7 @@ public sealed class StateTransitionSender : IAsyncDisposable
         }
     }
 
-    private async Task SendStateTransitionInternalAsync(
+    private async Task<SendResult> SendStateTransitionInternalAsync(
         StateTransitionEvent transitionEvent,
         CancellationToken cancellationToken)
     {
@@ -199,10 +214,15 @@ public sealed class StateTransitionSender : IAsyncDisposable
             _log?.Invoke($"State transition ditolak Service: {response?.ErrorCode} - {response?.ErrorMessage}");
             if (response?.ErrorCode == "invalid_sequence")
             {
+                // Temuan 6: Reset sequence dan disconnect saat invalid_sequence
                 Interlocked.Exchange(ref _sequence, 0);
                 await DisconnectInternalAsync().ConfigureAwait(false);
+                return SendResult.ForInvalidSequence(response.ErrorMessage);
             }
+            return SendResult.ForFailure(response?.ErrorMessage);
         }
+
+        return SendResult.Ok;
     }
 
     private async Task SendHelloInternalAsync(CancellationToken cancellationToken)

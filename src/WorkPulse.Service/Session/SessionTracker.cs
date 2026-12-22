@@ -50,6 +50,13 @@ public sealed class SessionTracker : ISessionTracker
         await Task.CompletedTask;
     }
 
+    /// <summary>
+    /// Mendapatkan waktu logon sesi (DEPRECATED untuk timestamp lock/unlock).
+    /// Catatan: WTSLogonTime sering gagal (ERROR_NOT_SUPPORTED) dan fallback ke DateTime.UtcNow
+    /// yang hanya di-refresh tiap ~30 detik oleh WTS. Untuk timestamp lock/unlock/sleep/wake,
+    /// gunakan waktu event diterima (DateTimeOffset.Now) di MonitorWorker, BUKAN method ini.
+    /// Method ini disimpan untuk kompatibilitas interface tapi tidak dipakai untuk state transition.
+    /// </summary>
     public DateTime GetSessionTime(int sessionId)
     {
         if (_sessions.TryGetValue(sessionId, out var s)) return s.LogonTime;

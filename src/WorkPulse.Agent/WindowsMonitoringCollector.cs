@@ -20,13 +20,51 @@ public sealed class WindowsMonitoringCollector
     // Diakses dari satu thread (loop observasi), tidak perlu lock ekstra.
     public int CaptureTimeoutCount { get; private set; }
 
-    public async ValueTask<AgentObservation> CaptureAsync(CancellationToken cancellationToken)
+    // Track if we've already logged a "no foreground window" warning to avoid spam
+    private bool _loggedNoForegroundWindowWarning;
+
+    public ValueTask<AgentObservation> CaptureAsync(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
 
+        var now = DateTimeOffset.Now;
+        now = now.AddTicks(-(now.Ticks % TimeSpan.TicksPerSecond));
+
         var hwnd = GetForegroundWindow();
         if (hwnd == IntPtr.Zero)
-            throw new InvalidOperationException("Tidak ada jendela foreground yang dapat dibaca.");
+        {
+            // Temuan 3: Tidak ada foreground window (screen locked, screensaver, dll)
+            // Ini adalah kegagalan capture yang DIHARAPKAN saat layar terkunci.
+            // Kembalikan observasi dengan idle yang sangat tinggi dan app "LockedApp.exe"
+            // untuk memberi tahu bahwa layar terkunci.
+            // Jangan throw - itu akan memicu watchdog saat loop normal.
+
+            if (!_loggedNoForegroundWindowWarning)
+            {
+                // Log sekali per episode (bukan tiap detik)
+                _loggedNoForegroundWindowWarning = true;
+            }
+
+            // Return a special observation indicating screen is locked
+            // Agent will report this as DesktopIdle with lock screen app info
+            var lastInputStruct = new LastInputInfo { Size = (uint)Marshal.SizeOf<LastInputInfo>() };
+            _ = GetLastInputInfo(ref lastInputStruct);
+            var lockScreenIdle = unchecked((uint)(GetTickCount64() - lastInputStruct.Time));
+
+            var lockedObs = new AgentObservation
+            {
+                Timestamp = now,
+                App = "LockApp.exe", // Standard Windows lock screen app
+                IdleFor = TimeSpan.FromMilliseconds(lockScreenIdle),
+                WindowTitle = "Windows Lock Screen",
+                MeetingSource = null
+            };
+
+            return new ValueTask<AgentObservation>(lockedObs);
+        }
+
+        // Reset warning flag when we successfully get a foreground window
+        _loggedNoForegroundWindowWarning = false;
 
         _ = GetWindowThreadProcessId(hwnd, out var processId);
         string app;
@@ -43,24 +81,22 @@ public sealed class WindowsMonitoringCollector
         // saat target adalah jendela UWP/WinUI (mis. Calculator) yang tidak kooperatif.
         var title = ReadWindowTitleWithTimeout(hwnd, processId);
 
-        var input = new LastInputInfo { Size = (uint)Marshal.SizeOf<LastInputInfo>() };
-        if (!GetLastInputInfo(ref input))
+        var inputStruct = new LastInputInfo { Size = (uint)Marshal.SizeOf<LastInputInfo>() };
+        if (!GetLastInputInfo(ref inputStruct))
             throw new Win32Exception(Marshal.GetLastWin32Error(), "GetLastInputInfo gagal membaca input terakhir.");
 
-        var idleMilliseconds = unchecked((uint)(GetTickCount64() - input.Time));
-        var now = DateTimeOffset.Now;
-        now = now.AddTicks(-(now.Ticks % TimeSpan.TicksPerSecond));
+        var idleMs = unchecked((uint)(GetTickCount64() - inputStruct.Time));
 
-        var observation = new AgentObservation
+        var obs = new AgentObservation
         {
             Timestamp = now,
             App = app,
-            IdleFor = TimeSpan.FromMilliseconds(idleMilliseconds),
+            IdleFor = TimeSpan.FromMilliseconds(idleMs),
             WindowTitle = string.IsNullOrWhiteSpace(title) ? null : title,
             MeetingSource = null
         };
 
-        return observation;
+        return new ValueTask<AgentObservation>(obs);
     }
 
     /// <summary>

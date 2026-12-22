@@ -93,22 +93,27 @@ public sealed class StateMachine : IDisposable, IStateTransitionHandler
     {
         lock (_gate)
         {
-            // Defense: abaikan transisi ActiveApp saat session LOCKED
-            // Agent mungkin melaporkan lock screen sebagai foreground app
-            if (_currentState == ComputerState.Locked && state == ComputerState.ActiveApp)
+            // Temuan 2: Abaikan SEMUA event Agent saat session LOCKED
+            // Hanya jalur unlock (OnScreenUnlocked) yang boleh mengakhiri LOCKED.
+            // Agent mungkin melaporkan lock screen, idle, atau active app saat layar terkunci.
+            if (_currentState == ComputerState.Locked)
             {
                 _logger.LogDebug(
-                    "StateMachine: abaikan Agent event ActiveApp saat session LOCKED (app={App}), timestamp={Ts:O}",
-                    app, timestamp);
+                    "StateMachine: abaikan Agent event {State} saat session LOCKED (app={App}), timestamp={Ts:O}",
+                    state, app, timestamp);
                 return;
             }
 
+            // Temuan 5: Jika timestamp event lebih awal dari state start,
+            // gunakan waktu event sebagai timestamp (bukan TTL waktu WTSLogonTime yang mungkin basi).
+            // Namun, jangan biarkan state mundur - abaikan event jika waktunya secara fatal konsisten.
             if (timestamp < _stateStart)
             {
                 var delta = (timestamp - _stateStart).Duration();
                 _logger.LogWarning(
-                    "StateMachine: timestamp Agent {Ts:O} lebih awal dari state start {Start:O} (delta={Delta}). state={State}, app={App}.",
+                    "StateMachine: timestamp Agent {Ts:O} lebih awal dari state start {Start:O} (delta={Delta}). state={State}, app={App}. Event diabaikan - waktu tidak konsisten.",
                     timestamp, _stateStart, delta, _currentState, _currentApp);
+                // Jangan perbarui _stateStart - hindari timeline yang rusak
                 return;
             }
 
@@ -136,14 +141,28 @@ public sealed class StateMachine : IDisposable, IStateTransitionHandler
 
     /// <summary>
     /// Tangani kunci layar: tutup blok terakhir, mulai LOCKED.
+    /// Hanya update state kalau timestamp valid (>= _stateStart).
     /// </summary>
     public void OnScreenLocked(DateTimeOffset lockTime)
     {
         lock (_gate)
         {
             if (_currentState == ComputerState.Locked) return;
+
+            // Cek timestamp sebelum memanggil CloseCurrent
+            if (lockTime < _stateStart)
+            {
+                var delta = (lockTime - _stateStart).Duration();
+                _logger.LogWarning(
+                    "StateMachine: timestamp lock {Ts:O} lebih awal dari state start {Start:O} (delta={Delta}). Event diabaikan - tidak mundurkan _stateStart.",
+                    lockTime, _stateStart, delta);
+                return;
+            }
+
             _stateBeforeLock = _currentState;
             CloseCurrent(lockTime, ComputerState.Locked, "SYSTEM", "Lock Screen");
+            // Hanya update state jika CloseCurrent berhasil (tidak return di tengah)
+            // CloseCurrent return jika end <= _stateStart, tapi kita sudah cek di atas
             _currentState = ComputerState.Locked;
             _stateStart = lockTime;
             _currentApp = "SYSTEM";
@@ -154,6 +173,7 @@ public sealed class StateMachine : IDisposable, IStateTransitionHandler
 
     /// <summary>
     /// Tangani buka kunci: tutup LOCKED, kembalikan ke state sebelumnya.
+    /// Hanya update state kalau timestamp valid (>= _stateStart).
     /// </summary>
     public void OnScreenUnlocked(DateTimeOffset unlockTime)
     {
@@ -164,6 +184,16 @@ public sealed class StateMachine : IDisposable, IStateTransitionHandler
                 _logger.LogWarning(
                     "StateMachine: unlock saat state bukan LOCKED ({State}); diabaikan.",
                     _currentState);
+                return;
+            }
+
+            // Cek timestamp sebelum memanggil CloseCurrent
+            if (unlockTime < _stateStart)
+            {
+                var delta = (unlockTime - _stateStart).Duration();
+                _logger.LogWarning(
+                    "StateMachine: timestamp unlock {Ts:O} lebih awal dari state start {Start:O} (delta={Delta}). Event diabaikan - tidak mundurkan _stateStart.",
+                    unlockTime, _stateStart, delta);
                 return;
             }
 
@@ -180,12 +210,23 @@ public sealed class StateMachine : IDisposable, IStateTransitionHandler
 
     /// <summary>
     /// Tangani tidur: tutup blok terakhir, mulai SLEEP_HIBERNATE.
+    /// Hanya update state kalau timestamp valid (>= _stateStart).
     /// </summary>
     public void OnSystemSleep(DateTimeOffset sleepTime)
     {
         lock (_gate)
         {
             if (_currentState == ComputerState.SleepHibernate) return;
+
+            if (sleepTime < _stateStart)
+            {
+                var delta = (sleepTime - _stateStart).Duration();
+                _logger.LogWarning(
+                    "StateMachine: timestamp sleep {Ts:O} lebih awal dari state start {Start:O} (delta={Delta}). Event diabaikan - tidak mundurkan _stateStart.",
+                    sleepTime, _stateStart, delta);
+                return;
+            }
+
             _stateBeforeSleep = _currentState;
             CloseCurrent(sleepTime, ComputerState.SleepHibernate, "SYSTEM", "System Sleep");
             _currentState = ComputerState.SleepHibernate;
@@ -198,6 +239,7 @@ public sealed class StateMachine : IDisposable, IStateTransitionHandler
 
     /// <summary>
     /// Tangani bangun dari tidur: tutup SLEEP_HIBERNATE, kembali ke state sebelumnya.
+    /// Hanya update state kalau timestamp valid (>= _stateStart).
     /// </summary>
     public void OnSystemWake(DateTimeOffset wakeTime)
     {
@@ -208,6 +250,15 @@ public sealed class StateMachine : IDisposable, IStateTransitionHandler
                 _logger.LogWarning(
                     "StateMachine: wake saat state bukan SLEEP_HIBERNATE ({State}); diabaikan.",
                     _currentState);
+                return;
+            }
+
+            if (wakeTime < _stateStart)
+            {
+                var delta = (wakeTime - _stateStart).Duration();
+                _logger.LogWarning(
+                    "StateMachine: timestamp wake {Ts:O} lebih awal dari state start {Start:O} (delta={Delta}). Event diabaikan - tidak mundurkan _stateStart.",
+                    wakeTime, _stateStart, delta);
                 return;
             }
 
