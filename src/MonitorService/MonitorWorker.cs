@@ -7,7 +7,7 @@ using MonitoringKantor.Service.Configuration;
 using MonitoringKantor.Service.Session;
 using MonitoringKantor.Service.IPC;
 using MonitoringKantor.Service.Storage;
-using MonitoringKantor.Service.Configuration;
+using System.Runtime.Versioning;
 
 namespace MonitoringKantor.Service;
 
@@ -283,11 +283,14 @@ public sealed class MonitorWorker : BackgroundService
         // user login). Pipe tidak akan dibuat tanpa SID valid, sehingga Agent
         // akan selalu ACCESS DENIED. Tunda launch sampai SID valid; reconcile
         // loop / session Logon akan memanggil lagi.
+        // API ini khusus Windows; aplikasi ini memang hanya jalan di Windows.
+#pragma warning disable CA1416
         if (!PipeServerManager.IsValidUserSid(session.UserSid))
         {
             _logger.LogWarning("SID user tidak valid untuk SessionId={SessionId} UserSid={UserSid}; peluncuran Agent ditunda sampai SID valid.", session.SessionId, session.UserSid);
             return;
         }
+#pragma warning restore CA1416
 
         try
         {
@@ -444,98 +447,98 @@ public sealed class MonitorWorker : BackgroundService
                 case SessionChangeReason.Logon:
                 case SessionChangeReason.ConsoleConnect:
                 case SessionChangeReason.RemoteConnect:
-                {
-                    var session = await _sessionTracker.GetSessionAsync(e.SessionId, cancellationToken)
-                        .ConfigureAwait(false);
-
-                    if (session is null)
                     {
-                        _logger.LogWarning(
-                            "Session change {Reason} for unknown SessionId={SessionId}",
-                            e.Reason, e.SessionId);
-                        return;
-                    }
+                        var session = await _sessionTracker.GetSessionAsync(e.SessionId, cancellationToken)
+                            .ConfigureAwait(false);
 
-                    if (!session.IsConsole)
-                    {
-                        _logger.LogDebug(
-                            "Ignoring {Reason} for non-console SessionId={SessionId}",
-                            e.Reason, e.SessionId);
-                        return;
-                    }
+                        if (session is null)
+                        {
+                            _logger.LogWarning(
+                                "Session change {Reason} for unknown SessionId={SessionId}",
+                                e.Reason, e.SessionId);
+                            return;
+                        }
 
-                    if (session.State is not (SessionState.Active or SessionState.Connected))
-                    {
-                        _logger.LogDebug(
-                            "Ignoring {Reason} for SessionId={SessionId} in state {State}",
-                            e.Reason, e.SessionId, session.State);
-                        return;
-                    }
+                        if (!session.IsConsole)
+                        {
+                            _logger.LogDebug(
+                                "Ignoring {Reason} for non-console SessionId={SessionId}",
+                                e.Reason, e.SessionId);
+                            return;
+                        }
 
-                    await LaunchAndRegisterAsync(session, cancellationToken).ConfigureAwait(false);
-                    break;
-                }
+                        if (session.State is not (SessionState.Active or SessionState.Connected))
+                        {
+                            _logger.LogDebug(
+                                "Ignoring {Reason} for SessionId={SessionId} in state {State}",
+                                e.Reason, e.SessionId, session.State);
+                            return;
+                        }
+
+                        await LaunchAndRegisterAsync(session, cancellationToken).ConfigureAwait(false);
+                        break;
+                    }
 
                 case SessionChangeReason.Logoff:
-                {
-                    SyncAgentsFromWatchdog();
-
-                    if (_agents.TryGetValue(e.SessionId, out var processInfo))
                     {
-                        _logger.LogInformation(
-                            "SessionId={SessionId} logged off; stopping its Agent PID={ProcessId}",
-                            e.SessionId, processInfo.ProcessId);
-                        await StopAndUnregisterAsync(e.SessionId, processInfo, cancellationToken)
-                            .ConfigureAwait(false);
-                    }
-                    else
-                    {
-                        _logger.LogDebug(
-                            "No Agent tracked for SessionId={SessionId} on Logoff",
-                            e.SessionId);
-                    }
+                        SyncAgentsFromWatchdog();
 
-                    break;
-                }
+                        if (_agents.TryGetValue(e.SessionId, out var processInfo))
+                        {
+                            _logger.LogInformation(
+                                "SessionId={SessionId} logged off; stopping its Agent PID={ProcessId}",
+                                e.SessionId, processInfo.ProcessId);
+                            await StopAndUnregisterAsync(e.SessionId, processInfo, cancellationToken)
+                                .ConfigureAwait(false);
+                        }
+                        else
+                        {
+                            _logger.LogDebug(
+                                "No Agent tracked for SessionId={SessionId} on Logoff",
+                                e.SessionId);
+                        }
+
+                        break;
+                    }
 
                 case SessionChangeReason.Lock:
-                {
-                    // Lock: Agent tetap hidup, jangan di-stop, jangan di-restart.
-                    _logger.LogInformation(
-                        "SessionId={SessionId} locked; Agent left running",
-                        e.SessionId);
-                    break;
-                }
-
-                case SessionChangeReason.Unlock:
-                {
-                    // Unlock: jangan restart; hanya verifikasi Agent masih hidup.
-                    SyncAgentsFromWatchdog();
-
-                    if (_agents.TryGetValue(e.SessionId, out var processInfo))
                     {
-                        var alive = _launcher.IsProcessAlive(processInfo);
+                        // Lock: Agent tetap hidup, jangan di-stop, jangan di-restart.
                         _logger.LogInformation(
-                            "SessionId={SessionId} unlocked; Agent PID={ProcessId} alive={Alive}",
-                            e.SessionId, processInfo.ProcessId, alive);
+                            "SessionId={SessionId} locked; Agent left running",
+                            e.SessionId);
+                        break;
                     }
 
-                    break;
-                }
+                case SessionChangeReason.Unlock:
+                    {
+                        // Unlock: jangan restart; hanya verifikasi Agent masih hidup.
+                        SyncAgentsFromWatchdog();
+
+                        if (_agents.TryGetValue(e.SessionId, out var processInfo))
+                        {
+                            var alive = _launcher.IsProcessAlive(processInfo);
+                            _logger.LogInformation(
+                                "SessionId={SessionId} unlocked; Agent PID={ProcessId} alive={Alive}",
+                                e.SessionId, processInfo.ProcessId, alive);
+                        }
+
+                        break;
+                    }
 
                 case SessionChangeReason.ConsoleDisconnect:
                 case SessionChangeReason.RemoteDisconnect:
                 case SessionChangeReason.RemoteControl:
                 case SessionChangeReason.Unknown:
                 default:
-                {
-                    // Hanya dipantau; loop reconcile akan menghentikan Agent
-                    // bila sesinya sudah tidak aktif lagi.
-                    _logger.LogDebug(
-                        "Session change {Reason} for SessionId={SessionId}; no action",
-                        e.Reason, e.SessionId);
-                    break;
-                }
+                    {
+                        // Hanya dipantau; loop reconcile akan menghentikan Agent
+                        // bila sesinya sudah tidak aktif lagi.
+                        _logger.LogDebug(
+                            "Session change {Reason} for SessionId={SessionId}; no action",
+                            e.Reason, e.SessionId);
+                        break;
+                    }
             }
         }
         catch (OperationCanceledException)

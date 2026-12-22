@@ -20,7 +20,9 @@ public sealed class BrowserConnectionHandler(BrowserStateCache cache, Action<str
                 var applied = _cache.Apply(snapshot);
                 ack = new BrowserAck
                 {
-                    SessionId = snapshot.SessionId, Sequence = snapshot.Sequence, Accepted = true,
+                    SessionId = snapshot.SessionId,
+                    Sequence = snapshot.Sequence,
+                    Accepted = true,
                     ErrorCode = applied ? null : "duplicate_ignored"
                 };
             }
@@ -29,7 +31,10 @@ public sealed class BrowserConnectionHandler(BrowserStateCache cache, Action<str
                 _log?.Invoke($"Pesan browser ditolak untuk client '{clientId}': {ex.Code}.");
                 ack = new BrowserAck
                 {
-                    SessionId = "unknown", Sequence = 0, Accepted = false, ErrorCode = ex.Code
+                    SessionId = "unknown",
+                    Sequence = 0,
+                    Accepted = false,
+                    ErrorCode = ex.Code
                 };
             }
             await LengthPrefixedFraming.WriteAsync(connection,

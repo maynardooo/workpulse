@@ -6,11 +6,16 @@ internal static class TestSnapshots
 
     public static BrowserSnapshot Create(BrowserKind browser = BrowserKind.Chrome, long sequence = 1) => new()
     {
-        SessionId = "session-01", Sequence = sequence, Browser = browser, SentAt = SentAt,
+        SessionId = "session-01",
+        Sequence = sequence,
+        Browser = browser,
+        SentAt = SentAt,
         ActiveTab = new BrowserTabSnapshot
         {
-            TabId = 123, WindowId = 456,
-            Url = "https://contoh.invalid/dokumen?id=42#bagian-2", Title = "Dokumen contoh"
+            TabId = 123,
+            WindowId = 456,
+            Url = "https://contoh.invalid/dokumen?id=42#bagian-2",
+            Title = "Dokumen contoh"
         }
     };
 

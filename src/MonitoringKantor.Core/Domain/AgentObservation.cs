@@ -54,14 +54,26 @@ public sealed record AgentObservation
 
     public AgentObservation Sanitize(bool privacyMode) => !privacyMode ? this : this with
     {
-        WindowTitle = null, Url = null, Title = null, Document = null, MeetingUrl = null
+        WindowTitle = null,
+        Url = null,
+        Title = null,
+        Document = null,
+        MeetingUrl = null
     };
 
     public ActivityPeriod ToPeriod(DateTimeOffset end) => new()
     {
-        Type = ActivityType, Start = Timestamp, End = end, App = App,
-        WindowTitle = WindowTitle, Browser = Browser, Url = Url, Title = Title,
-        Application = Application, Document = Document,
-        MeetingSource = MeetingSource, MeetingUrl = MeetingUrl
+        Type = ActivityType,
+        Start = Timestamp,
+        End = end,
+        App = App,
+        WindowTitle = WindowTitle,
+        Browser = Browser,
+        Url = Url,
+        Title = Title,
+        Application = Application,
+        Document = Document,
+        MeetingSource = MeetingSource,
+        MeetingUrl = MeetingUrl
     };
 }

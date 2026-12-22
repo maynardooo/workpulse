@@ -30,7 +30,7 @@ public sealed class ReportRetentionService : IHostedService, IDisposable
         }
 
         _ = Task.Run(() => EvaluateAsync(cancellationToken), CancellationToken.None);
-        _timer = new Timer(_ => EvaluateAsync(CancellationToken.None), null, TimeSpan.FromMinutes(5), TimeSpan.FromHours(12));
+        _timer = new Timer(_ => { _ = EvaluateAsync(CancellationToken.None); }, null, TimeSpan.FromMinutes(5), TimeSpan.FromHours(12));
         return Task.CompletedTask;
     }
 

@@ -156,11 +156,11 @@ public class AgentWatchdogTests
     }
 
     [Fact]
-    public void GetTrackedProcesses_ReturnsReadOnlySnapshot()
+    public async Task GetTrackedProcesses_ReturnsReadOnlySnapshot()
     {
         var session = CreateTestSession(1, "S-1-5-21-123", "DOMAIN\\user1");
-        var processInfo = _launcher.LaunchAgentAsync(session).Result;
-        _watchdog.RegisterAsync(processInfo, session, _launcher.LaunchAgentAsync).Wait();
+        var processInfo = await _launcher.LaunchAgentAsync(session);
+        await _watchdog.RegisterAsync(processInfo, session, _launcher.LaunchAgentAsync);
         var snapshot = _watchdog.GetTrackedProcesses();
         snapshot.Should().ContainKey(processInfo.ProcessId);
         snapshot.Should().BeAssignableTo<IReadOnlyDictionary<int, AgentProcessInfo>>();
@@ -176,11 +176,11 @@ public class AgentWatchdogTests
     }
 
     [Fact]
-    public void Reset_ClearsAllState()
+    public async Task Reset_ClearsAllState()
     {
         var session = CreateTestSession(1, "S-1-5-21-123", "DOMAIN\\user1");
-        var processInfo = _launcher.LaunchAgentAsync(session).Result;
-        _watchdog.RegisterAsync(processInfo, session, _launcher.LaunchAgentAsync).Wait();
+        var processInfo = await _launcher.LaunchAgentAsync(session);
+        await _watchdog.RegisterAsync(processInfo, session, _launcher.LaunchAgentAsync);
         _watchdog.Reset();
         _watchdog.GetTrackedProcesses().Should().BeEmpty();
         _watchdog.IsRunning.Should().BeFalse();

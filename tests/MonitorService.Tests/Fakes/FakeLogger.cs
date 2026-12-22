@@ -11,7 +11,7 @@ public sealed class FakeLogger<T> : ILogger<T>, ILogger
 {
     [SuppressMessage("Trimming", "IL2026", Justification = "Fake logger test helper.")]
     [SuppressMessage("Trimming", "IL3050", Justification = "Fake logger test helper.")]
-    public IDisposable? BeginScope<TState>(TState state) => NullScope.Instance;
+    public IDisposable? BeginScope<TState>(TState state) where TState : notnull => NullScope.Instance;
 
     public bool IsEnabled(LogLevel logLevel) => false;
 

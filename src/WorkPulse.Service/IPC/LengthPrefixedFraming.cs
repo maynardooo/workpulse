@@ -12,7 +12,7 @@ public static class LengthPrefixedFraming
 {
     private const int MaxMessageSize = 1024 * 1024; // 1 MiB
 
-    public static async Task<byte[]> ReadAsync(Stream stream, CancellationToken cancellationToken)
+    public static async Task<byte[]?> ReadAsync(Stream stream, CancellationToken cancellationToken)
     {
         var lengthBuffer = new byte[4];
         var totalRead = 0;

@@ -13,6 +13,7 @@ using MonitoringKantor.Core.Domain;
 using MonitoringKantor.Core.Storage;
 
 
+
 try
 {
     // Configure Serilog from appsettings.json
@@ -51,8 +52,11 @@ try
     });
 
     // Core services
+    // Aplikasi ini khusus Windows; tipe di bawah hanya tersedia di Windows.
+#pragma warning disable CA1416
     builder.Services.AddSingleton<ISessionTracker, SessionTracker>();
     builder.Services.AddSingleton<IAgentLauncher, AgentLauncher>();
+#pragma warning restore CA1416
     builder.Services.AddSingleton<IAgentWatchdog, AgentWatchdog>();
 
     // IAgentObservationStore → AgentObservationStore (factory)
@@ -68,7 +72,10 @@ try
 
     // IPipeServer → PipeServerManager (kelola AgentPipeServer per-SID)
     builder.Services.AddSingleton<MonotonicSequenceValidator>();
+    // Aplikasi ini khusus Windows; tipe di bawah hanya tersedia di Windows.
+#pragma warning disable CA1416
     builder.Services.AddSingleton<IPipeServer, PipeServerManager>();
+#pragma warning restore CA1416
 
     // ReportRetentionService (factory)
     builder.Services.AddSingleton<ReportRetentionService>(sp =>

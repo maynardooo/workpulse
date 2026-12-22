@@ -38,7 +38,10 @@ public sealed class BrowserPipeServerTests
     {
         var snapshot = new BrowserSnapshot
         {
-            SessionId = $"session-{browser}", Sequence = 1, Browser = browser, SentAt = DateTimeOffset.UtcNow,
+            SessionId = $"session-{browser}",
+            Sequence = 1,
+            Browser = browser,
+            SentAt = DateTimeOffset.UtcNow,
             ActiveTab = new BrowserTabSnapshot { TabId = 1, WindowId = 1, Url = "https://contoh.invalid/", Title = "Contoh" }
         };
         await LengthPrefixedFraming.WriteAsync(stream, BrowserProtocolSerializer.SerializeSnapshot(snapshot), token);

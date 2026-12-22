@@ -76,9 +76,15 @@ public sealed class MonitoringCoordinator
         if (_state == MachineState.Active) AddActivity(activities, capturedAt);
         return new MonitoringSnapshot
         {
-            Date = _date, CapturedAt = capturedAt, Machine = _context.Machine, User = _context.User,
-            PrivacyMode = _context.PrivacyMode, IdleThresholdMinutes = _options.IdleThresholdMinutes,
-            StatePeriods = states, ActivityPeriods = activities, SessionEvents = _sessionEvents.ToArray()
+            Date = _date,
+            CapturedAt = capturedAt,
+            Machine = _context.Machine,
+            User = _context.User,
+            PrivacyMode = _context.PrivacyMode,
+            IdleThresholdMinutes = _options.IdleThresholdMinutes,
+            StatePeriods = states,
+            ActivityPeriods = activities,
+            SessionEvents = _sessionEvents.ToArray()
         };
     }
 

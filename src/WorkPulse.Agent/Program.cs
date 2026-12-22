@@ -36,18 +36,18 @@ try
         .CreateLogger();
 }
 catch (Exception ex)
-    {
-        Console.Error.WriteLine($"Gagal menginisialisasi Serilog: {ex.Message}");
-        // Create fallback file logger to temp directory
-        var fallbackLog = Path.Combine(Path.GetTempPath(), "workpulse-agent-fallback.log");
-        var fallbackDir = Path.GetDirectoryName(fallbackLog) ?? Path.GetTempPath();
-        try { Directory.CreateDirectory(fallbackDir); } catch { }
-        Log.Logger = new LoggerConfiguration()
-            .MinimumLevel.Information()
-            .WriteTo.File(fallbackLog, shared: true)
-            .CreateLogger();
-        Log.Error("Fallback logger activated: {Message}", ex.Message);
-    }
+{
+    Console.Error.WriteLine($"Gagal menginisialisasi Serilog: {ex.Message}");
+    // Create fallback file logger to temp directory
+    var fallbackLog = Path.Combine(Path.GetTempPath(), "workpulse-agent-fallback.log");
+    var fallbackDir = Path.GetDirectoryName(fallbackLog) ?? Path.GetTempPath();
+    try { Directory.CreateDirectory(fallbackDir); } catch { }
+    Log.Logger = new LoggerConfiguration()
+        .MinimumLevel.Information()
+        .WriteTo.File(fallbackLog, shared: true)
+        .CreateLogger();
+    Log.Error("Fallback logger activated: {Message}", ex.Message);
+}
 
 Log.Information("WorkPulse Agent memulai (SessionId={SessionId}, User={UserName})",
     Process.GetCurrentProcess().SessionId, Environment.UserName);

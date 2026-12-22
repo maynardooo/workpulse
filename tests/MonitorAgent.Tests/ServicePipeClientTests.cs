@@ -5,6 +5,8 @@ using AgentMessage = MonitoringKantor.Agent.Ipc.ServicePipeProtocol.AgentMessage
 using MonitoringKantor.Agent.Ipc;
 using MonitoringKantor.Core.Domain;
 using Xunit;
+using System.Runtime.Versioning;
+
 
 namespace MonitoringKantor.Agent.Tests;
 
@@ -122,7 +124,10 @@ public sealed class ServicePipeClientTests
     public void Constructor_NonWindows_ThrowsPlatformNotSupportedException()
     {
         if (OperatingSystem.IsWindows()) return;
+        // ServicePipeClient khusus Windows; test ini hanya jalan di Windows.
+#pragma warning disable CA1416
         Assert.Throws<PlatformNotSupportedException>(() => new ServicePipeClient());
+#pragma warning restore CA1416
     }
 
     [Fact]

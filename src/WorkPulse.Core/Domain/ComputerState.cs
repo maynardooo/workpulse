@@ -43,7 +43,12 @@ public sealed record StateTransition
             throw new ArgumentException($"Durasi tidak boleh negatif: {start:O} → {end:O}.", nameof(end));
         return new StateTransition
         {
-            Start = start, End = end, Dur = dur, State = state, App = app, Title = title
+            Start = start,
+            End = end,
+            Dur = dur,
+            State = state,
+            App = app,
+            Title = title
         };
     }
 }

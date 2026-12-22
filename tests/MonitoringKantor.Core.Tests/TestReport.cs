@@ -12,7 +12,10 @@ internal static class TestReport
         var start = Midnight.AddDays(-1);
         var activity = new ActivityPeriod
         {
-            Type = ActivityType.App, Start = start, End = Midnight, App = "WINWORD.EXE",
+            Type = ActivityType.App,
+            Start = start,
+            End = Midnight,
+            App = "WINWORD.EXE",
             WindowTitle = privacy ? null : "Laporan - Word"
         };
         return DailyReportFactory.Create(DateOnly.FromDateTime(start.DateTime), Midnight,
@@ -21,7 +24,11 @@ internal static class TestReport
 
     public static AgentObservation Observation(DateTimeOffset timestamp, string app = "chrome.exe") => new()
     {
-        Timestamp = timestamp, App = app, IdleFor = TimeSpan.Zero,
-        Url = "https://example.com/", Browser = "chrome", Title = "Example"
+        Timestamp = timestamp,
+        App = app,
+        IdleFor = TimeSpan.Zero,
+        Url = "https://example.com/",
+        Browser = "chrome",
+        Title = "Example"
     };
 }

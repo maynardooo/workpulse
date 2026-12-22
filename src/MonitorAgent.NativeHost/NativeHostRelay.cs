@@ -43,7 +43,10 @@ public sealed class NativeHostRelay(Stream browserInput, Stream browserOutput, s
                 _log?.Invoke($"Pesan ekstensi ditolak: {ex.Code}.");
                 await WriteOutputAsync(BrowserProtocolSerializer.SerializeAck(new BrowserAck
                 {
-                    SessionId = "unknown", Sequence = 0, Accepted = false, ErrorCode = ex.Code
+                    SessionId = "unknown",
+                    Sequence = 0,
+                    Accepted = false,
+                    ErrorCode = ex.Code
                 }), cancellationToken).ConfigureAwait(false);
             }
         }

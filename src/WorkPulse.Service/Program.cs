@@ -11,6 +11,7 @@ using WorkPulse.Service.Session;
 using WorkPulse.Core.Collection;
 using WorkPulse.Core.Storage;
 
+
 try
 {
     Log.Logger = new LoggerConfiguration()
@@ -42,8 +43,11 @@ try
         options.ServiceName = "WorkPulseService";
     });
 
+    // Aplikasi ini khusus Windows; tipe di bawah hanya tersedia di Windows.
+#pragma warning disable CA1416
     builder.Services.AddSingleton<ISessionTracker, SessionTracker>();
     builder.Services.AddSingleton<IAgentLauncher, AgentLauncher>();
+#pragma warning restore CA1416
     builder.Services.AddSingleton<IAgentWatchdog, AgentWatchdog>();
 
     builder.Services.AddSingleton<IClock, SystemClock>();
@@ -57,7 +61,10 @@ try
     builder.Services.AddSingleton<IStateTransitionHandler>(sp => sp.GetRequiredService<StateMachine>());
 
     builder.Services.AddSingleton<MonotonicSequenceValidator>();
+    // Aplikasi ini khusus Windows; tipe di bawah hanya tersedia di Windows.
+#pragma warning disable CA1416
     builder.Services.AddSingleton<IPipeServer, PipeServerManager>();
+#pragma warning restore CA1416
 
     builder.Services.AddHostedService<MonitorWorker>();
 

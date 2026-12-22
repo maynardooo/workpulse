@@ -286,7 +286,7 @@ public sealed class NegativeDurationTests
         // Assert: No transition should be written with negative duration
         // The locked state should NOT be written since end < start
         Assert.Equal(transitionCountBefore, writer.Transitions.Count);
-        
+
         // Verify warning was logged for the timestamp inversion
         Assert.True(logger.LogMessages.Any(msg => msg.Contains("INVERSI TIMESTAMP")),
             "Expected INVERSI TIMESTAMP warning in logs");

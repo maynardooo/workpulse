@@ -12,10 +12,17 @@ public static class DailyReportFactory
         var activities = activityPeriods.ToArray();
         var report = new DailyActivityReport
         {
-            SchemaVersion = "1.0", Date = date, GeneratedAt = generatedAt,
-            Machine = context.Machine, User = context.User, PrivacyMode = context.PrivacyMode,
-            IdleThresholdMinutes = options.IdleThresholdMinutes, BootTime = context.BootTime,
-            SessionEvents = sessionEvents.ToArray(), StatePeriods = states, ActivityPeriods = activities,
+            SchemaVersion = "1.0",
+            Date = date,
+            GeneratedAt = generatedAt,
+            Machine = context.Machine,
+            User = context.User,
+            PrivacyMode = context.PrivacyMode,
+            IdleThresholdMinutes = options.IdleThresholdMinutes,
+            BootTime = context.BootTime,
+            SessionEvents = sessionEvents.ToArray(),
+            StatePeriods = states,
+            ActivityPeriods = activities,
             Summary = CreateSummary(states, activities, context.PrivacyMode)
         };
         DailyReportValidator.ValidateAndThrow(report);
@@ -28,9 +35,12 @@ public static class DailyReportFactory
         int State(MachineState type) => states.Where(x => x.Type == type).Sum(x => x.DurationSeconds);
         return new DailySummary
         {
-            ActiveSeconds = State(MachineState.Active), IdleSeconds = State(MachineState.Idle),
-            LockedSeconds = State(MachineState.Locked), LoggedOutSeconds = State(MachineState.LoggedOut),
-            OffSeconds = State(MachineState.Off), SleepSeconds = State(MachineState.Sleep),
+            ActiveSeconds = State(MachineState.Active),
+            IdleSeconds = State(MachineState.Idle),
+            LockedSeconds = State(MachineState.Locked),
+            LoggedOutSeconds = State(MachineState.LoggedOut),
+            OffSeconds = State(MachineState.Off),
+            SleepSeconds = State(MachineState.Sleep),
             BootSeconds = State(MachineState.Boot),
             MeetingSeconds = activities.Where(x => x.Type == ActivityType.Meeting).Sum(x => x.DurationSeconds),
             TotalsByApp = activities.GroupBy(x => x.App)

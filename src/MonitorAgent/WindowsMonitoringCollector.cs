@@ -47,9 +47,12 @@ public sealed class WindowsMonitoringCollector : IMonitoringCollector
         var meeting = _meetingReader.ReadActiveSignal();
         var observation = new AgentObservation
         {
-            Timestamp = now, App = meeting?.App ?? app, IdleFor = TimeSpan.FromMilliseconds(idleMilliseconds),
+            Timestamp = now,
+            App = meeting?.App ?? app,
+            IdleFor = TimeSpan.FromMilliseconds(idleMilliseconds),
             WindowTitle = hasDocument || meeting is not null ? null : title,
-            Application = hasDocument ? application : null, Document = hasDocument ? document : null,
+            Application = hasDocument ? application : null,
+            Document = hasDocument ? document : null,
             MeetingSource = meeting?.Source
         };
         return ValueTask.FromResult(_browserEnricher?.Enrich(observation) ?? observation);

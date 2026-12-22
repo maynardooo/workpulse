@@ -19,8 +19,13 @@ public sealed class BrowserObservationEnricher(BrowserStateCache cache)
         return browser is null || tab is null ? observation : observation with
         {
             WindowTitle = null,
-            Browser = BrowserName(browser.Value), Url = tab.Url, Title = tab.Title,
-            Application = null, Document = null, MeetingSource = null, MeetingUrl = null
+            Browser = BrowserName(browser.Value),
+            Url = tab.Url,
+            Title = tab.Title,
+            Application = null,
+            Document = null,
+            MeetingSource = null,
+            MeetingUrl = null
         };
     }
 
@@ -44,10 +49,15 @@ public sealed class BrowserObservationEnricher(BrowserStateCache cache)
 
     private static AgentObservation WithMeet(AgentObservation observation, BrowserKind browser, MeetTabSnapshot meet) => observation with
     {
-        App = ProcessName(browser), WindowTitle = null,
-        Browser = BrowserName(browser), Url = meet.Url, Title = null,
-        Application = null, Document = null,
-        MeetingSource = "meet-streaming", MeetingUrl = meet.Url
+        App = ProcessName(browser),
+        WindowTitle = null,
+        Browser = BrowserName(browser),
+        Url = meet.Url,
+        Title = null,
+        Application = null,
+        Document = null,
+        MeetingSource = "meet-streaming",
+        MeetingUrl = meet.Url
     };
 
     public static BrowserKind? BrowserForProcess(string process) => process.ToLowerInvariant() switch
@@ -60,13 +70,17 @@ public sealed class BrowserObservationEnricher(BrowserStateCache cache)
 
     public static string BrowserName(BrowserKind browser) => browser switch
     {
-        BrowserKind.Chrome => "chrome", BrowserKind.Edge => "edge", BrowserKind.Firefox => "firefox",
+        BrowserKind.Chrome => "chrome",
+        BrowserKind.Edge => "edge",
+        BrowserKind.Firefox => "firefox",
         _ => throw new ArgumentOutOfRangeException(nameof(browser))
     };
 
     public static string ProcessName(BrowserKind browser) => browser switch
     {
-        BrowserKind.Chrome => "chrome.exe", BrowserKind.Edge => "msedge.exe", BrowserKind.Firefox => "firefox.exe",
+        BrowserKind.Chrome => "chrome.exe",
+        BrowserKind.Edge => "msedge.exe",
+        BrowserKind.Firefox => "firefox.exe",
         _ => throw new ArgumentOutOfRangeException(nameof(browser))
     };
 }

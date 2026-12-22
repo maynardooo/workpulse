@@ -7,6 +7,7 @@ using WorkPulse.Service.Configuration;
 using WorkPulse.Service.IPC;
 using WorkPulse.Service.Session;
 using WorkPulse.Core.Domain;
+using System.Runtime.Versioning;
 
 namespace WorkPulse.Service;
 
@@ -148,11 +149,14 @@ public sealed class MonitorWorker : BackgroundService
     {
         if (_agents.ContainsKey(session.SessionId)) return;
 
+        // API ini khusus Windows; aplikasi ini memang hanya jalan di Windows.
+#pragma warning disable CA1416
         if (!PipeServerManager.IsValidUserSid(session.UserSid))
         {
             _logger.LogWarning("SID user tidak valid untuk SessionId={SessionId} UserSid={UserSid}; peluncuran Agent ditunda.", session.SessionId, session.UserSid);
             return;
         }
+#pragma warning restore CA1416
 
         try
         {
@@ -237,79 +241,79 @@ public sealed class MonitorWorker : BackgroundService
                 case SessionChangeReason.Logon:
                 case SessionChangeReason.ConsoleConnect:
                 case SessionChangeReason.RemoteConnect:
-                {
-                    var session = await _sessionTracker.GetSessionAsync(e.SessionId, cancellationToken)
-                        .ConfigureAwait(false);
-
-                    if (session is null)
                     {
-                        _logger.LogWarning("Session change {Reason} for unknown SessionId={SessionId}", e.Reason, e.SessionId);
-                        return;
-                    }
+                        var session = await _sessionTracker.GetSessionAsync(e.SessionId, cancellationToken)
+                            .ConfigureAwait(false);
 
-                    if (!session.IsConsole)
-                    {
-                        _logger.LogDebug("Ignoring {Reason} for non-console SessionId={SessionId}", e.Reason, e.SessionId);
-                        return;
-                    }
+                        if (session is null)
+                        {
+                            _logger.LogWarning("Session change {Reason} for unknown SessionId={SessionId}", e.Reason, e.SessionId);
+                            return;
+                        }
 
-                    if (session.State is not (SessionState.Active or SessionState.Connected))
-                    {
-                        _logger.LogDebug("Ignoring {Reason} for SessionId={SessionId} in state {State}", e.Reason, e.SessionId, session.State);
-                        return;
-                    }
+                        if (!session.IsConsole)
+                        {
+                            _logger.LogDebug("Ignoring {Reason} for non-console SessionId={SessionId}", e.Reason, e.SessionId);
+                            return;
+                        }
 
-                    if (e.Reason == SessionChangeReason.Logon)
-                    {
-                        // Konversi UTC DateTime ke local DateTimeOffset untuk konsistensi timestamp
-                        var localLogonTime = TimeZoneInfo.ConvertTime(session.LogonTime, TimeZoneInfo.Utc, TimeZoneInfo.Local);
-                        _stateMachine.OnUserLogon(new DateTimeOffset(localLogonTime));
-                    }
+                        if (session.State is not (SessionState.Active or SessionState.Connected))
+                        {
+                            _logger.LogDebug("Ignoring {Reason} for SessionId={SessionId} in state {State}", e.Reason, e.SessionId, session.State);
+                            return;
+                        }
 
-                    await LaunchAndRegisterAsync(session, cancellationToken).ConfigureAwait(false);
-                    break;
-                }
+                        if (e.Reason == SessionChangeReason.Logon)
+                        {
+                            // Konversi UTC DateTime ke local DateTimeOffset untuk konsistensi timestamp
+                            var localLogonTime = TimeZoneInfo.ConvertTime(session.LogonTime, TimeZoneInfo.Utc, TimeZoneInfo.Local);
+                            _stateMachine.OnUserLogon(new DateTimeOffset(localLogonTime));
+                        }
+
+                        await LaunchAndRegisterAsync(session, cancellationToken).ConfigureAwait(false);
+                        break;
+                    }
 
                 case SessionChangeReason.Logoff:
-                {
-                    SyncAgentsFromWatchdog();
-                    if (_agents.TryGetValue(e.SessionId, out var processInfo))
                     {
-                        _logger.LogInformation("SessionId={SessionId} logged off; stopping its Agent PID={ProcessId}", e.SessionId, processInfo.ProcessId);
-                        await StopAndUnregisterAsync(e.SessionId, processInfo, cancellationToken).ConfigureAwait(false);
+                        SyncAgentsFromWatchdog();
+                        if (_agents.TryGetValue(e.SessionId, out var processInfo))
+                        {
+                            _logger.LogInformation("SessionId={SessionId} logged off; stopping its Agent PID={ProcessId}", e.SessionId, processInfo.ProcessId);
+                            await StopAndUnregisterAsync(e.SessionId, processInfo, cancellationToken).ConfigureAwait(false);
+                        }
+                        break;
                     }
-                    break;
-                }
 
                 case SessionChangeReason.Lock:
-                {
-                    // Konversi UTC DateTime ke local DateTimeOffset untuk konsistensi timestamp
-                    var utcTime = _sessionTracker.GetSessionTime(e.SessionId);
-                    var localTime = TimeZoneInfo.ConvertTime(utcTime, TimeZoneInfo.Utc, TimeZoneInfo.Local);
-                    _stateMachine.OnScreenLocked(new DateTimeOffset(localTime));
-                    _logger.LogInformation("SessionId={SessionId} locked; state → LOCKED at {Time:O}", e.SessionId, localTime);
-                    break;
-                }
+                    {
+                        // Konversi UTC DateTime ke local DateTimeOffset untuk konsistensi timestamp
+                        var utcTime = _sessionTracker.GetSessionTime(e.SessionId);
+                        var localTime = TimeZoneInfo.ConvertTime(utcTime, TimeZoneInfo.Utc, TimeZoneInfo.Local);
+                        _stateMachine.OnScreenLocked(new DateTimeOffset(localTime));
+                        _logger.LogInformation("SessionId={SessionId} locked; state → LOCKED at {Time:O}", e.SessionId, localTime);
+                        break;
+                    }
 
                 case SessionChangeReason.Unlock:
-                {
-                    // Konversi UTC DateTime ke local DateTimeOffset untuk konsistensi timestamp
-                    var utcTime = _sessionTracker.GetSessionTime(e.SessionId);
-                    var localTime = TimeZoneInfo.ConvertTime(utcTime, TimeZoneInfo.Utc, TimeZoneInfo.Local);
-                    _stateMachine.OnScreenUnlocked(new DateTimeOffset(localTime));
-                    _logger.LogInformation("SessionId={SessionId} unlocked; state restored at {Time:O}", e.SessionId, localTime);
-                    break;
-                }
+                    {
+                        // Konversi UTC DateTime ke local DateTimeOffset untuk konsistensi timestamp
+                        var utcTime = _sessionTracker.GetSessionTime(e.SessionId);
+                        var localTime = TimeZoneInfo.ConvertTime(utcTime, TimeZoneInfo.Utc, TimeZoneInfo.Local);
+                        _stateMachine.OnScreenUnlocked(new DateTimeOffset(localTime));
+                        _logger.LogInformation("SessionId={SessionId} unlocked; state restored at {Time:O}", e.SessionId, localTime);
+                        break;
+                    }
 
                 case SessionChangeReason.ConsoleDisconnect:
                 case SessionChangeReason.RemoteDisconnect:
                 case SessionChangeReason.RemoteControl:
                 case SessionChangeReason.Unknown:
                 default:
-                {
-                    _logger.LogDebug("Session change {Reason} for SessionId={SessionId}; no action", e.Reason, e.SessionId);
-                    break;
-                }
+                    {
+                        _logger.LogDebug("Session change {Reason} for SessionId={SessionId}; no action", e.Reason, e.SessionId);
+                        break;
+                    }
             }
         }
         catch (OperationCanceledException)

@@ -103,19 +103,19 @@ public class AgentLauncherTests
     }
 
     [Fact]
-    public void IsProcessAlive_AliveProcess_ReturnsTrue()
+    public async Task IsProcessAlive_AliveProcess_ReturnsTrue()
     {
         var session = CreateTestSession(1, "S-1-5-21-123", "DOMAIN\\user1", userToken: (nint)0x1234);
-        var processInfo = _launcher.LaunchAgentAsync(session).Result;
+        var processInfo = await _launcher.LaunchAgentAsync(session);
 
         _launcher.IsProcessAlive(processInfo).Should().BeTrue();
     }
 
     [Fact]
-    public void IsProcessAlive_ExitedProcess_ReturnsFalse()
+    public async Task IsProcessAlive_ExitedProcess_ReturnsFalse()
     {
         var session = CreateTestSession(1, "S-1-5-21-123", "DOMAIN\\user1", userToken: (nint)0x1234);
-        var processInfo = _launcher.LaunchAgentAsync(session).Result;
+        var processInfo = await _launcher.LaunchAgentAsync(session);
 
         _launcher.SimulateProcessCrash(processInfo.ProcessId);
 
@@ -123,10 +123,10 @@ public class AgentLauncherTests
     }
 
     [Fact]
-    public void SimulateProcessCrash_MarksProcessAsExited()
+    public async Task SimulateProcessCrash_MarksProcessAsExited()
     {
         var session = CreateTestSession(1, "S-1-5-21-123", "DOMAIN\\user1", userToken: (nint)0x1234);
-        var processInfo = _launcher.LaunchAgentAsync(session).Result;
+        var processInfo = await _launcher.LaunchAgentAsync(session);
 
         _launcher.SimulateProcessCrash(processInfo.ProcessId, -1);
 
@@ -135,10 +135,10 @@ public class AgentLauncherTests
     }
 
     [Fact]
-    public void SimulateProcessHang_KeepsProcessAsAlive()
+    public async Task SimulateProcessHang_KeepsProcessAsAlive()
     {
         var session = CreateTestSession(1, "S-1-5-21-123", "DOMAIN\\user1", userToken: (nint)0x1234);
-        var processInfo = _launcher.LaunchAgentAsync(session).Result;
+        var processInfo = await _launcher.LaunchAgentAsync(session);
 
         _launcher.SimulateProcessHang(processInfo.ProcessId);
 
@@ -146,10 +146,10 @@ public class AgentLauncherTests
     }
 
     [Fact]
-    public void Reset_ClearsAllState()
+    public async Task Reset_ClearsAllState()
     {
         var session = CreateTestSession(1, "S-1-5-21-123", "DOMAIN\\user1", userToken: (nint)0x1234);
-        _launcher.LaunchAgentAsync(session).Wait();
+        await _launcher.LaunchAgentAsync(session);
         _launcher.ShouldFailLaunch = true;
 
         _launcher.Reset();
@@ -260,10 +260,13 @@ public class AgentLauncherTests
 
     private static AgentLauncher CreateAgentLauncher(ServiceOptions options)
     {
+        // AgentLauncher khusus Windows; helper ini hanya dipakai test Windows.
+#pragma warning disable CA1416
         return new AgentLauncher(
             new FakeLogger<AgentLauncher>(),
             Options.Create(options),
             Options.Create(new AgentLaunchOptions()));
+#pragma warning restore CA1416
     }
 
     private static SessionInfo CreateTestSession(int sessionId, string userSid, string userName, nint userToken = 0)

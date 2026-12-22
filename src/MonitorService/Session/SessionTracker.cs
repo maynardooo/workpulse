@@ -104,7 +104,7 @@ public sealed class SessionTracker : ISessionTracker
                 case SessionChangeReason.Lock:
                 case SessionChangeReason.Unlock:
                     if (_sessions.TryGetValue(sessionId, out var e))
-                        _sessions[sessionId] = e with { State = reason==SessionChangeReason.Lock?SessionState.Idle:SessionState.Active };
+                        _sessions[sessionId] = e with { State = reason == SessionChangeReason.Lock ? SessionState.Idle : SessionState.Active };
                     break;
             }
         }
@@ -122,7 +122,7 @@ public sealed class SessionTracker : ISessionTracker
             }
             var (userName, domainName, connectState, logonTime) = info.Value;
             var fullUserName = string.IsNullOrEmpty(domainName) ? userName : $"{domainName}\\{userName}";
-            var isConsole = connectState==WtsApi.WtsConnectState.WTSActive || connectState==WtsApi.WtsConnectState.WTSConnected;
+            var isConsole = connectState == WtsApi.WtsConnectState.WTSActive || connectState == WtsApi.WtsConnectState.WTSConnected;
             WtsApi.WTSQueryUserToken(sessionId, out var token);
             var session = SessionInfo.Create(sessionId, GetUserSid(fullUserName), fullUserName, WtsApi.ToSessionState(connectState), isConsole, logonTime, token);
             _sessions[sessionId] = session;

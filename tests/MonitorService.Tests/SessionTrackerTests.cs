@@ -67,12 +67,12 @@ public class SessionTrackerTests
     }
 
     [Fact]
-    public void SimulateSessionChange_Logoff_FiresLogoffEventAndRemovesSession()
+    public async Task SimulateSessionChange_Logoff_FiresLogoffEventAndRemovesSession()
     {
         var session = CreateTestSession(1, "S-1-5-21-123", "DOMAIN\\user1");
         _tracker.AddOrUpdateSession(session);
         _tracker.SimulateSessionChange(1, SessionChangeReason.Logoff);
-        _tracker.GetActiveConsoleSessionsAsync().Result.Should().BeEmpty();
+        (await _tracker.GetActiveConsoleSessionsAsync()).Should().BeEmpty();
     }
 
     [Fact]
@@ -88,7 +88,7 @@ public class SessionTrackerTests
     }
 
     [Fact]
-    public void SimulateSessionChange_MultipleSessions_TracksIndependently()
+    public async Task SimulateSessionChange_MultipleSessions_TracksIndependently()
     {
         var session1 = CreateTestSession(1, "S-1-5-21-123", "DOMAIN\\user1");
         var session2 = CreateTestSession(2, "S-1-5-21-456", "DOMAIN\\user2");
@@ -96,8 +96,8 @@ public class SessionTrackerTests
         _tracker.AddOrUpdateSession(session2);
         _tracker.SimulateSessionChange(1, SessionChangeReason.Lock);
         _tracker.SimulateSessionChange(2, SessionChangeReason.Lock);
-        _tracker.GetSessionAsync(1).Result!.State.Should().Be(SessionState.Idle);
-        _tracker.GetSessionAsync(2).Result!.State.Should().Be(SessionState.Idle);
+        (await _tracker.GetSessionAsync(1))!.State.Should().Be(SessionState.Idle);
+        (await _tracker.GetSessionAsync(2))!.State.Should().Be(SessionState.Idle);
     }
 
     [Fact]
@@ -163,12 +163,12 @@ public class SessionTrackerTests
     }
 
     [Fact]
-    public void Clear_RemovesAllSessionsAndEvents()
+    public async Task Clear_RemovesAllSessionsAndEvents()
     {
         _tracker.AddOrUpdateSession(CreateTestSession(1, "S-1-5-21-123", "DOMAIN\\user1"));
         _tracker.AddOrUpdateSession(CreateTestSession(2, "S-1-5-21-456", "DOMAIN\\user2"));
         _tracker.Clear();
-        _tracker.GetActiveConsoleSessionsAsync().Result.Should().BeEmpty();
+        (await _tracker.GetActiveConsoleSessionsAsync()).Should().BeEmpty();
         _tracker.TryDequeueEvent(out _).Should().BeFalse();
     }
 

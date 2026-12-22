@@ -2,6 +2,8 @@
 
   <PropertyGroup>
     <TargetFramework>netstandard2.0</TargetFramework>
+    <!-- NU1903 ditekan: Installer (net48, alat install-time) hanya membaca file policy lokal tepercaya; service runtime sudah memakai System.Text.Json 8.0.5. DLL 8.0.5 tidak dapat dipakai di sini karena konflik versi assembly dengan shared framework .NET 8. -->
+    <NoWarn>$(NoWarn);NU1903</NoWarn>
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>

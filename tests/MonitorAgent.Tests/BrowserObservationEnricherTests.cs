@@ -75,15 +75,24 @@ public sealed class BrowserObservationEnricherTests
 
     private static AgentObservation Observation(string app) => new()
     {
-        Timestamp = Now, App = app, IdleFor = TimeSpan.FromMinutes(30), WindowTitle = "Judul Win32"
+        Timestamp = Now,
+        App = app,
+        IdleFor = TimeSpan.FromMinutes(30),
+        WindowTitle = "Judul Win32"
     };
 
     private static BrowserSnapshot Snapshot(BrowserKind browser, bool meet = false) => new()
     {
-        SessionId = $"session-{browser}", Sequence = 1, Browser = browser, SentAt = Now,
+        SessionId = $"session-{browser}",
+        Sequence = 1,
+        Browser = browser,
+        SentAt = Now,
         ActiveTab = new BrowserTabSnapshot
         {
-            TabId = 1, WindowId = 2, Url = "https://contoh.invalid/a?x=1#frag", Title = "Tab contoh"
+            TabId = 1,
+            WindowId = 2,
+            Url = "https://contoh.invalid/a?x=1#frag",
+            Title = "Tab contoh"
         },
         MeetTabs = meet
             ? [new MeetTabSnapshot { TabId = 1, Url = "https://meet.google.com/abc-defg-hij", AudioSending = true, MeasuredAt = Now }]

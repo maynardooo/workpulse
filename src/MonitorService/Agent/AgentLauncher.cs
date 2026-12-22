@@ -51,7 +51,7 @@ internal sealed class AgentLauncher : IAgentLauncher
     private const int ERROR_FILE_NOT_FOUND = 2;
     private const int ERROR_PATH_NOT_FOUND = 3;
 
-// SafeHandle for process/thread handles
+    // SafeHandle for process/thread handles
     private sealed class SafeProcessHandle : SafeHandle
     {
         public SafeProcessHandle() : base(nint.Zero, true) { }
@@ -83,7 +83,7 @@ internal sealed class AgentLauncher : IAgentLauncher
         }
     }
 
-// P/Invoke signatures
+    // P/Invoke signatures
     [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool CreateProcessAsUser(

@@ -18,9 +18,15 @@ public sealed record AgentProcessInfo
     {
         return new AgentProcessInfo
         {
-            ProcessId = processId, SessionId = sessionId, UserSid = userSid,
-            StartTime = DateTime.UtcNow, RestartCount = 0, LastRestartTime = DateTime.MinValue,
-            ProcessHandle = processHandle, HasExited = false, ExitCode = 0
+            ProcessId = processId,
+            SessionId = sessionId,
+            UserSid = userSid,
+            StartTime = DateTime.UtcNow,
+            RestartCount = 0,
+            LastRestartTime = DateTime.MinValue,
+            ProcessHandle = processHandle,
+            HasExited = false,
+            ExitCode = 0
         };
     }
 
@@ -28,9 +34,12 @@ public sealed record AgentProcessInfo
     {
         return this with
         {
-            ProcessId = newProcessId, ProcessHandle = newProcessHandle,
-            RestartCount = RestartCount + 1, LastRestartTime = DateTime.UtcNow,
-            HasExited = false, ExitCode = 0
+            ProcessId = newProcessId,
+            ProcessHandle = newProcessHandle,
+            RestartCount = RestartCount + 1,
+            LastRestartTime = DateTime.UtcNow,
+            HasExited = false,
+            ExitCode = 0
         };
     }
 }
