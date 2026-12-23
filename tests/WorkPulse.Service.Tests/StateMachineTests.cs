@@ -509,5 +509,181 @@ public sealed class StateMachineTests
         Assert.Equal(clock.Now.AddMinutes(1), transition.Start);
         Assert.Equal(normalTimestamp, transition.End);
     }
+
+    /// <summary>
+    /// Agent event during SleepHibernate: ignored, state unchanged.
+    /// </summary>
+    [Fact]
+    public void AgentEvent_DuringSleepHibernate_Ignored()
+    {
+        var writer = new MockJsonLStateWriter();
+        var clock = new FakeClock(new DateTimeOffset(2026, 12, 21, 8, 0, 0, TimeSpan.FromHours(7)));
+        var logger = new CapturingTestLogger();
+        var machine = new WorkPulse.Service.StateMachine(writer, clock, logger);
+        machine.StartBootLoginScreen();
+        machine.OnUserLogon(clock.Now);
+        machine.ApplyAgentEvent(clock.Now.AddMinutes(1), ComputerState.ActiveApp, "chrome.exe", "Chrome");
+
+        var sleepTime = clock.Now.AddMinutes(5);
+        machine.OnSystemSleep(sleepTime);
+
+        var transitionCountBefore = writer.Transitions.Count;
+
+        var eventTime = sleepTime.AddMinutes(2);
+        var result = machine.ApplyAgentEvent(eventTime, ComputerState.DesktopIdle, "SYSTEM", "Idle");
+        Assert.False(result.Applied);
+        Assert.Equal("sleep_hibernate", result.IgnoreReason);
+
+        Assert.Equal(transitionCountBefore, writer.Transitions.Count);
+        Assert.Equal(ComputerState.SleepHibernate, machine.GetCurrentStateForTest());
+    }
+
+    /// <summary>
+    /// Sleep → immediate lock → wake → unlock: sleep_hibernate penuh, locked, lalu ActiveApp.
+    /// </summary>
+    [Fact]
+    public void Sleep_ThenImmediateLock_ThenWake_ThenUnlock_RecordsFullSleepThenLocked()
+    {
+        var writer = new MockJsonLStateWriter();
+        var clock = new FakeClock(new DateTimeOffset(2026, 12, 21, 8, 0, 0, TimeSpan.FromHours(7)));
+        var logger = new CapturingTestLogger();
+        var machine = new WorkPulse.Service.StateMachine(writer, clock, logger);
+        machine.StartBootLoginScreen();
+        machine.OnUserLogon(clock.Now);
+        machine.ApplyAgentEvent(clock.Now.AddMinutes(1), ComputerState.ActiveApp, "chrome.exe", "Chrome");
+
+        var sleepTime = clock.Now.AddMinutes(5);
+        machine.OnSystemSleep(sleepTime);
+        var lockTime = sleepTime.AddMilliseconds(4);
+        machine.OnScreenLocked(lockTime);
+        var wakeTime = sleepTime.AddSeconds(35);
+        machine.OnSystemWake(wakeTime);
+        var unlockTime = wakeTime.AddSeconds(7);
+        machine.OnScreenUnlocked(unlockTime);
+
+        var sleepTrans = writer.Transitions.Where(t => t.State == ComputerState.SleepHibernate).ToList();
+        Assert.Single(sleepTrans);
+        Assert.Equal(sleepTime, sleepTrans[0].Start);
+        Assert.Equal(wakeTime, sleepTrans[0].End);
+        Assert.Equal(35, sleepTrans[0].Dur);
+
+        var lockedTrans = writer.Transitions.Where(t => t.State == ComputerState.Locked).ToList();
+        Assert.Single(lockedTrans);
+        Assert.Equal(wakeTime, lockedTrans[0].Start);
+        Assert.Equal(unlockTime, lockedTrans[0].End);
+        Assert.Equal(7, lockedTrans[0].Dur);
+
+        Assert.Equal(ComputerState.ActiveApp, machine.GetCurrentStateForTest());
+    }
+
+    /// <summary>
+    /// Sleep without lock → wake: restore ActiveApp.
+    /// </summary>
+    [Fact]
+    public void Sleep_WithoutLock_ThenWake_RestoresPreviousState()
+    {
+        var writer = new MockJsonLStateWriter();
+        var clock = new FakeClock(new DateTimeOffset(2026, 12, 21, 8, 0, 0, TimeSpan.FromHours(7)));
+        var logger = new CapturingTestLogger();
+        var machine = new WorkPulse.Service.StateMachine(writer, clock, logger);
+        machine.StartBootLoginScreen();
+        machine.OnUserLogon(clock.Now);
+        machine.ApplyAgentEvent(clock.Now.AddMinutes(1), ComputerState.ActiveApp, "chrome.exe", "Chrome");
+
+        var sleepTime = clock.Now.AddMinutes(5);
+        machine.OnSystemSleep(sleepTime);
+        var wakeTime = sleepTime.AddMinutes(10);
+        machine.OnSystemWake(wakeTime);
+
+        Assert.Single(writer.Transitions.Where(t => t.State == ComputerState.SleepHibernate));
+        Assert.Equal(ComputerState.ActiveApp, machine.GetCurrentStateForTest());
+    }
+
+    /// <summary>
+    /// Lock → unlock without sleep: normal behavior (regresi).
+    /// </summary>
+    [Fact]
+    public void Lock_ThenUnlock_WithoutSleep_NormalBehavior()
+    {
+        var writer = new MockJsonLStateWriter();
+        var clock = new FakeClock(new DateTimeOffset(2026, 12, 21, 8, 0, 0, TimeSpan.FromHours(7)));
+        var logger = new CapturingTestLogger();
+        var machine = new WorkPulse.Service.StateMachine(writer, clock, logger);
+        machine.StartBootLoginScreen();
+        machine.OnUserLogon(clock.Now);
+        machine.ApplyAgentEvent(clock.Now.AddMinutes(1), ComputerState.ActiveApp, "chrome.exe", "Chrome");
+
+        var lockTime = clock.Now.AddMinutes(5);
+        machine.OnScreenLocked(lockTime);
+        var unlockTime = lockTime.AddMinutes(3);
+        machine.OnScreenUnlocked(unlockTime);
+
+        var lockedTrans = writer.Transitions.Where(t => t.State == ComputerState.Locked).ToList();
+        Assert.Single(lockedTrans);
+        Assert.Equal(lockTime, lockedTrans[0].Start);
+        Assert.Equal(unlockTime, lockedTrans[0].End);
+        Assert.Equal(ComputerState.ActiveApp, machine.GetCurrentStateForTest());
+    }
+
+    /// <summary>
+    /// Shutdown cancellation: activity after ≥5 detik grace period resets timeline,
+    /// dan shutdown kedua dapat menulis marker lagi (idempotent reset).
+    /// Test ini HARUS GAGAL di kode sekarang (early return memblokir shutdown kedua)
+    /// dan LOLOS setelah perbaikan.
+    /// </summary>
+    [Fact]
+    public async Task Shutdown_Cancelled_ThenActivity_RecoversTimeline()
+    {
+        var writer = new MockJsonLStateWriter();
+        var clock = new FakeClock(new DateTimeOffset(2026, 12, 21, 8, 0, 0, TimeSpan.FromHours(7)));
+        var logger = new CapturingTestLogger();
+        var machine = new WorkPulse.Service.StateMachine(writer, clock, logger);
+        machine.StartBootLoginScreen();
+        machine.OnUserLogon(clock.Now);
+        machine.ApplyAgentEvent(clock.Now.AddMinutes(1), ComputerState.ActiveApp, "chrome.exe", "Chrome");
+
+        var shutdownTime = clock.Now.AddMinutes(10);
+        await machine.OnSystemShutdownAsync(shutdownTime);
+        Assert.True(writer.Transitions.Any(t => t.State == ComputerState.Shutdown));
+        var shutdownMarkerCount1 = writer.Transitions.Count(t => t.State == ComputerState.Shutdown);
+        Assert.Equal(1, shutdownMarkerCount1);
+
+        // Simulate shutdown cancelled: activity resumes after grace period ≥ 5 detik
+        var activityTime = shutdownTime.AddMinutes(6);
+        var result = machine.ApplyAgentEvent(activityTime, ComputerState.ActiveApp, "notepad.exe", "Notepad");
+        Assert.True(result.Applied);
+        Assert.Equal(ComputerState.ActiveApp, machine.GetCurrentStateForTest());
+        Assert.Equal(activityTime, machine.GetStateStartForTest());
+
+        // Shutdown kedua harus dapat menulis marker lagi (karena _shutdownWritten di-reset)
+        var shutdownTime2 = activityTime.AddMinutes(2);
+        await machine.OnSystemShutdownAsync(shutdownTime2);
+        var shutdownMarkerCount2 = writer.Transitions.Count(t => t.State == ComputerState.Shutdown);
+        Assert.Equal(2, shutdownMarkerCount2);
+    }
+
+    /// <summary>
+    /// Shutdown idempotent: memanggil OnSystemShutdownAsync dua kali tanpa aktivitas
+    /// di antara → hanya satu marker shutdown yang ditulis (_shutdownWritten mencegah duplikat).
+    /// </summary>
+    [Fact]
+    public async Task Shutdown_TwiceWithoutActivity_OnlyOneMarkerWritten()
+    {
+        var writer = new MockJsonLStateWriter();
+        var clock = new FakeClock(new DateTimeOffset(2026, 12, 21, 8, 0, 0, TimeSpan.FromHours(7)));
+        var logger = new CapturingTestLogger();
+        var machine = new WorkPulse.Service.StateMachine(writer, clock, logger);
+        machine.StartBootLoginScreen();
+        machine.OnUserLogon(clock.Now);
+
+        var shutdownTime1 = clock.Now.AddMinutes(10);
+        await machine.OnSystemShutdownAsync(shutdownTime1);
+        Assert.Equal(1, writer.Transitions.Count(t => t.State == ComputerState.Shutdown));
+
+        // Shutdown kedua tanpa aktivitas di antara → tidak boleh menulis marker baru
+        var shutdownTime2 = clock.Now.AddMinutes(11);
+        await machine.OnSystemShutdownAsync(shutdownTime2);
+        Assert.Equal(1, writer.Transitions.Count(t => t.State == ComputerState.Shutdown));
+    }
 }
 }

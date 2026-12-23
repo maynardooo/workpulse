@@ -115,10 +115,17 @@ public sealed class StateTransitionSender : IAsyncDisposable
     {
         public bool Success { get; init; }
         public bool IsInvalidSequence { get; init; }
+        public bool IsExplicitlyRejected { get; init; }
         public string? ErrorMessage { get; init; }
         
         public static SendResult Ok { get; } = new() { Success = true };
         public static SendResult ForInvalidSequence(string? message = null) => new() { Success = false, IsInvalidSequence = true, ErrorMessage = message };
+        public static SendResult ForExplicitRejection(string? errorCode, string? errorMessage) => new()
+        {
+            Success = false,
+            IsExplicitlyRejected = true,
+            ErrorMessage = errorMessage
+        };
         public static SendResult ForFailure(string? message) => new() { Success = false, ErrorMessage = message };
     }
 
@@ -218,6 +225,12 @@ public sealed class StateTransitionSender : IAsyncDisposable
                 Interlocked.Exchange(ref _sequence, 0);
                 await DisconnectInternalAsync().ConfigureAwait(false);
                 return SendResult.ForInvalidSequence(response.ErrorMessage);
+            }
+            if (response?.ErrorCode?.StartsWith("ignored_") == true)
+            {
+                // Service secara eksplisit menolak event (guard locked, stale timestamp, sleep_hibernate)
+                // Data ini tidak valid untuk timeline Service — jangan masukkan antrean offline.
+                return SendResult.ForExplicitRejection(response.ErrorCode, response.ErrorMessage);
             }
             return SendResult.ForFailure(response?.ErrorMessage);
         }

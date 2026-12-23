@@ -71,7 +71,8 @@ try
 
     Log.Information("WorkPulse Agent: memulai loop state-transition ke Service.");
 
-    var observationTask = ObservationLoopAsync(collector, sender, cts.Token);
+    var queue = new TransitionQueue();
+    var observationTask = ObservationLoopAsync(collector, sender, queue, cts.Token);
     await observationTask.ConfigureAwait(false);
 
     Log.Information("WorkPulse Agent berhenti normal.");
@@ -100,11 +101,36 @@ finally
 async Task ObservationLoopAsync(
     WindowsMonitoringCollector collector,
     StateTransitionSender sender,
+    TransitionQueue queue,
     CancellationToken cancellationToken)
 {
     Log.Information("ObservationLoop: mencoba koneksi ke Service pipe.");
     await sender.ConnectAsync(cancellationToken).ConfigureAwait(false);
     Log.Information("ObservationLoop: terhubung ke Service pipe, memulai loop state-transition.");
+
+    // Replay antrean offline setelah koneksi terhubung
+    if (queue.HasItems())
+    {
+        var queued = queue.DequeueAll();
+        Log.Information("ObservationLoop: replay {Count} transisi dari antrean offline.", queued.Count);
+        foreach (var t in queued)
+        {
+            var transitionEvent = new StateTransitionEvent
+            {
+                Timestamp = t.End,
+                State = t.State,
+                App = t.App,
+                Title = t.Title
+            };
+            var replayResult = await sender.SendStateTransitionAsync(transitionEvent, cancellationToken).ConfigureAwait(false);
+            if (!replayResult.Success && !replayResult.IsExplicitlyRejected)
+            {
+                // Jika replay juga gagal (bukan penolakan eksplisit), masukkan kembali ke antrean
+                queue.Enqueue(t);
+                break;
+            }
+        }
+    }
 
     ComputerState? lastReportedState = null;
     string lastReportedApp = "";
@@ -226,10 +252,28 @@ async Task ObservationLoopAsync(
                 }
                 else
                 {
-                    Log.Warning(
-                        "ObservationLoop: gagal kirim transisi (attempt akan coba lagi): {Error}",
-                        sendResult.ErrorMessage);
-                    // Don't update lastReported* - will retry on next iteration
+                    if (sendResult.IsExplicitlyRejected)
+                    {
+                        Log.Warning(
+                            "ObservationLoop: transisi ditolak Service (alasan={Error}), tidak masuk antrean.",
+                            sendResult.ErrorMessage);
+                        // Update lastReported* agar tidak mencoba ulang event yang sama
+                        lastReportedState = reportState.Value;
+                        lastReportedApp = reportApp ?? "";
+                        lastReportedTitle = reportTitle ?? "";
+                    }
+                    else
+                    {
+                        Log.Warning(
+                            "ObservationLoop: gagal kirim transisi (masuk antrean offline): {Error}",
+                            sendResult.ErrorMessage);
+                        // Enqueue untuk dikirim ulang saat pipe tersambung
+                        var enqueueTransition = StateTransition.Create(
+                            eventTimestamp, now,
+                            reportState.Value, reportApp ?? "", reportTitle ?? "");
+                        queue.Enqueue(enqueueTransition);
+                    }
+                    // Don't update lastReported* for transport failures - will retry on next iteration
                 }
             }
             lastIterationCompletedUtc = DateTimeOffset.UtcNow;

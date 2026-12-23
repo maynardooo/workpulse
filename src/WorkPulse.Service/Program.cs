@@ -59,6 +59,7 @@ try
     });
     builder.Services.AddSingleton<StateMachine>();
     builder.Services.AddSingleton<IStateTransitionHandler>(sp => sp.GetRequiredService<StateMachine>());
+    builder.Services.AddSingleton<ShutdownEventLogFallback>();
 
     builder.Services.AddSingleton<MonotonicSequenceValidator>();
     // Aplikasi ini khusus Windows; tipe di bawah hanya tersedia di Windows.

@@ -41,6 +41,8 @@ public sealed class ForegroundDebouncerTests
         Assert.Equal(ComputerState.ActiveApp, r2.Value.State);
         Assert.Equal(Chrome, r2.Value.App);
         Assert.Equal("Document", r2.Value.Title);
+        // ChangeTime harus sama dengan first-seen time (T0)
+        Assert.Equal(T0, r2.Value.ChangeTime);
     }
 
     /// <summary>
@@ -68,6 +70,8 @@ public sealed class ForegroundDebouncerTests
         Assert.NotNull(r2);
         Assert.Equal(ComputerState.ActiveApp, r2.Value.State);
         Assert.Equal(Chrome, r2.Value.App);
+        // ChangeTime harus first-seen time (T0 + 1 menit)
+        Assert.Equal(T0.AddMinutes(1), r2.Value.ChangeTime);
     }
 
     /// <summary>
@@ -129,5 +133,93 @@ public sealed class ForegroundDebouncerTests
         // Tick 5: masih Chrome, tidak ada transisi baru
         var r5 = d.Process(ComputerState.ActiveApp, Chrome, "Document", T0.AddSeconds(5));
         Assert.Null(r5);
+    }
+
+    /// <summary>
+    /// Kasus 6: Commit-on-switch - ganti app sebelum 2 detik tapi hold ≥0.5s
+    /// harus flush app lama dengan ChangeTime-nya.
+    /// </summary>
+    [Fact]
+    public void CommitOnSwitch_FlushesOldAppWithFirstSeenTime()
+    {
+        var d = new ForegroundDebouncer();
+        var t0 = T0;
+
+        // Tick 0: Chrome muncul
+        var r0 = d.Process(ComputerState.ActiveApp, Chrome, "Doc1", t0);
+        Assert.Null(r0);
+
+        // Tick 1 (1 detik kemudian): ganti ke Notepad (hold 1 detik ≥ 0.5s)
+        // Harus flush Chrome dengan ChangeTime = t0
+        var r1 = d.Process(ComputerState.ActiveApp, Notepad, "Doc2", t0.AddSeconds(1));
+        Assert.NotNull(r1);
+        Assert.Equal(Chrome, r1.Value.App);
+        Assert.Equal("Doc1", r1.Value.Title);
+        Assert.Equal(t0, r1.Value.ChangeTime); // first-seen time
+
+        // Notepad baru mulai tracking, belum 2 detik -> belum terkirim
+        var r2 = d.Process(ComputerState.ActiveApp, Notepad, "Doc2", t0.AddSeconds(1.5));
+        Assert.Null(r2);
+
+        // Notepad pertama terlihat t0+1s, debounce matang t0+3s
+        var r3 = d.Process(ComputerState.ActiveApp, Notepad, "Doc2", t0.AddSeconds(3));
+        Assert.NotNull(r3);
+        Assert.Equal(Notepad, r3.Value.App);
+        Assert.Equal(t0.AddSeconds(1), r3.Value.ChangeTime);
+    }
+
+    /// <summary>
+    /// Kasus 7: Ganti app terlalu cepat (< 0.5s) tidak commit-on-switch.
+    /// </summary>
+    [Fact]
+    public void RapidSwitch_BelowMinHold_DoesNotCommit()
+    {
+        var d = new ForegroundDebouncer();
+        var t0 = T0;
+
+        // Tick 0: Chrome
+        var r0 = d.Process(ComputerState.ActiveApp, Chrome, "Doc1", t0);
+        Assert.Null(r0);
+
+        // Tick 0.3s: Notepad (hold < 0.5s)
+        var r1 = d.Process(ComputerState.ActiveApp, Notepad, "Doc2", t0.AddSeconds(0.3));
+        Assert.Null(r1); // tidak commit-on-switch
+
+        // Tick 1.0s: Calculator (Notepad hold 0.7s ≥ 0.5s -> commit Notepad)
+        var r2 = d.Process(ComputerState.ActiveApp, Calculator, "Doc3", t0.AddSeconds(1.0));
+        Assert.NotNull(r2);
+        Assert.Equal(Notepad, r2.Value.App);
+        Assert.Equal(t0.AddSeconds(0.3), r2.Value.ChangeTime); // Notepad first-seen
+
+        // Calculator pertama terlihat t0+1.0s, debounce matang t0+3.0s
+        var r3 = d.Process(ComputerState.ActiveApp, Calculator, "Doc3", t0.AddSeconds(3.0));
+        Assert.NotNull(r3);
+        Assert.Equal(Calculator, r3.Value.App);
+        Assert.Equal(t0.AddSeconds(1.0), r3.Value.ChangeTime);
+    }
+
+    /// <summary>
+    /// Kasus 8: Perubahan title pada app yang sama tidak mereset debounce app.
+    /// </summary>
+    [Fact]
+    public void TitleChange_SameApp_DoesNotResetDebounce()
+    {
+        var d = new ForegroundDebouncer();
+        var t0 = T0;
+
+        // Tick 0: Chrome dengan title "Doc1"
+        var r0 = d.Process(ComputerState.ActiveApp, Chrome, "Doc1", t0);
+        Assert.Null(r0);
+
+        // Tick 1s: Chrome dengan title "Doc2" (title berubah, app sama)
+        var r1 = d.Process(ComputerState.ActiveApp, Chrome, "Doc2", t0.AddSeconds(1));
+        Assert.Null(r1); // debounce tidak reset
+
+        // Tick 2s: debounce matang, title terbaru "Doc2" dikirim
+        var r2 = d.Process(ComputerState.ActiveApp, Chrome, "Doc2", t0.AddSeconds(2));
+        Assert.NotNull(r2);
+        Assert.Equal(Chrome, r2.Value.App);
+        Assert.Equal("Doc2", r2.Value.Title);
+        Assert.Equal(t0, r2.Value.ChangeTime); // first-seen tetap t0
     }
 }

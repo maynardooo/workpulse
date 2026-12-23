@@ -10,11 +10,11 @@ public sealed record AgentProcessInfo
     public required DateTime StartTime { get; init; }
     public int RestartCount { get; init; }
     public DateTime LastRestartTime { get; init; }
-    public nint ProcessHandle { get; init; }
+    public SafeProcessHandle ProcessHandle { get; init; }
     public bool HasExited { get; set; }
     public int ExitCode { get; set; }
 
-    public static AgentProcessInfo Create(int processId, int sessionId, string userSid, nint processHandle)
+    public static AgentProcessInfo Create(int processId, int sessionId, string userSid, SafeProcessHandle processHandle)
     {
         return new AgentProcessInfo
         {
@@ -30,7 +30,7 @@ public sealed record AgentProcessInfo
         };
     }
 
-    public AgentProcessInfo WithRestart(int newProcessId, nint newProcessHandle)
+    public AgentProcessInfo WithRestart(int newProcessId, SafeProcessHandle newProcessHandle)
     {
         return this with
         {

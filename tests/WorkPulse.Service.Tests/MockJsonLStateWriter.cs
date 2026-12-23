@@ -23,5 +23,11 @@ public sealed class MockJsonLStateWriter : IJsonLStateWriter
         return Task.CompletedTask;
     }
 
+    public Task WriteTransitionsAsync(IReadOnlyList<StateTransition> transitions, CancellationToken cancellationToken = default)
+    {
+        lock (_lock) { _transitions.AddRange(transitions); }
+        return Task.CompletedTask;
+    }
+
     public void Dispose() { }
 }

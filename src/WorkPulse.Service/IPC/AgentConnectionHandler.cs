@@ -108,10 +108,27 @@ public sealed class AgentConnectionHandler
 
                 if (message.TransitionEvent is null)
                     throw new ArgumentException("transition_event wajib diisi untuk tipe state_transition.");
-                await _stateTransitionHandler.HandleAsync(message.TransitionEvent, cancellationToken).ConfigureAwait(false);
-                _logger.LogInformation("Transisi state diterima dari {ClientId}, session_id={SessionId}, state={State}, app={App}",
-                    clientId, message.SessionId, message.TransitionEvent.State, message.TransitionEvent.App);
-                return new AgentResponse { ProtocolVersion = 1, Type = "ack", SessionId = message.SessionId, Accepted = true };
+                var result = await _stateTransitionHandler.HandleAsync(message.TransitionEvent, cancellationToken).ConfigureAwait(false);
+                if (result.Applied)
+                {
+                    _logger.LogInformation("Transisi state diterima dari {ClientId}, session_id={SessionId}, state={State}, app={App}",
+                        clientId, message.SessionId, message.TransitionEvent.State, message.TransitionEvent.App);
+                    return new AgentResponse { ProtocolVersion = 1, Type = "ack", SessionId = message.SessionId, Accepted = true };
+                }
+                else
+                {
+                    _logger.LogWarning("Transisi state ditolak Service dari {ClientId}, session_id={SessionId}, state={State}, app={App}, alasan={IgnoreReason}, code={ErrorCode}",
+                        clientId, message.SessionId, message.TransitionEvent.State, message.TransitionEvent.App, result.IgnoreReason, result.ErrorCode);
+                    return new AgentResponse
+                    {
+                        ProtocolVersion = 1,
+                        Type = "error",
+                        SessionId = message.SessionId,
+                        Accepted = false,
+                        ErrorCode = result.ErrorCode,
+                        ErrorMessage = result.IgnoreReason
+                    };
+                }
             case "heartbeat":
                 if (!TryValidateSequence(message.SessionId, message.MonotonicSequence, out var heartbeatError))
                 {

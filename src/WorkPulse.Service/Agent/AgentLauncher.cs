@@ -1,10 +1,13 @@
 using System.Diagnostics;
+using System.IO.Pipes;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Security.Principal;
+using System.Text.Json;
 using System.Threading;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using WorkPulse.Core.Serialization;
 using WorkPulse.Service.Configuration;
 using WorkPulse.Service.Session;
 
@@ -34,8 +37,6 @@ public sealed class AgentLauncher : IAgentLauncher
     private const int CREATE_NEW_PROCESS_GROUP = 0x00000200;
 
     private const int SECURITY_MANDATORY_MEDIUM_RID = 0x00002000;
-
-    private const uint CTRL_SHUTDOWN_EVENT = 0x0006;
 
     private const int PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
     private const int PROCESS_TERMINATE = 0x0001;
@@ -86,10 +87,6 @@ public sealed class AgentLauncher : IAgentLauncher
         int ImpersonationLevel,
         int TokenType,
         out nint phNewToken);
-
-    [DllImport("kernel32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool GenerateConsoleCtrlEvent(uint dwCtrlEvent, uint dwProcessGroupId);
 
     [DllImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
@@ -204,38 +201,6 @@ public sealed class AgentLauncher : IAgentLauncher
         public int SidAttributes;
     }
 
-    // SafeHandle for process/thread handles
-    private sealed class SafeProcessHandle : SafeHandle
-    {
-        public SafeProcessHandle() : base(nint.Zero, true) { }
-        public SafeProcessHandle(nint handle) : base(handle, true) { }
-        public override bool IsInvalid => handle == nint.Zero || handle == (nint)(-1);
-        protected override bool ReleaseHandle() => CloseHandle(handle);
-    }
-
-    private sealed class SafeTokenHandle : SafeHandle
-    {
-        public SafeTokenHandle() : base(nint.Zero, true) { }
-        public SafeTokenHandle(nint handle) : base(handle, true) { }
-        public override bool IsInvalid => handle == nint.Zero;
-        protected override bool ReleaseHandle() => CloseHandle(handle);
-    }
-
-    private sealed class SafeEnvironmentBlockHandle : SafeHandle
-    {
-        public SafeEnvironmentBlockHandle() : base(nint.Zero, true) { }
-        public SafeEnvironmentBlockHandle(nint handle) : base(handle, true) { }
-        public override bool IsInvalid => handle == nint.Zero;
-        protected override bool ReleaseHandle()
-        {
-            if (handle != nint.Zero)
-            {
-                DestroyEnvironmentBlock(handle);
-            }
-            return true;
-        }
-    }
-
     public AgentLauncher(
         ILogger<AgentLauncher> logger,
         IOptions<ServiceOptions> serviceOptions,
@@ -285,8 +250,9 @@ public sealed class AgentLauncher : IAgentLauncher
                 primaryToken.DangerousGetHandle(), cmdLine, workingDir,
                 envBlock.DangerousGetHandle(), ref si);
 
+            var processHandle = new SafeProcessHandle(pi.hProcess);
             var info = AgentProcessInfo.Create(pi.dwProcessId, sessionInfo.SessionId,
-                sessionInfo.UserSid, pi.hProcess);
+                sessionInfo.UserSid, processHandle);
 
             _logger.LogInformation("Agent berhasil diluncurkan (PID: {Pid}) untuk {UserName}",
                 pi.dwProcessId, sessionInfo.UserName);
@@ -320,9 +286,9 @@ public sealed class AgentLauncher : IAgentLauncher
     {
         ArgumentNullException.ThrowIfNull(processInfo);
 
-        if (processInfo.ProcessHandle == nint.Zero)
+        if (processInfo.ProcessHandle is null || processInfo.ProcessHandle.IsInvalid || processInfo.ProcessHandle.IsClosed)
         {
-            _logger.LogWarning("StopAgentAsync dipanggil dengan handle proses nol untuk PID {Pid}",
+            _logger.LogWarning("StopAgentAsync dipanggil dengan handle proses nol/terdispose untuk PID {Pid}",
                 processInfo.ProcessId);
             return false;
         }
@@ -334,29 +300,33 @@ public sealed class AgentLauncher : IAgentLauncher
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            var success = GenerateConsoleCtrlEvent(CTRL_SHUTDOWN_EVENT, (uint)processInfo.ProcessId);
+            // Try graceful shutdown via named pipe first
+            // Agent is connected to pipe named "WorkPulse.Agent.{SessionId}"
+            var pipeName = $"WorkPulse.Agent.{processInfo.SessionId}";
+            var shutdownSent = await SendShutdownViaPipeAsync(pipeName, processInfo.ProcessId, cancellationToken);
 
-            if (!success)
+            if (!shutdownSent)
             {
-                var error = Marshal.GetLastWin32Error();
-                _logger.LogWarning("GenerateConsoleCtrlEvent gagal untuk PID {Pid} (Error: {Error}). Akan mencoba TerminateProcess.",
-                    processInfo.ProcessId, error);
+                _logger.LogWarning("Pipe shutdown gagal untuk PID {Pid}, mencoba TerminateProcess sebagai fallback.",
+                    processInfo.ProcessId);
             }
             else
             {
-                _logger.LogDebug("CTRL_SHUTDOWN_EVENT terkirim ke PID {Pid}", processInfo.ProcessId);
+                _logger.LogDebug("Shutdown command terkirim via pipe ke PID {Pid}", processInfo.ProcessId);
             }
 
             var timeoutMs = 10000;
-            var waitResult = WaitForSingleObject(processInfo.ProcessHandle, (uint)timeoutMs);
+            var processHandle = processInfo.ProcessHandle.DangerousGetHandle();
+            var waitResult = WaitForSingleObject(processHandle, (uint)timeoutMs);
 
             if (waitResult == 0)
             {
-                GetExitCodeProcess(processInfo.ProcessHandle, out var exitCode);
+                GetExitCodeProcess(processHandle, out var exitCode);
                 processInfo.HasExited = true;
                 processInfo.ExitCode = (int)exitCode;
                 _logger.LogInformation("Agent (PID: {Pid}) keluar graceful dengan kode {ExitCode}",
                     processInfo.ProcessId, exitCode);
+                processInfo.ProcessHandle.Dispose();
                 return true;
             }
             else if (waitResult == 0x00000102)
@@ -371,14 +341,15 @@ public sealed class AgentLauncher : IAgentLauncher
                     processInfo.ProcessId, error);
             }
 
-            if (TerminateProcess(processInfo.ProcessHandle, 0xFFFFFFFF))
+            if (TerminateProcess(processHandle, 0xFFFFFFFF))
             {
-                WaitForSingleObject(processInfo.ProcessHandle, 1000);
-                GetExitCodeProcess(processInfo.ProcessHandle, out var exitCode);
+                WaitForSingleObject(processHandle, 1000);
+                GetExitCodeProcess(processHandle, out var exitCode);
                 processInfo.HasExited = true;
                 processInfo.ExitCode = (int)exitCode;
                 _logger.LogWarning("Agent (PID: {Pid}) dipaksa terminasi dengan kode {ExitCode}",
                     processInfo.ProcessId, exitCode);
+                processInfo.ProcessHandle.Dispose();
                 return false;
             }
             else
@@ -405,13 +376,14 @@ public sealed class AgentLauncher : IAgentLauncher
     {
         ArgumentNullException.ThrowIfNull(processInfo);
 
-        if (processInfo.ProcessHandle == nint.Zero)
+        if (processInfo.ProcessHandle is null || processInfo.ProcessHandle.IsInvalid || processInfo.ProcessHandle.IsClosed)
             return false;
 
         if (processInfo.HasExited)
             return false;
 
-        if (GetExitCodeProcess(processInfo.ProcessHandle, out var exitCode))
+        var handle = processInfo.ProcessHandle.DangerousGetHandle();
+        if (GetExitCodeProcess(handle, out var exitCode))
         {
             if (exitCode == 259) // STILL_ACTIVE
                 return true;
@@ -520,6 +492,7 @@ public sealed class AgentLauncher : IAgentLauncher
 
         if (!string.IsNullOrWhiteSpace(args))
         {
+            // Fix: Replace {SID} with actual SID, NOT empty string
             args = args.Replace("{SID}", userSid, StringComparison.OrdinalIgnoreCase);
             return "\"" + exeName + "\" " + args;
         }
@@ -603,8 +576,8 @@ public sealed class AgentLauncher : IAgentLauncher
         var fullCmdLine = "\"" + resolvedExePath + "\"";
         if (!string.IsNullOrWhiteSpace(_launchOptions.ExtraArgs))
         {
-            fullCmdLine += " " + _launchOptions.ExtraArgs.Replace("{SID}", "",
-                StringComparison.OrdinalIgnoreCase).Trim();
+            // Fix: Replace {SID} with actual SID from commandLine parameter
+            fullCmdLine += " " + commandLine.Trim();
         }
 
         if (!CreateProcessAsUser(
@@ -652,4 +625,115 @@ public sealed class AgentLauncher : IAgentLauncher
             return AppContext.BaseDirectory;
         return Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, path));
     }
+
+    /// <summary>
+    /// Kirim perintah shutdown ke Agent via Named Pipe.
+    /// Protocol: JSON {type: "shutdown", protocol_version: 1, session_id: "..."}
+    /// Returns true jika berhasil terkirim dan ack diterima.
+    /// </summary>
+    private async Task<bool> SendShutdownViaPipeAsync(string pipeName, int processId, CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var pipeClient = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
+            await pipeClient.ConnectAsync(2000, cancellationToken).ConfigureAwait(false);
+
+            var shutdownMsg = new
+            {
+                protocol_version = 1,
+                type = "shutdown",
+                session_id = processId.ToString()
+            };
+
+            var payload = JsonSerializer.SerializeToUtf8Bytes(shutdownMsg, 
+                WorkPulse.Core.Serialization.AgentProtocolJsonOptions.Options);
+
+            // Write with length prefix (4 bytes little-endian)
+            var lengthBytes = BitConverter.GetBytes(payload.Length);
+            await pipeClient.WriteAsync(lengthBytes, cancellationToken).ConfigureAwait(false);
+            await pipeClient.WriteAsync(payload, cancellationToken).ConfigureAwait(false);
+            await pipeClient.FlushAsync(cancellationToken).ConfigureAwait(false);
+
+            // Read response
+            var lengthBuf = new byte[4];
+            var read = await pipeClient.ReadAsync(lengthBuf, cancellationToken).ConfigureAwait(false);
+            if (read != 4) return false;
+
+            var respLength = BitConverter.ToInt32(lengthBuf, 0);
+            if (respLength <= 0 || respLength > 1024 * 1024) return false;
+
+            var respBuf = new byte[respLength];
+            read = await pipeClient.ReadAsync(respBuf, cancellationToken).ConfigureAwait(false);
+            if (read != respLength) return false;
+
+            var response = JsonSerializer.Deserialize<PipeShutdownResponse>(respBuf, 
+                WorkPulse.Core.Serialization.AgentProtocolJsonOptions.Options);
+            
+            return response?.Accepted == true;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "Pipe shutdown gagal untuk PID {Pid}: {Error}", processId, ex.Message);
+            return false;
+        }
+    }
+
+    private sealed record PipeShutdownResponse
+    {
+        public bool Accepted { get; init; }
+        public string? ErrorCode { get; init; }
+        public string? ErrorMessage { get; init; }
+    }
+}
+
+/// <summary>
+/// SafeHandle untuk proses Agent — memastikan handle proses ditutup deterministik
+/// saat Agent berhenti, mencegah kebocoran handle (Handle Leak).
+/// </summary>
+public sealed class SafeProcessHandle : SafeHandle
+{
+    public SafeProcessHandle() : base(nint.Zero, true) { }
+    public SafeProcessHandle(nint handle) : base(handle, true) { }
+    public override bool IsInvalid => handle == nint.Zero || handle == (nint)(-1);
+    protected override bool ReleaseHandle() => SafeHandleImports.CloseHandle(handle);
+}
+
+/// <summary>
+/// SafeHandle untuk token pengguna — memastikan token ditutup setelah peluncuran Agent.
+/// </summary>
+internal sealed class SafeTokenHandle : SafeHandle
+{
+    public SafeTokenHandle() : base(nint.Zero, true) { }
+    public SafeTokenHandle(nint handle) : base(handle, true) { }
+    public override bool IsInvalid => handle == nint.Zero;
+    protected override bool ReleaseHandle() => SafeHandleImports.CloseHandle(handle);
+}
+
+/// <summary>
+/// SafeHandle untuk environment block — memastikan blok memori dibebaskan setelah digunakan.
+/// </summary>
+internal sealed class SafeEnvironmentBlockHandle : SafeHandle
+{
+    public SafeEnvironmentBlockHandle() : base(nint.Zero, true) { }
+    public SafeEnvironmentBlockHandle(nint handle) : base(handle, true) { }
+    public override bool IsInvalid => handle == nint.Zero;
+    protected override bool ReleaseHandle()
+    {
+        if (handle != nint.Zero)
+        {
+            SafeHandleImports.DestroyEnvironmentBlock(handle);
+        }
+        return true;
+    }
+}
+
+internal static class SafeHandleImports
+{
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool CloseHandle(nint hObject);
+
+    [DllImport("userenv.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool DestroyEnvironmentBlock(nint lpEnvironment);
 }

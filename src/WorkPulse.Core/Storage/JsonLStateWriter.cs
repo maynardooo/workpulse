@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json;
 using WorkPulse.Core.Domain;
 
@@ -10,6 +11,7 @@ namespace WorkPulse.Core.Storage;
 public interface IJsonLStateWriter
 {
     Task WriteTransitionAsync(StateTransition transition, CancellationToken cancellationToken = default);
+    Task WriteTransitionsAsync(IReadOnlyList<StateTransition> transitions, CancellationToken cancellationToken = default);
     void Dispose();
 }
 
@@ -17,6 +19,7 @@ public interface IJsonLStateWriter
 /// Penulis JSONL yang append satu baris JSON per transisi state.
 /// Setiap baris di-flush segera (WriteThrough) untuk ketahanan mati listrik.
 /// Tidak ada rollover tengah malam — file harian ditulis seiring transisi terjadi.
+/// Mendukung penulisan batch atomik untuk shutdown (interval terakhir + marker shutdown).
 /// </summary>
 public sealed class JsonLStateWriter : IJsonLStateWriter, IDisposable
 {
@@ -43,24 +46,50 @@ public sealed class JsonLStateWriter : IJsonLStateWriter, IDisposable
     /// <inheritdoc />
     public async Task WriteTransitionAsync(StateTransition transition, CancellationToken cancellationToken = default)
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
+        await WriteTransitionsAsync(new[] { transition }, cancellationToken).ConfigureAwait(false);
+    }
 
-        var line = JsonSerializer.Serialize(transition, _jsonOptions);
-        var date = transition.Start.Date;
-        var path = Path.Combine(_outputDirectory, $"activity_{date:yyyy-MM-dd}.jsonl");
+    /// <inheritdoc />
+    /// <summary>
+    /// Menulis beberapa transisi secara atomik per hari (satu operasi file per hari).
+    /// Digunakan untuk shutdown: interval terakhir + marker shutdown ditulis atomik per file hari.
+    /// Mendukung batch yang melewati tengah malam dengan menulis ke file hari yang bersangkutan.
+    /// </summary>
+    public async Task WriteTransitionsAsync(IReadOnlyList<StateTransition> transitions, CancellationToken cancellationToken = default)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (transitions == null || transitions.Count == 0) return;
 
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            Directory.CreateDirectory(_outputDirectory);
-            // Append dengan WriteThrough agar data selamat saat mati listrik mendadak.
-            await using var stream = new FileStream(
-                path, FileMode.Append, FileAccess.Write, FileShare.Read,
-                4096, FileOptions.Asynchronous | FileOptions.WriteThrough);
-            var bytes = System.Text.Encoding.UTF8.GetBytes(line + "\n");
-            await stream.WriteAsync(bytes, cancellationToken).ConfigureAwait(false);
-            await stream.FlushAsync(cancellationToken).ConfigureAwait(false);
-            stream.Flush(flushToDisk: true);
+            // Kelompokkan transisi per tanggal
+            var groups = transitions
+                .GroupBy(t => t.Start.Date)
+                .OrderBy(g => g.Key)
+                .ToList();
+
+            foreach (var group in groups)
+            {
+                var date = group.Key;
+                var lines = new StringBuilder();
+                foreach (var t in group)
+                {
+                    var line = JsonSerializer.Serialize(t, _jsonOptions);
+                    lines.Append(line).Append('\n');
+                }
+
+                var path = Path.Combine(_outputDirectory, $"activity_{date:yyyy-MM-dd}.jsonl");
+
+                Directory.CreateDirectory(_outputDirectory);
+                await using var stream = new FileStream(
+                    path, FileMode.Append, FileAccess.Write, FileShare.Read,
+                    4096, FileOptions.Asynchronous | FileOptions.WriteThrough);
+                var bytes = System.Text.Encoding.UTF8.GetBytes(lines.ToString());
+                await stream.WriteAsync(bytes, cancellationToken).ConfigureAwait(false);
+                await stream.FlushAsync(cancellationToken).ConfigureAwait(false);
+                stream.Flush(flushToDisk: true);
+            }
         }
         catch (OperationCanceledException)
         {
@@ -68,8 +97,9 @@ public sealed class JsonLStateWriter : IJsonLStateWriter, IDisposable
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            throw new IOException(
-                $"Gagal menulis transisi state ke '{path}'.", ex);
+            var firstDate = transitions[0].Start.Date;
+            var path = Path.Combine(_outputDirectory, $"activity_{firstDate:yyyy-MM-dd}.jsonl");
+            throw new IOException($"Gagal menulis transisi state ke '{path}'.", ex);
         }
         finally
         {

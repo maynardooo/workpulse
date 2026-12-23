@@ -35,6 +35,7 @@ public sealed class StateMachine : IDisposable, IStateTransitionHandler
     private string _currentTitle = "";
     private ComputerState? _stateBeforeLock;
     private ComputerState? _stateBeforeSleep;
+    private bool _lockedDuringSleep;
     private bool _disposed;
     private bool _shutdownWritten;
 
@@ -88,8 +89,9 @@ public sealed class StateMachine : IDisposable, IStateTransitionHandler
     /// <summary>
     /// Terima event state dari Agent (app berubah, idle berubah, meeting berubah).
     /// Debounce 2 detik ditangani oleh Agent sebelum mengirim event ini.
+    /// Mengembalikan ApplyAgentResult yang memberi tahu apakah event diterapkan atau diabaikan.
     /// </summary>
-    public void ApplyAgentEvent(DateTimeOffset timestamp, ComputerState state, string app, string title)
+    public ApplyAgentResult ApplyAgentEvent(DateTimeOffset timestamp, ComputerState state, string app, string title)
     {
         lock (_gate)
         {
@@ -101,7 +103,47 @@ public sealed class StateMachine : IDisposable, IStateTransitionHandler
                 _logger.LogDebug(
                     "StateMachine: abaikan Agent event {State} saat session LOCKED (app={App}), timestamp={Ts:O}",
                     state, app, timestamp);
-                return;
+                return ApplyAgentResult.IgnoredLocked;
+            }
+
+            // Abaikan SEMUA event Agent saat SLEEP_HIBERNATE
+            // Hanya jalur wake (OnSystemWake) yang boleh mengakhiri SLEEP_HIBERNATE
+            if (_currentState == ComputerState.SleepHibernate)
+            {
+                _logger.LogDebug(
+                    "StateMachine: abaikan Agent event {State} saat session SLEEP_HIBERNATE (app={App}), timestamp={Ts:O}",
+                    state, app, timestamp);
+                return ApplyAgentResult.IgnoredSleepHibernate;
+            }
+
+            // Abaikan event Agent saat SHUTDOWN (kecuali recovery setelah shutdown batal)
+            if (_currentState == ComputerState.Shutdown)
+            {
+                // Shutdown cancellation recovery: jika aktivitas nyata (ActiveApp)
+                // muncul setelah grace period ≥5 detik dari _stateStart,
+                // reset _shutdownWritten dan terima event seperti biasa.
+                var gracePeriod = timestamp - _stateStart;
+                if (state == ComputerState.ActiveApp && gracePeriod.TotalSeconds >= 5)
+                {
+                    _logger.LogWarning(
+                        "StateMachine: Shutdown tampak dibatalkan; aktivitas ActiveApp pada {Ts:O} setelah grace period {GracePeriod:F1} detik. Memulihkan timeline.",
+                        timestamp, gracePeriod.TotalSeconds);
+                    _shutdownWritten = false;
+                    // Recovery: langsung set state baru, TIDAK memanggil CloseCurrent
+                    // (shutdown marker sudah tertulis, jangan tulis interval Shutdown duplikat)
+                    _currentState = state;
+                    _stateStart = timestamp;
+                    _currentApp = app;
+                    _currentTitle = title;
+                    return ApplyAgentResult.AppliedResult;
+                }
+                else
+                {
+                    _logger.LogDebug(
+                        "StateMachine: abaikan Agent event {State} saat session SHUTDOWN (app={App}), timestamp={Ts:O}",
+                        state, app, timestamp);
+                    return ApplyAgentResult.IgnoredShutdown;
+                }
             }
 
             // Temuan 5: Jika timestamp event lebih awal dari state start,
@@ -112,7 +154,7 @@ public sealed class StateMachine : IDisposable, IStateTransitionHandler
             if (timestamp < _stateStart)
             {
                 var delta = (timestamp - _stateStart).Duration();
-                
+
                 // Khusus untuk transisi pertama setelah Service start (state BootLoginScreen):
                 // Terima event tapi gunakan waktu terima (_clock.Now) sebagai timestamp transisi.
                 // Instance Service yang baru tidak tahu histori sebelum start; interval boot
@@ -125,17 +167,17 @@ public sealed class StateMachine : IDisposable, IStateTransitionHandler
                     _logger.LogInformation(
                         "StateMachine: timestamp Agent {Ts:O} lebih awal dari state start {Start:O} (delta={Delta}) pada transisi pertama (BootLoginScreen). Dijepit ke waktu terima {ClampedTs:O}.",
                         timestamp, _stateStart, delta, clampedTimestamp);
-                    
+
                     CloseCurrent(clampedTimestamp, state, app, title);
                     _currentState = state;
                     _stateStart = clampedTimestamp;
                     _currentApp = app;
                     _currentTitle = title;
-                    
+
                     _logger.LogDebug(
                         "StateMachine: Agent event {State} app={App} title={Title} pada {Ts:O} (dijepit dari {OriginalTs:O})",
                         state, app, title, clampedTimestamp, timestamp);
-                    return;
+                    return ApplyAgentResult.AppliedResult;
                 }
 
                 // Untuk state lain (bukan BootLoginScreen): tolak event basi seperti biasa
@@ -143,7 +185,7 @@ public sealed class StateMachine : IDisposable, IStateTransitionHandler
                     "StateMachine: timestamp Agent {Ts:O} lebih awal dari state start {Start:O} (delta={Delta}). state={State}, app={App}. Event diabaikan - waktu tidak konsisten.",
                     timestamp, _stateStart, delta, _currentState, _currentApp);
                 // Jangan perbarui _stateStart - hindari timeline yang rusak
-                return;
+                return ApplyAgentResult.IgnoredStaleTimestamp;
             }
 
             CloseCurrent(timestamp, state, app, title);
@@ -155,6 +197,7 @@ public sealed class StateMachine : IDisposable, IStateTransitionHandler
             _logger.LogDebug(
                 "StateMachine: Agent event {State} app={App} title={Title} pada {Ts:O}",
                 state, app, title, timestamp);
+            return ApplyAgentResult.AppliedResult;
         }
     }
 
@@ -162,21 +205,23 @@ public sealed class StateMachine : IDisposable, IStateTransitionHandler
     /// Implementasi IStateTransitionHandler: dipanggil oleh pipe handler saat
     /// Agen mengirim event transisi state.
     /// </summary>
-    public Task HandleAsync(StateTransitionEvent transitionEvent, CancellationToken cancellationToken = default)
+    public Task<ApplyAgentResult> HandleAsync(StateTransitionEvent transitionEvent, CancellationToken cancellationToken = default)
     {
-        ApplyAgentEvent(transitionEvent.Timestamp, transitionEvent.State, transitionEvent.App, transitionEvent.Title);
-        return Task.CompletedTask;
+        var result = ApplyAgentEvent(transitionEvent.Timestamp, transitionEvent.State, transitionEvent.App, transitionEvent.Title);
+        return Task.FromResult(result);
     }
 
     /// <summary>
     /// Tangani kunci layar: tutup blok terakhir, mulai LOCKED.
     /// Hanya update state kalau timestamp valid (>= _stateStart).
+    /// Jika sedang SleepHibernate, tandai lockedDuringSleep dan JANGAN menutup interval tidur.
     /// </summary>
     public void OnScreenLocked(DateTimeOffset lockTime)
     {
         lock (_gate)
         {
             if (_currentState == ComputerState.Locked) return;
+            if (_currentState == ComputerState.Shutdown) return;
 
             // Cek timestamp sebelum memanggil CloseCurrent
             if (lockTime < _stateStart)
@@ -185,6 +230,15 @@ public sealed class StateMachine : IDisposable, IStateTransitionHandler
                 _logger.LogWarning(
                     "StateMachine: timestamp lock {Ts:O} lebih awal dari state start {Start:O} (delta={Delta}). Event diabaikan - tidak mundurkan _stateStart.",
                     lockTime, _stateStart, delta);
+                return;
+            }
+
+            // Jika sedang tidur (SleepHibernate): tandai bahwa lock terjadi selama tidur
+            // JANGAN menutup interval tidur, JANGAN menimpa _stateBeforeLock
+            if (_currentState == ComputerState.SleepHibernate)
+            {
+                _lockedDuringSleep = true;
+                _logger.LogInformation("StateMachine: lock saat SLEEP_HIBERNATE — ditandai, interval tidur tidak ditutup");
                 return;
             }
 
@@ -203,6 +257,8 @@ public sealed class StateMachine : IDisposable, IStateTransitionHandler
     /// <summary>
     /// Tangani buka kunci: tutup LOCKED, kembalikan ke state sebelumnya.
     /// Hanya update state kalau timestamp valid (>= _stateStart).
+    /// Jika state LOCKED tapi _stateBeforeLock == SleepHibernate (lockedDuringSleep path),
+    /// gunakan _stateBeforeSleep sebagai previous.
     /// </summary>
     public void OnScreenUnlocked(DateTimeOffset unlockTime)
     {
@@ -216,6 +272,8 @@ public sealed class StateMachine : IDisposable, IStateTransitionHandler
                 return;
             }
 
+            if (_currentState == ComputerState.Shutdown) return;
+
             // Cek timestamp sebelum memanggil CloseCurrent
             if (unlockTime < _stateStart)
             {
@@ -226,13 +284,27 @@ public sealed class StateMachine : IDisposable, IStateTransitionHandler
                 return;
             }
 
-            var previous = _stateBeforeLock ?? ComputerState.ActiveApp;
+            // Defensif: jika _stateBeforeLock == SleepHibernate (dari lockedDuringSleep path),
+            // gunakan _stateBeforeSleep sebagai previous state
+            ComputerState previous;
+            var beforeLock = _stateBeforeLock;
+            if (beforeLock == ComputerState.SleepHibernate)
+            {
+                previous = _stateBeforeSleep ?? ComputerState.ActiveApp;
+                _logger.LogWarning("StateMachine: unlock dengan _stateBeforeLock=SleepHibernate — menggunakan _stateBeforeSleep={Previous} sebagai previous", previous);
+            }
+            else
+            {
+                previous = beforeLock ?? ComputerState.ActiveApp;
+            }
+
             CloseCurrent(unlockTime, previous, "SYSTEM", "User Unlock");
             _currentState = previous;
             _stateStart = unlockTime;
             _currentApp = "SYSTEM";
             _currentTitle = "User Unlock";
             _stateBeforeLock = null;
+            _lockedDuringSleep = false; // pastikan reset
             _logger.LogInformation("StateMachine: layar dibuka pada {Time:O}, state → {State}", unlockTime, previous);
         }
     }
@@ -246,6 +318,7 @@ public sealed class StateMachine : IDisposable, IStateTransitionHandler
         lock (_gate)
         {
             if (_currentState == ComputerState.SleepHibernate) return;
+            if (_currentState == ComputerState.Shutdown) return;
 
             if (sleepTime < _stateStart)
             {
@@ -256,6 +329,7 @@ public sealed class StateMachine : IDisposable, IStateTransitionHandler
                 return;
             }
 
+            _lockedDuringSleep = false;
             _stateBeforeSleep = _currentState;
             CloseCurrent(sleepTime, ComputerState.SleepHibernate, "SYSTEM", "System Sleep");
             _currentState = ComputerState.SleepHibernate;
@@ -269,6 +343,7 @@ public sealed class StateMachine : IDisposable, IStateTransitionHandler
     /// <summary>
     /// Tangani bangun dari tidur: tutup SLEEP_HIBERNATE, kembali ke state sebelumnya.
     /// Hanya update state kalau timestamp valid (>= _stateStart).
+    /// Jika lockedDuringSleep=true: tutup SleepHibernate dengan next=Locked, pulihkan state sebelum tidur ke _stateBeforeLock.
     /// </summary>
     public void OnSystemWake(DateTimeOffset wakeTime)
     {
@@ -291,32 +366,53 @@ public sealed class StateMachine : IDisposable, IStateTransitionHandler
                 return;
             }
 
-            var previous = _stateBeforeSleep ?? ComputerState.ActiveApp;
-            CloseCurrent(wakeTime, previous, "SYSTEM", "System Wake");
-            _currentState = previous;
-            _stateStart = wakeTime;
-            _currentApp = "SYSTEM";
-            _currentTitle = "System Wake";
-            _stateBeforeSleep = null;
-            _logger.LogInformation("StateMachine: sistem bangun pada {Time:O}, state → {State}", wakeTime, previous);
+            var beforeSleep = _stateBeforeSleep ?? ComputerState.ActiveApp;
+
+            if (_lockedDuringSleep)
+            {
+                // Lock terjadi saat tidur: tutup SleepHibernate dengan next=Locked
+                // Pulihkan state sebelum tidur ke _stateBeforeLock agar unlock bisa memulihkannya
+                _lockedDuringSleep = false;
+                CloseCurrent(wakeTime, ComputerState.Locked, "SYSTEM", "Lock Screen");
+                _stateBeforeLock = beforeSleep;
+                _currentState = ComputerState.Locked;
+                _stateStart = wakeTime;
+                _currentApp = "SYSTEM";
+                _currentTitle = "Lock Screen";
+                _stateBeforeSleep = null;
+                _logger.LogInformation("StateMachine: sistem bangun (lockedDuringSleep) pada {Time:O}, state → LOCKED (beforeSleep={BeforeSleep})", wakeTime, beforeSleep);
+            }
+            else
+            {
+                // Normal wake: tutup SleepHibernate, pulihkan state sebelum tidur
+                CloseCurrent(wakeTime, beforeSleep, "SYSTEM", "System Wake");
+                _currentState = beforeSleep;
+                _stateStart = wakeTime;
+                _currentApp = "SYSTEM";
+                _currentTitle = "System Wake";
+                _stateBeforeSleep = null;
+                _logger.LogInformation("StateMachine: sistem bangun pada {Time:O}, state → {State}", wakeTime, beforeSleep);
+            }
         }
     }
 
     /// <summary>
     /// Tangani shutdown: tutup blok terakhir, tulis SHUTDOWN, tandai selesai.
+    /// Penulisan interval terakhir + marker shutdown dilakukan secara ATOMIK (satu operasi file)
+    /// untuk mencegah hanya interval terakhir tertulis tanpa marker shutdown.
     /// </summary>
     public async Task OnSystemShutdownAsync(DateTimeOffset shutdownTime, CancellationToken cancellationToken = default)
     {
-        // Dapatkan info shutdown & tutup interval terakhir di dalam lock
+        // Dapatkan info shutdown & siapkan transisi di dalam lock
         StateTransition? lastTransition = null;
         ComputerState finalState = ComputerState.BootLoginScreen;
         string finalApp = "SYSTEM";
         string finalTitle = "";
+        List<StateTransition> transitions;
 
         lock (_gate)
         {
             if (_shutdownWritten) return;
-            _shutdownWritten = true;
 
             // Tutup interval terakhir yang sedang terbuka (dari _stateStart ke shutdownTime)
             // Ini penting: sebelum shutdown, kita harus menulis apa yang sedang aktif
@@ -342,23 +438,38 @@ public sealed class StateMachine : IDisposable, IStateTransitionHandler
                 _currentApp = "SYSTEM";
                 _currentTitle = "System Shutdown";
             }
+
+            // Bangun marker shutdown
+            var shutdownTransition = StateTransition.Create(
+                shutdownTime, shutdownTime, ComputerState.Shutdown, "SYSTEM", "System Shutdown");
+
+            // Siapkan list transisi untuk penulisan atomik
+            transitions = new List<StateTransition>();
+            if (lastTransition != null) transitions.Add(lastTransition);
+            transitions.Add(shutdownTransition);
         }
 
-        // Tulis interval terakhir jika ada (di luar lock, tidak menahan await)
-        if (lastTransition != null)
+        // Tulis SEMUA transisi (interval terakhir + marker shutdown) secara ATOMIK
+        // Gunakan CancellationToken.None agar penulisan tidak dibatalkan oleh host shutdown
+        // (penulisan ini kritis dan harus selesai)
+        try
         {
-            await _writer.WriteTransitionAsync(lastTransition, cancellationToken).ConfigureAwait(false);
-            _logger.LogInformation("StateMachine: interval terakhir ditulis sebelum SHUTDOWN: {State} {Start:O} → {End:O}",
-                finalState, lastTransition.Start, lastTransition.End);
+            await _writer.WriteTransitionsAsync(transitions, CancellationToken.None).ConfigureAwait(false);
+            
+            lock (_gate)
+            {
+                // Hanya tandai _shutdownWritten = true SETELAH penulisan berhasil
+                _shutdownWritten = true;
+            }
+
+            _logger.LogInformation("StateMachine: SHUTDOWN ditulis secara atomik pada {Time:O} (interval terakhir + marker)", shutdownTime);
         }
-
-        // Tulis marker SHUTDOWN dengan durasi 0 (penanda akhir hari)
-        var shutdownTransition = StateTransition.Create(
-            shutdownTime, shutdownTime, ComputerState.Shutdown, "SYSTEM", "System Shutdown");
-
-        await _writer.WriteTransitionAsync(shutdownTransition, cancellationToken).ConfigureAwait(false);
-
-        _logger.LogInformation("StateMachine: SHUTDOWN ditulis pada {Time:O}", shutdownTime);
+        catch (Exception ex)
+        {
+            // Jika penulisan gagal, JANGAN set _shutdownWritten agar bisa dicoba lagi
+            _logger.LogError(ex, "StateMachine: GAGAL menulis SHUTDOWN atomik pada {Time:O}: {Error}", shutdownTime, ex.Message);
+            throw;
+        }
     }
 
     /// <summary>
@@ -412,6 +523,15 @@ public sealed class StateMachine : IDisposable, IStateTransitionHandler
     /// Hanya untuk unit test: mengembalikan _stateStart saat ini.
     /// </summary>
     internal DateTimeOffset GetStateStartForTest()
+    {
+        lock (_gate) return _stateStart;
+    }
+
+    /// <summary>
+    /// Hanya untuk unit test / fallback: mengembalikan waktu terakhir state ditulis.
+    /// Digunakan oleh ShutdownEventLogFallback untuk menentukan batas waktu pencarian Event Log.
+    /// </summary>
+    internal DateTimeOffset GetLastWriteTimeForTest()
     {
         lock (_gate) return _stateStart;
     }

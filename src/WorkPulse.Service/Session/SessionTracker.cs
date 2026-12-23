@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Concurrent;
 using System.Runtime.Versioning;
+using System.Runtime.InteropServices;
 using System.Security.Principal;
 using System.Threading;
 using Microsoft.Extensions.Logging;
@@ -45,6 +46,14 @@ public sealed class SessionTracker : ISessionTracker
         _logger.LogInformation("Stopping session tracker");
         _isRunning = false;
         _window.Dispose();
+        // Close all token handles on stop
+        foreach (var s in _sessions.Values)
+        {
+            if (s.UserToken != nint.Zero)
+            {
+                try { WtsApi.CloseHandle(s.UserToken); } catch { }
+            }
+        }
         _sessions.Clear();
         _logger.LogInformation("Session tracker stopped");
         await Task.CompletedTask;
@@ -131,13 +140,82 @@ public sealed class SessionTracker : ISessionTracker
                 return;
             }
             var (userName, domainName, connectState, logonTime) = info.Value;
+            
+            // Skip sessions with empty username or non-active console state
+            if (string.IsNullOrWhiteSpace(userName) || connectState != WtsApi.WtsConnectState.WTSActive)
+            {
+                _logger.LogDebug("Skipping SessionId={SessionId}: userName='{UserName}', connectState={ConnectState}", sessionId, userName, connectState);
+                return;
+            }
+
             var fullUserName = string.IsNullOrEmpty(domainName) ? userName : $"{domainName}\\{userName}";
             var isConsole = connectState == WtsApi.WtsConnectState.WTSActive || connectState == WtsApi.WtsConnectState.WTSConnected;
-            WtsApi.WTSQueryUserToken(sessionId, out var token);
-            var session = SessionInfo.Create(sessionId, GetUserSid(fullUserName), fullUserName, WtsApi.ToSessionState(connectState), isConsole, logonTime, token);
+            
+            // Query user token
+            var hasToken = WtsApi.WTSQueryUserToken(sessionId, out var token);
+            if (!hasToken || token == nint.Zero)
+            {
+                _logger.LogWarning("WTSQueryUserToken gagal untuk SessionId={SessionId}; sesi diabaikan.", sessionId);
+                return;
+            }
+
+            // Read SID from token instead of NTAccount.Translate (deterministic, works for MSA/Entra ID)
+            // Retry with backoff: 500ms → 1s → 2s → 4s → 4s (max 5 attempts)
+            string userSid = ReadSidWithRetry(token, sessionId, fullUserName);
+
+            var session = SessionInfo.Create(sessionId, userSid, fullUserName, WtsApi.ToSessionState(connectState), isConsole, logonTime, token);
+            
+            // Close old token if exists
+            if (_sessions.TryGetValue(sessionId, out var oldSession) && oldSession.UserToken != nint.Zero)
+            {
+                try { WtsApi.CloseHandle(oldSession.UserToken); } catch { }
+            }
+            
             _sessions[sessionId] = session;
         }
         catch (Exception ex) { _logger.LogError(ex, "Failed to refresh session info for SessionId={SessionId}", sessionId); }
+    }
+
+    /// <summary>
+    /// Baca SID dari token Windows dengan retry + backoff eksponensial.
+    /// Interval: 500ms, 1s, 2s, 4s, 4s (maks 5 percobaan).
+    /// </summary>
+    private string ReadSidWithRetry(nint token, int sessionId, string fullUserName)
+    {
+        var delays = new[] { 500, 1000, 2000, 4000, 4000 };
+        
+        for (int attempt = 0; attempt < delays.Length; attempt++)
+        {
+            try
+            {
+                using var identity = new WindowsIdentity(token);
+                var sid = identity.User?.Value;
+                if (!string.IsNullOrEmpty(sid))
+                {
+                    if (attempt > 0)
+                        _logger.LogInformation("Berhasil membaca SID untuk SessionId={SessionId} pada percobaan ke-{Attempt}", sessionId, attempt + 1);
+                    return sid!;
+                }
+                throw new InvalidOperationException("WindowsIdentity.User is null or empty");
+            }
+            catch (Exception ex)
+            {
+                if (attempt == delays.Length - 1)
+                {
+                    // Last attempt failed, log error and fallback
+                    _logger.LogError(ex, "Gagal membaca SID dari token untuk SessionId={SessionId} setelah {Attempts} percobaan; fallback ke NTAccount.Translate", sessionId, delays.Length);
+                    try { return new NTAccount(fullUserName).Translate(typeof(SecurityIdentifier)).Value; }
+                    catch { return $"UNKNOWN-{fullUserName.GetHashCode()}"; }
+                }
+                
+                _logger.LogDebug("Percobaan ke-{Attempt} gagal baca SID untuk SessionId={SessionId}: {Error}. Retry dalam {Delay}ms...", 
+                    attempt + 1, sessionId, ex.Message, delays[attempt]);
+                Thread.Sleep(delays[attempt]);
+            }
+        }
+        
+        // Should never reach here, but compiler needs it
+        return $"UNKNOWN-{fullUserName.GetHashCode()}";
     }
 
     private async Task EnumerateAndCacheSessionsAsync(CancellationToken cancellationToken)

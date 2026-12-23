@@ -8,6 +8,7 @@ using WorkPulse.Service.Configuration;
 using WorkPulse.Service.IPC;
 using WorkPulse.Service.Session;
 using WorkPulse.Core.Domain;
+using WorkPulse.Core.Storage;
 
 namespace WorkPulse.Service;
 
@@ -20,6 +21,7 @@ public sealed class MonitorWorker : BackgroundService
     private readonly StateMachine _stateMachine;
     private readonly ServiceOptions _options;
     private readonly ILogger<MonitorWorker> _logger;
+    private readonly ShutdownEventLogFallback _shutdownFallback;
     private readonly ConcurrentDictionary<int, AgentProcessInfo> _agents = new();
     private CancellationToken _stoppingToken;
 
@@ -33,6 +35,7 @@ public sealed class MonitorWorker : BackgroundService
         IAgentWatchdog watchdog,
         IPipeServer pipeServer,
         StateMachine stateMachine,
+        ShutdownEventLogFallback shutdownFallback,
         IOptions<ServiceOptions> options,
         ILogger<MonitorWorker> logger)
     {
@@ -41,6 +44,7 @@ public sealed class MonitorWorker : BackgroundService
         _watchdog = watchdog ?? throw new ArgumentNullException(nameof(watchdog));
         _pipeServer = pipeServer ?? throw new ArgumentNullException(nameof(pipeServer));
         _stateMachine = stateMachine ?? throw new ArgumentNullException(nameof(stateMachine));
+        _shutdownFallback = shutdownFallback ?? throw new ArgumentNullException(nameof(shutdownFallback));
         _options = options?.Value ?? throw new ArgumentNullException(nameof(options));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
     }
@@ -61,6 +65,18 @@ public sealed class MonitorWorker : BackgroundService
             await _sessionTracker.StartAsync(stoppingToken).ConfigureAwait(false);
             _stateMachine.StartBootLoginScreen();
             await LaunchAgentsForActiveSessionsAsync(stoppingToken).ConfigureAwait(false);
+
+            // Rekonsiliasi marker shutdown yang hilang dari Event Log (fallback)
+            // Dipanggil sekali saat Service start, sebelum loop utama.
+            try
+            {
+                await _shutdownFallback.ReconcileMissingShutdownMarkerAsync(
+                    _stateMachine.GetLastWriteTimeForTest(), stoppingToken).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "ShutdownEventLogFallback gagal saat start Service; melanjutkan tanpa fallback.");
+            }
 
             while (!stoppingToken.IsCancellationRequested)
             {
