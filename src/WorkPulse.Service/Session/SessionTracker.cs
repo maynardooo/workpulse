@@ -140,7 +140,7 @@ public sealed class SessionTracker : ISessionTracker
                 return;
             }
             var (userName, domainName, connectState, logonTime) = info.Value;
-            
+
             // Skip sessions with empty username or non-active console state
             if (string.IsNullOrWhiteSpace(userName) || connectState != WtsApi.WtsConnectState.WTSActive)
             {
@@ -150,7 +150,7 @@ public sealed class SessionTracker : ISessionTracker
 
             var fullUserName = string.IsNullOrEmpty(domainName) ? userName : $"{domainName}\\{userName}";
             var isConsole = connectState == WtsApi.WtsConnectState.WTSActive || connectState == WtsApi.WtsConnectState.WTSConnected;
-            
+
             // Query user token
             var hasToken = WtsApi.WTSQueryUserToken(sessionId, out var token);
             if (!hasToken || token == nint.Zero)
@@ -164,13 +164,13 @@ public sealed class SessionTracker : ISessionTracker
             string userSid = ReadSidWithRetry(token, sessionId, fullUserName);
 
             var session = SessionInfo.Create(sessionId, userSid, fullUserName, WtsApi.ToSessionState(connectState), isConsole, logonTime, token);
-            
+
             // Close old token if exists
             if (_sessions.TryGetValue(sessionId, out var oldSession) && oldSession.UserToken != nint.Zero)
             {
                 try { WtsApi.CloseHandle(oldSession.UserToken); } catch { }
             }
-            
+
             _sessions[sessionId] = session;
         }
         catch (Exception ex) { _logger.LogError(ex, "Failed to refresh session info for SessionId={SessionId}", sessionId); }
@@ -183,7 +183,7 @@ public sealed class SessionTracker : ISessionTracker
     private string ReadSidWithRetry(nint token, int sessionId, string fullUserName)
     {
         var delays = new[] { 500, 1000, 2000, 4000, 4000 };
-        
+
         for (int attempt = 0; attempt < delays.Length; attempt++)
         {
             try
@@ -207,13 +207,13 @@ public sealed class SessionTracker : ISessionTracker
                     try { return new NTAccount(fullUserName).Translate(typeof(SecurityIdentifier)).Value; }
                     catch { return $"UNKNOWN-{fullUserName.GetHashCode()}"; }
                 }
-                
-                _logger.LogDebug("Percobaan ke-{Attempt} gagal baca SID untuk SessionId={SessionId}: {Error}. Retry dalam {Delay}ms...", 
+
+                _logger.LogDebug("Percobaan ke-{Attempt} gagal baca SID untuk SessionId={SessionId}: {Error}. Retry dalam {Delay}ms...",
                     attempt + 1, sessionId, ex.Message, delays[attempt]);
                 Thread.Sleep(delays[attempt]);
             }
         }
-        
+
         // Should never reach here, but compiler needs it
         return $"UNKNOWN-{fullUserName.GetHashCode()}";
     }

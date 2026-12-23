@@ -68,17 +68,17 @@ public sealed class ForegroundDebouncer
                     var oldApp = _lastForegroundApp;
                     var oldTitle = _lastForegroundTitle;
                     var oldChangeTime = _lastWindowChangeTime.Value;
-                    
+
                     // Update ke app baru DULU, lalu return transisi untuk app lama
                     _lastForegroundApp = app;
                     _lastForegroundTitle = title;
                     _lastWindowChangeTime = now;
-                    
+
                     // Update reported fields untuk app lama yang di-flush
                     _lastReportedState = ComputerState.ActiveApp;
                     _lastReportedApp = oldApp ?? "";
                     _lastReportedTitle = oldTitle ?? "";
-                    
+
                     return (oldApp, oldTitle, ComputerState.ActiveApp, oldChangeTime);
                 }
 

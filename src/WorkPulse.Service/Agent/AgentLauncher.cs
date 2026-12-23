@@ -645,7 +645,7 @@ public sealed class AgentLauncher : IAgentLauncher
                 session_id = processId.ToString()
             };
 
-            var payload = JsonSerializer.SerializeToUtf8Bytes(shutdownMsg, 
+            var payload = JsonSerializer.SerializeToUtf8Bytes(shutdownMsg,
                 WorkPulse.Core.Serialization.AgentProtocolJsonOptions.Options);
 
             // Write with length prefix (4 bytes little-endian)
@@ -666,9 +666,9 @@ public sealed class AgentLauncher : IAgentLauncher
             read = await pipeClient.ReadAsync(respBuf, cancellationToken).ConfigureAwait(false);
             if (read != respLength) return false;
 
-            var response = JsonSerializer.Deserialize<PipeShutdownResponse>(respBuf, 
+            var response = JsonSerializer.Deserialize<PipeShutdownResponse>(respBuf,
                 WorkPulse.Core.Serialization.AgentProtocolJsonOptions.Options);
-            
+
             return response?.Accepted == true;
         }
         catch (Exception ex)

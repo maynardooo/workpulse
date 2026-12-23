@@ -16,19 +16,27 @@ public sealed record ApplyAgentResult
     public static ApplyAgentResult AppliedResult { get; } = new() { Applied = true };
     public static ApplyAgentResult IgnoredLocked { get; } = new()
     {
-        Applied = false, IgnoreReason = "session_locked", ErrorCode = "ignored_locked"
+        Applied = false,
+        IgnoreReason = "session_locked",
+        ErrorCode = "ignored_locked"
     };
     public static ApplyAgentResult IgnoredStaleTimestamp { get; } = new()
     {
-        Applied = false, IgnoreReason = "stale_timestamp", ErrorCode = "ignored_stale_timestamp"
+        Applied = false,
+        IgnoreReason = "stale_timestamp",
+        ErrorCode = "ignored_stale_timestamp"
     };
     public static ApplyAgentResult IgnoredSleepHibernate { get; } = new()
     {
-        Applied = false, IgnoreReason = "sleep_hibernate", ErrorCode = "ignored_sleep_hibernate"
+        Applied = false,
+        IgnoreReason = "sleep_hibernate",
+        ErrorCode = "ignored_sleep_hibernate"
     };
     public static ApplyAgentResult IgnoredShutdown { get; } = new()
     {
-        Applied = false, IgnoreReason = "shutdown", ErrorCode = "ignored_shutdown"
+        Applied = false,
+        IgnoreReason = "shutdown",
+        ErrorCode = "ignored_shutdown"
     };
 }
 

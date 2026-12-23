@@ -465,7 +465,7 @@ public sealed class StateMachine : IDisposable, IStateTransitionHandler
         try
         {
             await _writer.WriteTransitionsAsync(transitions, CancellationToken.None).ConfigureAwait(false);
-            
+
             lock (_gate)
             {
                 // Hanya tandai _shutdownWritten = true SETELAH penulisan berhasil

@@ -237,7 +237,7 @@ async Task ObservationLoopAsync(
                     reportApp, reportTitle);
                 var sendStartUtc = DateTimeOffset.UtcNow;
                 var sendResult = await sender.SendStateTransitionAsync(transitionEvent, cancellationToken).ConfigureAwait(false);
-                
+
                 if (sendResult.Success)
                 {
                     Log.Information(

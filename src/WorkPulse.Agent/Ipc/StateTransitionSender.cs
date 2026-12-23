@@ -117,7 +117,7 @@ public sealed class StateTransitionSender : IAsyncDisposable
         public bool IsInvalidSequence { get; init; }
         public bool IsExplicitlyRejected { get; init; }
         public string? ErrorMessage { get; init; }
-        
+
         public static SendResult Ok { get; } = new() { Success = true };
         public static SendResult ForInvalidSequence(string? message = null) => new() { Success = false, IsInvalidSequence = true, ErrorMessage = message };
         public static SendResult ForExplicitRejection(string? errorCode, string? errorMessage) => new()
