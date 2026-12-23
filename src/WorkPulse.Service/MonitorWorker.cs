@@ -57,7 +57,10 @@ public sealed class MonitorWorker : BackgroundService
 
         // Subscribe to power events (requires Windows Forms/SystemEvents on non-Win10+)
         // These are critical for accurate sleep/hibernate tracking
-        SubscribeToPowerEvents();
+        if (OperatingSystem.IsWindows())
+        {
+            SubscribeToPowerEvents();
+        }
 
         try
         {
@@ -96,7 +99,10 @@ public sealed class MonitorWorker : BackgroundService
             catch (Exception ex) { _logger.LogWarning(ex, "Error stopping Agent pipe server"); }
 
             _sessionTracker.SessionChanged -= OnSessionChanged;
-            UnsubscribeFromPowerEvents();
+            if (OperatingSystem.IsWindows())
+            {
+                UnsubscribeFromPowerEvents();
+            }
             await StopAllAgentsAsync().ConfigureAwait(false);
             try { await _sessionTracker.StopAsync(CancellationToken.None).ConfigureAwait(false); }
             catch (Exception ex) { _logger.LogWarning(ex, "Error stopping session tracker"); }

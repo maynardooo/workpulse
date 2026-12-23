@@ -1,4 +1,5 @@
 using System.IO;
+using System.Runtime.Versioning;
 using System.Text.Json;
 using WorkPulse.Core.Domain;
 using WorkPulse.Core.Serialization;
@@ -11,6 +12,7 @@ namespace WorkPulse.Service.Tests;
 /// Test untuk TransitionQueue (antrean offline Agent → Service).
 /// Transisi yang gagal terkirim disimpan ke file JSONL dan dikirim ulang saat pipe tersambung.
 /// </summary>
+[SupportedOSPlatform("windows")]
 public sealed class TransitionQueueTests : IDisposable
 {
     private readonly string _tempDir;

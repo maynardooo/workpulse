@@ -10,7 +10,7 @@ public sealed record AgentProcessInfo
     public required DateTime StartTime { get; init; }
     public int RestartCount { get; init; }
     public DateTime LastRestartTime { get; init; }
-    public SafeProcessHandle ProcessHandle { get; init; }
+    public required SafeProcessHandle ProcessHandle { get; init; }
     public bool HasExited { get; set; }
     public int ExitCode { get; set; }
 
