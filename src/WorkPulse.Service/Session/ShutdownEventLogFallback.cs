@@ -84,7 +84,7 @@ public sealed class ShutdownEventLogFallback : IDisposable
             EventRecord? lastRecord = null;
             while (true)
             {
-                var record = reader.ReadNext();
+                var record = reader.ReadEvent();
                 if (record == null) break;
                 lastRecord = record;
             }

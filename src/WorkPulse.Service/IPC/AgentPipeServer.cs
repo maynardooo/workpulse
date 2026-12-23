@@ -1,5 +1,4 @@
 using System.IO.Pipes;
-using System.Collections.Concurrent;
 #if WINDOWS
 using System.Runtime.InteropServices;
 using System.Security.AccessControl;
@@ -21,9 +20,11 @@ public sealed class AgentPipeServer : IDisposable, IAsyncDisposable
     private readonly ILogger<AgentPipeServer> _logger;
     private readonly Func<Stream, CancellationToken, Task> _handler;
     private readonly string _userSid;
-    private readonly ConcurrentDictionary<string, NamedPipeServerStream> _streams = new();
     private readonly CancellationTokenSource _cts = new();
     private bool _disposed;
+
+    /// <summary>Jeda sebelum mencoba lagi membuat pipe setelah CreatePipeWithAcl gagal.</summary>
+    private static readonly TimeSpan PipeCreateRetryDelay = TimeSpan.FromSeconds(5);
 
     public AgentPipeServer(string pipeName, IOptions<ServiceOptions> options, ILogger<AgentPipeServer> logger, string userSid, Func<Stream, CancellationToken, Task> handler)
     {
@@ -56,11 +57,14 @@ public sealed class AgentPipeServer : IDisposable, IAsyncDisposable
                 try { stream = CreatePipeWithAcl(PipeName, _userSid); }
                 catch (Exception ex)
                 {
-                    _logger.LogWarning(ex, "Gagal membuat pipe dengan ACL {PipeName}; memakai ACL default", PipeName);
-                    stream = new NamedPipeServerStream(PipeName, PipeDirection.InOut,
-                        NamedPipeServerStream.MaxAllowedServerInstances,
-                        PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.WriteThrough,
-                        0, 0);
+                    // Fail closed: JANGAN pernah membuat pipe dengan ACL default.
+                    // Pipe tanpa ACL yang benar bisa dihubungi proses lain dan dipakai
+                    // menyuntikkan transisi palsu. Coba lagi setelah jeda; loop ini
+                    // terus mencoba sampai berhasil atau Service berhenti.
+                    _logger.LogError(ex, "Gagal membuat pipe dengan ACL {PipeName}; pipe TIDAK dibuat (tanpa fallback ACL default). Coba lagi dalam 5 detik.", PipeName);
+                    try { await Task.Delay(PipeCreateRetryDelay, cancellationToken).ConfigureAwait(false); }
+                    catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { break; }
+                    continue;
                 }
 #else
                 var stream = new NamedPipeServerStream(PipeName, PipeDirection.InOut,
@@ -94,11 +98,6 @@ public sealed class AgentPipeServer : IDisposable, IAsyncDisposable
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "AgentPipeServer berhenti: {PipeName}", PipeName);
-        }
-        finally
-        {
-            foreach (var s in _streams.Values) await s.DisposeAsync().ConfigureAwait(false);
-            _streams.Clear();
         }
     }
 

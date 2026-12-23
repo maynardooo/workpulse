@@ -114,6 +114,27 @@ public sealed class ForegroundDebouncerTests
     }
 
     /// <summary>
+    /// Kasus 4b (N7): ShellExperienceHost.exe (Start menu / Action Center / notifikasi)
+    /// BUKAN lock screen — harus dilaporkan sebagai ActiveApp setelah stabil 2 detik.
+    /// Sebelum perbaikan, proses ini diblokir LockScreenDetector dan tidak pernah tercatat.
+    /// </summary>
+    [Fact]
+    public void ShellExperienceHost_ReportedAsActiveApp()
+    {
+        var d = new ForegroundDebouncer();
+
+        // Tick 0: ShellExperienceHost sebagai foreground — belum ada transisi (debounce)
+        var r0 = d.Process(ComputerState.ActiveApp, "ShellExperienceHost.exe", "Start", T0);
+        Assert.Null(r0);
+
+        // Tick 2: stabil 2 detik -> transisi ACTIVE_APP terkirim
+        var r2 = d.Process(ComputerState.ActiveApp, "ShellExperienceHost.exe", "Start", T0.AddSeconds(2));
+        Assert.NotNull(r2);
+        Assert.Equal("ShellExperienceHost.exe", r2.Value.App);
+        Assert.Equal(ComputerState.ActiveApp, r2.Value.State);
+    }
+
+    /// <summary>
     /// Kasus 5: Setelah transisi terkirim, app yang sama tidak menyebabkan duplikasi
     /// (dedup masih bekerja).
     /// </summary>
