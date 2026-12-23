@@ -304,6 +304,7 @@ public sealed class StateMachine : IDisposable, IStateTransitionHandler
             _currentApp = "SYSTEM";
             _currentTitle = "User Unlock";
             _stateBeforeLock = null;
+            _stateBeforeSleep = null; // episode tidur selesai; jangan biarkan nilai basi
             _lockedDuringSleep = false; // pastikan reset
             _logger.LogInformation("StateMachine: layar dibuka pada {Time:O}, state → {State}", unlockTime, previous);
         }
@@ -371,10 +372,16 @@ public sealed class StateMachine : IDisposable, IStateTransitionHandler
             if (_lockedDuringSleep)
             {
                 // Lock terjadi saat tidur: tutup SleepHibernate dengan next=Locked
-                // Pulihkan state sebelum tidur ke _stateBeforeLock agar unlock bisa memulihkannya
+                // Pulihkan state sebelum tidur ke _stateBeforeLock agar unlock bisa memulihkannya.
+                // PENGECUALIAN: kalau mesin SUDAH terkunci sebelum tidur (beforeSleep == Locked),
+                // _stateBeforeLock sudah berisi state sebelum lock pertama — JANGAN timpa dengan
+                // Locked, kalau tidak unlock nanti memulihkan ke Locked dan mesin macet di LOCKED.
                 _lockedDuringSleep = false;
                 CloseCurrent(wakeTime, ComputerState.Locked, "SYSTEM", "Lock Screen");
-                _stateBeforeLock = beforeSleep;
+                if (beforeSleep != ComputerState.Locked)
+                {
+                    _stateBeforeLock = beforeSleep;
+                }
                 _currentState = ComputerState.Locked;
                 _stateStart = wakeTime;
                 _currentApp = "SYSTEM";
@@ -438,6 +445,9 @@ public sealed class StateMachine : IDisposable, IStateTransitionHandler
                 _currentApp = "SYSTEM";
                 _currentTitle = "System Shutdown";
             }
+
+            // Episode tidur (kalau ada) berakhir di shutdown — jangan biarkan _stateBeforeSleep basi
+            _stateBeforeSleep = null;
 
             // Bangun marker shutdown
             var shutdownTransition = StateTransition.Create(

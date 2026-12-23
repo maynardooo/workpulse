@@ -577,6 +577,52 @@ public sealed class StateMachineTests
     }
 
     /// <summary>
+    /// REGRESI: lock → tidur → lock saat tidur → wake → unlock harus kembali ke
+    /// state sebelum lock pertama (ActiveApp), bukan macet di Locked.
+    /// Sebelum perbaikan, OnSystemWake menimpa _stateBeforeLock dengan Locked
+    /// (state saat tidur), sehingga unlock memulihkan ke Locked dan mesin macet
+    /// (event Agent sesudahnya pun diabaikan guard Locked).
+    /// </summary>
+    [Fact]
+    public void Lock_Sleep_LockDuringSleep_Wake_Unlock_RestoresPreLockState()
+    {
+        var writer = new MockJsonLStateWriter();
+        var clock = new FakeClock(new DateTimeOffset(2026, 12, 21, 8, 0, 0, TimeSpan.FromHours(7)));
+        var logger = new CapturingTestLogger();
+        var machine = new WorkPulse.Service.StateMachine(writer, clock, logger);
+        machine.StartBootLoginScreen();
+        machine.OnUserLogon(clock.Now);
+        machine.ApplyAgentEvent(clock.Now.AddMinutes(1), ComputerState.ActiveApp, "chrome.exe", "Chrome");
+
+        // Kunci dulu (Win+L), lalu tidur — seperti tutup lid saat sudah terkunci
+        var lockTime = clock.Now.AddMinutes(2);
+        machine.OnScreenLocked(lockTime);
+        Assert.Equal(ComputerState.Locked, machine.GetCurrentStateForTest());
+
+        var sleepTime = clock.Now.AddMinutes(3);
+        machine.OnSystemSleep(sleepTime);
+        Assert.Equal(ComputerState.SleepHibernate, machine.GetCurrentStateForTest());
+
+        // Lock event saat tidur (Windows mengunci lagi saat suspend)
+        machine.OnScreenLocked(sleepTime.AddMilliseconds(4));
+
+        var wakeTime = clock.Now.AddMinutes(10);
+        machine.OnSystemWake(wakeTime);
+        Assert.Equal(ComputerState.Locked, machine.GetCurrentStateForTest());
+
+        // Buka kunci — harus kembali ke ActiveApp, bukan macet di Locked
+        var unlockTime = clock.Now.AddMinutes(11);
+        machine.OnScreenUnlocked(unlockTime);
+        Assert.Equal(ComputerState.ActiveApp, machine.GetCurrentStateForTest());
+        Assert.Equal(unlockTime, machine.GetStateStartForTest());
+
+        // Event Agent sesudah unlock harus diterima lagi (bukan IgnoredLocked)
+        var result = machine.ApplyAgentEvent(unlockTime.AddMinutes(1), ComputerState.ActiveApp, "notepad.exe", "Notepad");
+        Assert.True(result.Applied);
+        Assert.Equal(ComputerState.ActiveApp, machine.GetCurrentStateForTest());
+    }
+
+    /// <summary>
     /// Sleep without lock → wake: restore ActiveApp.
     /// </summary>
     [Fact]
