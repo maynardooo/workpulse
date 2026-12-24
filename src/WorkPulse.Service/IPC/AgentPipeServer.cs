@@ -1,9 +1,6 @@
 using System.IO.Pipes;
-#if WINDOWS
-using System.Runtime.InteropServices;
 using System.Security.AccessControl;
 using System.Security.Principal;
-#endif
 using System.Runtime.Versioning;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -52,7 +49,6 @@ public sealed class AgentPipeServer : IDisposable, IAsyncDisposable
         {
             while (!cancellationToken.IsCancellationRequested)
             {
-#if WINDOWS
                 NamedPipeServerStream stream;
                 try { stream = CreatePipeWithAcl(PipeName, _userSid); }
                 catch (Exception ex)
@@ -66,12 +62,6 @@ public sealed class AgentPipeServer : IDisposable, IAsyncDisposable
                     catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { break; }
                     continue;
                 }
-#else
-                var stream = new NamedPipeServerStream(PipeName, PipeDirection.InOut,
-                    NamedPipeServerStream.MaxAllowedServerInstances,
-                    PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.WriteThrough,
-                    0, 0);
-#endif
                 try
                 {
                     await stream.WaitForConnectionAsync(cancellationToken).ConfigureAwait(false);
@@ -117,67 +107,90 @@ public sealed class AgentPipeServer : IDisposable, IAsyncDisposable
         }
     }
 
-#if WINDOWS
-    private const uint PIPE_ACCESS_DUPLEX = 0x00000003;
-    private const uint FILE_FLAG_OVERLAPPED = 0x40000000;
-    private const uint PIPE_TYPE_BYTE = 0x00000000;
-    private const uint PIPE_READMODE_BYTE = 0x00000000;
-    private const uint PIPE_WAIT = 0x00000000;
+    /// <summary>
+    /// Satu entri ACE untuk pipe: SID sebagai string dan hak aksesnya.
+    /// Data murni (tanpa API ACL) agar kebijakan keamanan pipe bisa diuji di
+    /// Linux: <see cref="PipeSecurity"/> sendiri melempar
+    /// <see cref="PlatformNotSupportedException"/> di luar Windows, jadi
+    /// isi ACL tidak bisa diuji lewat <see cref="BuildPipeSecurity"/> di viculus.
+    /// </summary>
+    internal sealed record PipeAccessEntry(string Sid, PipeAccessRights Rights);
 
-    [StructLayout(LayoutKind.Sequential)]
-    private struct SECURITY_ATTRIBUTES
+    /// <summary>
+    /// Kebijakan keamanan pipe: tepat 3 ACE Allow — LocalSystem (S-1-5-18) dan
+    /// Administrators (S-1-5-32-544) FullControl, user sesi ReadWrite+Synchronize.
+    /// Tanpa ACE Everyone (S-1-1-0) / Anonymous (S-1-5-7): itulah isi ACL default
+    /// yang membuat pipe menolak Agent di Dell, 24 Des 2026. SID ditulis sebagai
+    /// string literal well-known (stabil, tidak berubah) agar metode ini murni
+    /// data dan bisa diuji di platform mana pun.
+    /// </summary>
+    internal static IReadOnlyList<PipeAccessEntry> BuildPipeAccessRules(string userSid)
     {
-        public uint nLength;
-        public IntPtr lpSecurityDescriptor;
-        public bool bInheritHandle;
+        return
+        [
+            new PipeAccessEntry("S-1-5-18", PipeAccessRights.FullControl),
+            new PipeAccessEntry("S-1-5-32-544", PipeAccessRights.FullControl),
+            new PipeAccessEntry(userSid, PipeAccessRights.ReadWrite | PipeAccessRights.Synchronize),
+        ];
     }
 
-    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
-    private static extern Microsoft.Win32.SafeHandles.SafePipeHandle CreateNamedPipe(
-        string lpName, uint dwOpenMode, uint dwPipeMode, uint nMaxInstances,
-        uint nOutBufferSize, uint nInBufferSize, uint nDefaultTimeOut,
-        ref SECURITY_ATTRIBUTES lpSecurityAttributes);
+    /// <summary>
+    /// Membangun deskriptor keamanan pipe dari <see cref="BuildPipeAccessRules"/>.
+    /// Internal agar bisa diuji langsung dari WorkPulse.Service.Tests
+    /// (InternalsVisibleTo sudah ada di csproj). Hanya boleh dipanggil di Windows:
+    /// konstruktor <see cref="PipeSecurity"/> melempar PlatformNotSupportedException
+    /// di platform lain.
+    /// </summary>
+    internal static PipeSecurity BuildPipeSecurity(string userSid)
+    {
+        var pipeSecurity = new PipeSecurity();
+        foreach (var entry in BuildPipeAccessRules(userSid))
+        {
+            pipeSecurity.AddAccessRule(new PipeAccessRule(
+                new SecurityIdentifier(entry.Sid),
+                entry.Rights, AccessControlType.Allow));
+        }
 
+        return pipeSecurity;
+    }
+
+    /// <summary>
+    /// Membuat pipe server dengan ACL eksplisit dari <see cref="BuildPipeSecurity"/>.
+    /// ACL HARUS dipasang SAAT pembuatan pipe: ACL pipe tidak bisa diubah setelah
+    /// pipe ada (SetNamedSecurityInfo gagal Win32 161; SetAccessControl gagal di
+    /// .NET 8 karena konstruktor default tidak menyediakan WRITE_DAC).
+    ///
+    /// Karena itu implementasi ini memakai API .NET (NamedPipeServerStreamAcl.Create)
+    /// yang memasang PipeSecurity pada saat pembuatan — BUKAN P/Invoke CreateNamedPipe
+    /// di balik #if WINDOWS. Alasannya: simbol WINDOWS hanya didefinisikan bila
+    /// properti MSBuild OS adalah Windows_NT. Build di viculus (Linux) tidak
+    /// mendefinisikannya meski target -r win-x64, sehingga jalur P/Invoke lama
+    /// tidak pernah terkompilasi di build viculus dan pipe selalu dibuat dengan
+    /// ACL default (Agent ditolak "Access to the path is denied", Dell 24 Des 2026).
+    /// API .NET ini tidak bergantung pada simbol kompilasi maupun host build,
+    /// sehingga build viculus dan build Dell menghasilkan pipe yang sama.
+    /// Di luar Windows dipakai konstruktor biasa (perilaku lama cabang #else).
+    /// </summary>
     private static NamedPipeServerStream CreatePipeWithAcl(string pipeName, string userSid)
     {
-        var dacl = new DiscretionaryAcl(false, false, 3);
-        dacl.AddAccess(AccessControlType.Allow,
-            new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null),
-            (int)PipeAccessRights.FullControl, InheritanceFlags.None, PropagationFlags.None);
-        dacl.AddAccess(AccessControlType.Allow,
-            new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null),
-            (int)PipeAccessRights.FullControl, InheritanceFlags.None, PropagationFlags.None);
-        dacl.AddAccess(AccessControlType.Allow,
-            new SecurityIdentifier(userSid),
-            (int)(PipeAccessRights.ReadWrite | PipeAccessRights.Synchronize), InheritanceFlags.None, PropagationFlags.None);
+        if (OperatingSystem.IsWindows())
+        {
+            return NamedPipeServerStreamAcl.Create(
+                pipeName,
+                PipeDirection.InOut,
+                NamedPipeServerStream.MaxAllowedServerInstances,
+                PipeTransmissionMode.Byte,
+                PipeOptions.Asynchronous | PipeOptions.WriteThrough,
+                0, 0,
+                BuildPipeSecurity(userSid),
+                HandleInheritability.None);
+        }
 
-        var sd = new CommonSecurityDescriptor(false, false, ControlFlags.None, null, null, null, dacl);
-        var sdBytes = new byte[sd.BinaryLength];
-        sd.GetBinaryForm(sdBytes, 0);
-        var sdHandle = GCHandle.Alloc(sdBytes, GCHandleType.Pinned);
-        try
-        {
-            var sa = new SECURITY_ATTRIBUTES
-            {
-                nLength = (uint)Marshal.SizeOf<SECURITY_ATTRIBUTES>(),
-                lpSecurityDescriptor = sdHandle.AddrOfPinnedObject(),
-                bInheritHandle = false
-            };
-            var handle = CreateNamedPipe("\\\\.\\pipe\\" + pipeName,
-                PIPE_ACCESS_DUPLEX | FILE_FLAG_OVERLAPPED,
-                PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT,
-                255,
-                0, 0, 0, ref sa);
-            if (handle == null || handle.IsInvalid)
-                throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error(), "CreateNamedPipe gagal");
-            return new NamedPipeServerStream(PipeDirection.InOut, true, false, handle);
-        }
-        finally
-        {
-            sdHandle.Free();
-        }
+        return new NamedPipeServerStream(pipeName, PipeDirection.InOut,
+            NamedPipeServerStream.MaxAllowedServerInstances,
+            PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.WriteThrough,
+            0, 0);
     }
-#endif
 
     public void Dispose()
     {
