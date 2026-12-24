@@ -104,7 +104,19 @@ public sealed class MonitorWorker : BackgroundService
 
             while (!stoppingToken.IsCancellationRequested)
             {
-                await ReconcileAsync(stoppingToken).ConfigureAwait(false);
+                try
+                {
+                    await ReconcileAsync(stoppingToken).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) { break; }
+                catch (Exception ex)
+                {
+                    // Satu siklus reconcile yang gagal TIDAK BOLEH membunuh worker:
+                    // log lalu lanjut ke siklus berikutnya (hard fallback — monitoring
+                    // harus menyala lagi sendiri, bukan mati karena satu exception).
+                    _logger.LogError(ex, "Reconcile failed; will retry on next cycle.");
+                }
+
                 try { await Task.Delay(TimeSpan.FromSeconds(_options.SessionPollIntervalSeconds), stoppingToken).ConfigureAwait(false); }
                 catch (OperationCanceledException) { break; }
             }
@@ -304,7 +316,7 @@ public sealed class MonitorWorker : BackgroundService
             await _watchdog.RegisterAsync(
                     processInfo,
                     session,
-                    (s, token) => _launcher.LaunchAgentAsync(s, token),
+                    (s, token) => LaunchAgentWithFreshSessionAsync(s.SessionId, token),
                     cancellationToken)
                 .ConfigureAwait(false);
 
@@ -317,6 +329,29 @@ public sealed class MonitorWorker : BackgroundService
             _logger.LogError(ex, "Failed to launch Agent for SessionId={SessionId} User={UserName}",
                 session.SessionId, session.UserName);
         }
+    }
+
+    /// <summary>
+    /// Meluncurkan Agent dengan <see cref="SessionInfo"/> yang di-query ulang
+    /// (token user segar) pada SETIAP percobaan, bukan memakai SessionInfo yang
+    /// ditangkap saat registrasi. Alasannya: <see cref="ISessionTracker"/>
+    /// menutup handle token lama tiap kali sesi di-enumerasi ulang
+    /// (SessionTracker menutup token lama saat RefreshSessionInfo, dan
+    /// ReconcileAsync meng-enumerasi tiap 30 detik) — jadi token di SessionInfo
+    /// tangkapan sudah mati saat watchdog retry, dan DuplicateTokenEx selalu
+    /// gagal dengan Win32 Error 6 (insiden Dell 2026-12-24: 5 percobaan gagal,
+    /// cap, lalu window mengisi dirinya sendiri). Tanpa refresh ini, retry
+    /// cooldown pun akan gagal selamanya dengan token yang sama.
+    /// Internal (bukan private) agar logika refresh ini bisa diuji langsung
+    /// dari WorkPulse.Service.Tests (InternalsVisibleTo sudah ada di csproj).
+    /// </summary>
+    internal async Task<AgentProcessInfo> LaunchAgentWithFreshSessionAsync(int sessionId, CancellationToken cancellationToken)
+    {
+        var fresh = await _sessionTracker.GetSessionAsync(sessionId, cancellationToken).ConfigureAwait(false);
+        if (fresh is null)
+            throw new InvalidOperationException($"Sesi {sessionId} tidak lagi dikenal; tidak bisa me-restart Agent.");
+
+        return await _launcher.LaunchAgentAsync(fresh, cancellationToken).ConfigureAwait(false);
     }
 
     private async Task StopAndUnregisterAsync(int sessionId, AgentProcessInfo processInfo, CancellationToken cancellationToken)
@@ -435,6 +470,20 @@ public sealed class MonitorWorker : BackgroundService
 
                 case SessionChangeReason.Unlock:
                     {
+                        // Kesempatan retry lebih awal: kondisi sudah berubah (sesi
+                        // dibuka, LockApp sudah pergi). Best-effort saja — check ini
+                        // tetap menghormati cap/cooldown watchdog, jadi tidak bisa
+                        // membanjiri restart.
+                        try
+                        {
+                            await _watchdog.CheckAndRestartAsync(cancellationToken).ConfigureAwait(false);
+                        }
+                        catch (OperationCanceledException) { throw; }
+                        catch (Exception ex)
+                        {
+                            _logger.LogWarning(ex, "Watchdog check on unlock failed for SessionId={SessionId}", e.SessionId);
+                        }
+
                         // Gunakan waktu event diterima, bukan WTSLogonTime yang basi.
                         var eventTime = DateTimeOffset.Now;
                         _stateMachine.OnScreenUnlocked(eventTime);

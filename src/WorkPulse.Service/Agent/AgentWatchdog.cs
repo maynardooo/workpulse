@@ -11,6 +11,10 @@ namespace WorkPulse.Service.Agent;
 /// Implementasi <see cref="IAgentWatchdog"/>: memantau liveness proses Agent per PID
 /// dan me-restart yang sudah exit dengan exponential backoff serta batas percobaan
 /// per jam (sliding window). Liveness dicek via <see cref="IAgentLauncher.IsProcessAlive"/>.
+/// Fallback keras: cap percobaan/jam BUKAN kondisi berhenti — setelah cap tercapai
+/// watchdog beralih ke retry cooldown panjang (<see cref="RestartPolicyOptions.CooldownAfterCapSeconds"/>)
+/// dan mencoba lagi selamanya; cap hanya ambang untuk mengganti mode retry dan
+/// mencatat satu log Critical per episode.
 /// </summary>
 public sealed class AgentWatchdog : IAgentWatchdog
 {
@@ -19,6 +23,7 @@ public sealed class AgentWatchdog : IAgentWatchdog
     private readonly HeartbeatOptions _heartbeatOptions;
     private readonly IAgentLauncher _launcher;
     private readonly ILogger<AgentWatchdog> _logger;
+    private readonly TimeProvider _timeProvider;
     private readonly ConcurrentDictionary<int, TrackedAgent> _tracked = new();
     private readonly ConcurrentDictionary<int, DateTimeOffset> _lastHeartbeatByPid = new();
 
@@ -30,13 +35,15 @@ public sealed class AgentWatchdog : IAgentWatchdog
         IOptions<WatchdogOptions> watchdogOptions,
         IOptions<HeartbeatOptions> heartbeatOptions,
         IAgentLauncher launcher,
-        ILogger<AgentWatchdog> logger)
+        ILogger<AgentWatchdog> logger,
+        TimeProvider? timeProvider = null)
     {
         _restartPolicy = restartPolicy?.Value ?? throw new ArgumentNullException(nameof(restartPolicy));
         _watchdogOptions = watchdogOptions?.Value ?? throw new ArgumentNullException(nameof(watchdogOptions));
         _heartbeatOptions = heartbeatOptions?.Value ?? throw new ArgumentNullException(nameof(heartbeatOptions));
         _launcher = launcher ?? throw new ArgumentNullException(nameof(launcher));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+        _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
     /// <inheritdoc />
@@ -57,7 +64,7 @@ public sealed class AgentWatchdog : IAgentWatchdog
             SessionInfo = sessionInfo,
             LaunchFunc = launchFunc,
             RestartCount = 0,
-            LastRestartTime = DateTime.UtcNow,
+            LastRestartTime = _timeProvider.GetUtcNow().UtcDateTime,
             RestartTimes = new List<DateTime>()
         };
 
@@ -155,7 +162,7 @@ public sealed class AgentWatchdog : IAgentWatchdog
         if (!_lastHeartbeatByPid.TryGetValue(tracked.ProcessInfo.ProcessId, out var last))
             return false;
 
-        var elapsed = DateTimeOffset.UtcNow - last;
+        var elapsed = _timeProvider.GetUtcNow() - last;
         if (elapsed <= TimeSpan.FromSeconds(_heartbeatOptions.TimeoutSeconds))
             return false;
 
@@ -181,22 +188,67 @@ public sealed class AgentWatchdog : IAgentWatchdog
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            var now = DateTime.UtcNow;
+            var now = _timeProvider.GetUtcNow();
 
-            var oneHourAgo = now.AddHours(-1);
+            // Gerbang cooldown: retry setelah cap TIDAK bergantung pada pruning
+            // sliding window. (Insiden Dell 2026-12-24: tiap slot yang dibebaskan
+            // pruning langsung diisi lagi oleh percobaan gagal berikutnya, jadi
+            // window mengisi dirinya sendiri dan cap tidak pernah lepas.)
             lock (tracked.SyncRoot)
             {
-                tracked.RestartTimes.RemoveAll(t => t < oneHourAgo);
-                tracked.MaxAttemptsReached = tracked.RestartTimes.Count >= _restartPolicy.MaxAttemptsPerHour;
+                if (tracked.NextRetryAfter.HasValue)
+                {
+                    if (now < tracked.NextRetryAfter.Value)
+                    {
+                        _logger.LogDebug(
+                            "Watchdog: Agent for SessionId={SessionId} masih dalam cooldown setelah cap; " +
+                            "retry berikutnya {NextRetryAfter}.",
+                            tracked.SessionInfo.SessionId, tracked.NextRetryAfter.Value);
+                        return;
+                    }
+
+                    tracked.NextRetryAfter = null;
+                    tracked.CapLogged = false;
+                }
             }
 
-            if (tracked.MaxAttemptsReached)
+            var oneHourAgo = now.AddHours(-1);
+            bool inCap;
+            lock (tracked.SyncRoot)
             {
-                _logger.LogCritical(
-                    "Watchdog: max restart attempts reached for PID={ProcessId} SessionId={SessionId} " +
-                    "({MaxAttempts} attempts/hour). Restart dihentikan; butuh intervensi manual.",
-                    tracked.ProcessInfo.ProcessId, tracked.ProcessInfo.SessionId,
-                    _restartPolicy.MaxAttemptsPerHour);
+                tracked.RestartTimes.RemoveAll(t => t < oneHourAgo.UtcDateTime);
+                inCap = tracked.RestartTimes.Count >= _restartPolicy.MaxAttemptsPerHour;
+            }
+
+            if (inCap)
+            {
+                DateTimeOffset nextRetry;
+                var logCritical = false;
+                lock (tracked.SyncRoot)
+                {
+                    // Masuk mode cooldown: reset counter lama agar retry cooldown
+                    // tidak pernah diblokir oleh window lama; retry selanjutnya
+                    // digerakkan oleh NextRetryAfter saja, selamanya.
+                    tracked.RestartTimes.Clear();
+                    nextRetry = now.AddSeconds(_restartPolicy.CooldownAfterCapSeconds);
+                    tracked.NextRetryAfter = nextRetry;
+                    if (!tracked.CapLogged)
+                    {
+                        tracked.CapLogged = true;
+                        logCritical = true;
+                    }
+                }
+
+                if (logCritical)
+                {
+                    _logger.LogCritical(
+                        "Watchdog: max restart attempts reached for PID={ProcessId} SessionId={SessionId} " +
+                        "({MaxAttempts} attempts/hour). Beralih ke retry cooldown {CooldownSeconds} detik; " +
+                        "retry berikutnya {NextRetryAfter}. Restart TIDAK dihentikan.",
+                        tracked.ProcessInfo.ProcessId, tracked.ProcessInfo.SessionId,
+                        _restartPolicy.MaxAttemptsPerHour, _restartPolicy.CooldownAfterCapSeconds, nextRetry);
+                }
+
                 return;
             }
 
@@ -223,8 +275,8 @@ public sealed class AgentWatchdog : IAgentWatchdog
             {
                 lock (tracked.SyncRoot)
                 {
-                    tracked.LastRestartTime = DateTime.UtcNow;
-                    tracked.RestartTimes.Add(DateTime.UtcNow);
+                    tracked.LastRestartTime = _timeProvider.GetUtcNow().UtcDateTime;
+                    tracked.RestartTimes.Add(_timeProvider.GetUtcNow().UtcDateTime);
                 }
 
                 _logger.LogError(
@@ -243,9 +295,8 @@ public sealed class AgentWatchdog : IAgentWatchdog
             {
                 tracked.ProcessInfo = restarted;
                 tracked.RestartCount++;
-                tracked.LastRestartTime = DateTime.UtcNow;
-                tracked.RestartTimes.Add(DateTime.UtcNow);
-                tracked.MaxAttemptsReached = false;
+                tracked.LastRestartTime = _timeProvider.GetUtcNow().UtcDateTime;
+                tracked.RestartTimes.Add(_timeProvider.GetUtcNow().UtcDateTime);
             }
 
             _tracked.TryRemove(oldPid, out _);
@@ -291,7 +342,8 @@ public sealed class AgentWatchdog : IAgentWatchdog
         public int RestartCount { get; set; }
         public DateTime LastRestartTime { get; set; }
         public List<DateTime> RestartTimes { get; init; } = new();
-        public bool MaxAttemptsReached { get; set; }
+        public DateTimeOffset? NextRetryAfter { get; set; }
+        public bool CapLogged { get; set; }
         public bool RestartInProgress { get; set; }
         public object SyncRoot { get; } = new();
     }

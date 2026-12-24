@@ -4,6 +4,7 @@ using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Text;
 using System.Threading;
+using Serilog;
 using WorkPulse.Core.Domain;
 
 namespace WorkPulse.Agent;
@@ -16,12 +17,26 @@ public sealed class WindowsMonitoringCollector
 {
     private const int CaptureTimeoutMilliseconds = 3000;
 
+    private readonly Serilog.ILogger? _logger;
+    private readonly Func<IntPtr, uint, string> _readTitle;
+
     // Jumlah kali capture melewati timeout (jaring pengaman untuk diagnostik).
     // Diakses dari satu thread (loop observasi), tidak perlu lock ekstra.
     public int CaptureTimeoutCount { get; private set; }
 
     // Track if we've already logged a "no foreground window" warning to avoid spam
     private bool _loggedNoForegroundWindowWarning;
+
+    // Track if we've already logged a "hung window title" warning to avoid spam
+    private bool _loggedTitleTimeoutWarning;
+
+    /// <param name="logger">Logger opsional (Serilog Agent); bila null, tidak ada log.</param>
+    /// <param name="readTitle">Pembaca judul jendela (untuk test); bila null, pakai SendMessageTimeout.</param>
+    public WindowsMonitoringCollector(Serilog.ILogger? logger = null, Func<IntPtr, uint, string>? readTitle = null)
+    {
+        _logger = logger;
+        _readTitle = readTitle ?? ReadWindowTitleWithTimeout;
+    }
 
     public ValueTask<AgentObservation> CaptureAsync(CancellationToken cancellationToken)
     {
@@ -79,7 +94,31 @@ public sealed class WindowsMonitoringCollector
 
         // Baca judul jendela via SendMessageTimeout agar tidak menggantung tanpa batas
         // saat target adalah jendela UWP/WinUI (mis. Calculator) yang tidak kooperatif.
-        var title = ReadWindowTitleWithTimeout(hwnd, processId);
+        // Judul yang hung DI-LEWATI (bukan throw): judul tidak sepenting observasi
+        // itu sendiri. Throw di sini membuat iterasi gagal, watchdog loop Agent
+        // mengira loop stall, lalu Agent bunuh diri (insiden Dell 2026-12-24:
+        // LockApp.exe hung → stall 11,5 detik → self-restart → watchdog kehabisan
+        // percobaan). App dan idle tetap dilaporkan; judul jadi null (tidak diketahui).
+        string? title;
+        try
+        {
+            title = _readTitle(hwnd, processId);
+            _loggedTitleTimeoutWarning = false;
+        }
+        catch (Win32Exception ex)
+        {
+            CaptureTimeoutCount++;
+            if (!_loggedTitleTimeoutWarning)
+            {
+                _loggedTitleTimeoutWarning = true;
+                _logger?.Warning(
+                    "Gagal membaca judul jendela PID {ProcessId} dalam {TimeoutMs} ms " +
+                    "(jendela mungkin hung); judul dilewati, observasi tetap jalan. {Error}",
+                    processId, CaptureTimeoutMilliseconds, ex.Message);
+            }
+
+            title = null;
+        }
 
         var inputStruct = new LastInputInfo { Size = (uint)Marshal.SizeOf<LastInputInfo>() };
         if (!GetLastInputInfo(ref inputStruct))
@@ -123,9 +162,8 @@ public sealed class WindowsMonitoringCollector
         if (result == IntPtr.Zero)
         {
             // Jendela tidak merespons dalam batas timeout (hung).
-            // Interlocked.Increment tidak tersedia di sini karena instance method;
-            // kita pakai field langsung (diakses satu thread loop observasi).
-            CaptureTimeoutCount++;
+            // Caller (CaptureAsync) menangkap Win32Exception ini, menghitung
+            // timeout, lalu melewati judul — bukan mematikan loop.
             throw new Win32Exception(
                 Marshal.GetLastWin32Error(),
                 $"Gagal membaca judul jendela PID {processId} dalam {CaptureTimeoutMilliseconds} ms (jendela mungkin hung).");

@@ -64,7 +64,7 @@ Console.CancelKeyPress += (_, e) => { e.Cancel = true; cts.Cancel(); };
 
 try
 {
-    var collector = new WindowsMonitoringCollector();
+    var collector = new WindowsMonitoringCollector(Log.Logger);
     var sender = new StateTransitionSender(
         pipeName: $"WorkPulse.Agent.{Process.GetCurrentProcess().SessionId}",
         log: msg => Log.Information("[service-pipe] {Message}", msg));
