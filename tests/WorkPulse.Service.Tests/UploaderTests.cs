@@ -584,11 +584,14 @@ public sealed class UploaderTests : IDisposable
         var dir = NewTempDir();
         var authDir = Path.Combine(dir, "Auth");
         var appsettingsPath = Path.Combine(dir, "appsettings.json");
+        var identityPath = Path.Combine(dir, "client.json");
+        var clientId = Guid.NewGuid().ToString("D");
         File.WriteAllText(appsettingsPath,
-            "{\"Service\":{\"AgentExePath\":\"C:\\\\x.exe\"},\"Uploader\":{\"Enabled\":false}}");
+            "{\"Service\":{\"AgentExePath\":\"C:\\\\x.exe\"},\"Uploader\":{\"Enabled\":false},\"Discovery\":{\"IdentityFile\":\""
+            + identityPath.Replace("\\", "\\\\") + "\"}}");
 
         UploaderEnrollment.Enroll(
-            new EnrollRequest("http://192.168.1.10:8080/", "client-abc", "secret-token-1", authDir, appsettingsPath),
+            new EnrollRequest("http://192.168.1.10:8080/", clientId, "secret-token-1", authDir, appsettingsPath),
             new IdentityProtector());
 
         Assert.True(File.Exists(Path.Combine(authDir, "token.dat")));
@@ -598,8 +601,12 @@ public sealed class UploaderTests : IDisposable
         var text = File.ReadAllText(appsettingsPath);
         Assert.Contains("\"Enabled\": true", text);
         Assert.Contains("http://192.168.1.10:8080", text);
-        Assert.Contains("client-abc", text);
+        Assert.Contains(clientId, text);
         Assert.Contains("AgentExePath", text);
+
+        // Enrollment GUID menyelaraskan identitas discovery dengan client_id.
+        Assert.True(File.Exists(identityPath));
+        Assert.Contains(clientId, File.ReadAllText(identityPath));
     }
 
     [Fact]

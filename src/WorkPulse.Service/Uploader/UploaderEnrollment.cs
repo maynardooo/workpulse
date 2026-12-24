@@ -50,5 +50,17 @@ public static class UploaderEnrollment
 
         var text = node.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
         File.WriteAllText(request.AppsettingsPath, text + Environment.NewLine);
+
+        // 3. Selaraskan identitas discovery dengan client_id enrollment —
+        // hanya kalau client_id berupa GUID (server discovery hanya menerima
+        // GUID). Kalau bukan GUID, discovery tetap memakai id buatannya sendiri
+        // dan server akan melihat dua identitas untuk PC ini.
+        if (Guid.TryParse(request.ClientId, out _))
+        {
+            var discoveryIdentity = (node["Discovery"] as JsonObject)?["IdentityFile"]?.GetValue<string>();
+            new ClientIdentityStore(string.IsNullOrWhiteSpace(discoveryIdentity)
+                ? ClientIdentityStore.DefaultIdentityFile
+                : discoveryIdentity).Set(request.ClientId);
+        }
     }
 }

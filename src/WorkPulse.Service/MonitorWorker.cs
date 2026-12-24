@@ -56,10 +56,26 @@ public sealed class MonitorWorker : BackgroundService
         _sessionTracker.SessionChanged += OnSessionChanged;
 
         // Subscribe to power events (requires Windows Forms/SystemEvents on non-Win10+)
-        // These are critical for accurate sleep/hibernate tracking
+        // These are critical for accurate sleep/hibernate tracking.
+        // SystemEvents can throw PlatformNotSupportedException at startup in
+        // Session 0 on some runtimes (seen 2026-12-24 on .NET 8.0.34: the same
+        // subscription worked on 23 Dec). Power events are best-effort: if the
+        // subscription fails, the Service must still start — sleep/wake then
+        // degrades to lock/unlock + Event Log fallback instead of crashing.
         if (OperatingSystem.IsWindows())
         {
-            SubscribeToPowerEvents();
+            try
+            {
+                SubscribeToPowerEvents();
+            }
+            catch (PlatformNotSupportedException ex)
+            {
+                _logger.LogWarning(ex, "SystemEvents tidak didukung di sesi ini; pelacakan sleep/wake lewat power events nonaktif.");
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Gagal subscribe power events; lanjut tanpa itu.");
+            }
         }
 
         try
