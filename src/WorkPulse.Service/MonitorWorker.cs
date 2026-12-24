@@ -71,14 +71,19 @@ public sealed class MonitorWorker : BackgroundService
 
             // Rekonsiliasi marker shutdown yang hilang dari Event Log (fallback)
             // Dipanggil sekali saat Service start, sebelum loop utama.
-            try
+            // Windows-only (ShutdownEventLogFallback pakai EventLogReader);
+            // di Linux fallback tidak jalan (FindLastShutdownEventTime return null).
+            if (OperatingSystem.IsWindows())
             {
-                await _shutdownFallback.ReconcileMissingShutdownMarkerAsync(
-                    _stateMachine.GetLastWriteTimeForTest(), stoppingToken).ConfigureAwait(false);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogWarning(ex, "ShutdownEventLogFallback gagal saat start Service; melanjutkan tanpa fallback.");
+                try
+                {
+                    await _shutdownFallback.ReconcileMissingShutdownMarkerAsync(
+                        _stateMachine.GetLastWriteTimeForTest(), stoppingToken).ConfigureAwait(false);
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "ShutdownEventLogFallback gagal saat start Service; melanjutkan tanpa fallback.");
+                }
             }
 
             while (!stoppingToken.IsCancellationRequested)

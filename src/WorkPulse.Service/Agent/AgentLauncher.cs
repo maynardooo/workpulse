@@ -211,7 +211,7 @@ public sealed class AgentLauncher : IAgentLauncher
         _launchOptions = launchOptions?.Value ?? throw new ArgumentNullException(nameof(launchOptions));
     }
 
-    public async Task<AgentProcessInfo> LaunchAgentAsync(SessionInfo sessionInfo,
+    public Task<AgentProcessInfo> LaunchAgentAsync(SessionInfo sessionInfo,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(sessionInfo);
@@ -257,7 +257,7 @@ public sealed class AgentLauncher : IAgentLauncher
             _logger.LogInformation("Agent berhasil diluncurkan (PID: {Pid}) untuk {UserName}",
                 pi.dwProcessId, sessionInfo.UserName);
 
-            return info;
+            return Task.FromResult(info);
         }
         catch (OperationCanceledException)
         {

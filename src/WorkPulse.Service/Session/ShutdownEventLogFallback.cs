@@ -1,4 +1,5 @@
 using System.Diagnostics.Eventing.Reader;
+using System.Runtime.Versioning;
 using Microsoft.Extensions.Logging;
 using WorkPulse.Core.Domain;
 using WorkPulse.Core.Storage;
@@ -14,6 +15,7 @@ namespace WorkPulse.Service.Session;
 /// shutdown sering tidak menulis Event ID 6006. Fallback ini hanya rekonsiliasi,
 /// bukan pengganti handler shutdown real-time.
 /// </summary>
+[SupportedOSPlatform("windows")]
 public sealed class ShutdownEventLogFallback : IDisposable
 {
     private readonly IJsonLStateWriter _writer;
@@ -89,7 +91,7 @@ public sealed class ShutdownEventLogFallback : IDisposable
                 lastRecord = record;
             }
 
-            if (lastRecord is null) return null;
+            if (lastRecord is null || lastRecord.TimeCreated is null) return null;
             return lastRecord.TimeCreated.Value;
         }
         catch (Exception ex)

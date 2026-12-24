@@ -134,9 +134,10 @@ public sealed class TransitionQueue : IAsyncDisposable
         catch { }
     }
 
-    public async ValueTask DisposeAsync()
+    public ValueTask DisposeAsync()
     {
-        if (_disposed) return;
+        if (_disposed) return ValueTask.CompletedTask;
         _disposed = true;
+        return ValueTask.CompletedTask;
     }
 }

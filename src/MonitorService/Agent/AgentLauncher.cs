@@ -257,7 +257,7 @@ internal sealed class AgentLauncher : IAgentLauncher
     }
 
     /// <inheritdoc />
-    public async Task<AgentProcessInfo> LaunchAgentAsync(SessionInfo sessionInfo, CancellationToken cancellationToken = default)
+    public Task<AgentProcessInfo> LaunchAgentAsync(SessionInfo sessionInfo, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(sessionInfo);
 
@@ -318,7 +318,7 @@ internal sealed class AgentLauncher : IAgentLauncher
             _logger.LogInformation("Successfully launched Agent (PID: {ProcessId}) for user {UserName} (SID: {UserSid})",
                 processInfo.dwProcessId, sessionInfo.UserName, sessionInfo.UserSid);
 
-            return agentProcessInfo;
+            return Task.FromResult(agentProcessInfo);
         }
         catch (OperationCanceledException)
         {
@@ -343,14 +343,14 @@ internal sealed class AgentLauncher : IAgentLauncher
     }
 
     /// <inheritdoc />
-    public async Task<bool> StopAgentAsync(AgentProcessInfo processInfo, CancellationToken cancellationToken = default)
+    public Task<bool> StopAgentAsync(AgentProcessInfo processInfo, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(processInfo);
 
         if (processInfo.ProcessHandle == nint.Zero)
         {
             _logger.LogWarning("StopAgentAsync called with zero process handle for PID {ProcessId}", processInfo.ProcessId);
-            return false;
+            return Task.FromResult(false);
         }
 
         _logger.LogInformation("Requesting graceful shutdown for Agent (PID: {ProcessId}, SID: {UserSid})", processInfo.ProcessId, processInfo.UserSid);
@@ -381,7 +381,7 @@ internal sealed class AgentLauncher : IAgentLauncher
                 processInfo.HasExited = true;
                 processInfo.ExitCode = (int)exitCode;
                 _logger.LogInformation("Agent (PID: {ProcessId}) exited gracefully with code {ExitCode}", processInfo.ProcessId, exitCode);
-                return true;
+                return Task.FromResult(true);
             }
             else if (waitResult == 0x00000102)
             {
@@ -400,7 +400,7 @@ internal sealed class AgentLauncher : IAgentLauncher
                 processInfo.HasExited = true;
                 processInfo.ExitCode = (int)exitCode;
                 _logger.LogWarning("Agent (PID: {ProcessId}) forcefully terminated with exit code {ExitCode}", processInfo.ProcessId, exitCode);
-                return false;
+                return Task.FromResult(false);
             }
             else
             {

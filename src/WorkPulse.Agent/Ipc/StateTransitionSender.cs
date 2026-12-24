@@ -158,15 +158,16 @@ public sealed class StateTransitionSender : IAsyncDisposable
         }
     }
 
-    public async ValueTask DisposeAsync()
+    public ValueTask DisposeAsync()
     {
-        if (_disposed) return;
+        if (_disposed) return ValueTask.CompletedTask;
         _disposed = true;
 
         lock (_pipeLock)
         {
             DisposePipeUnlocked();
         }
+        return ValueTask.CompletedTask;
     }
 
     private async Task<SendResult> SendStateTransitionInternalAsync(

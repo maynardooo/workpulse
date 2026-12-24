@@ -218,10 +218,11 @@ public sealed class SessionTracker : ISessionTracker
         return $"UNKNOWN-{fullUserName.GetHashCode()}";
     }
 
-    private async Task EnumerateAndCacheSessionsAsync(CancellationToken cancellationToken)
+    private Task EnumerateAndCacheSessionsAsync(CancellationToken cancellationToken)
     {
         try { foreach (var s in WtsApi.EnumerateSessions()) { cancellationToken.ThrowIfCancellationRequested(); RefreshSessionInfo(s.SessionId); } }
         catch (Exception ex) { _logger.LogError(ex, "Failed to enumerate sessions on startup"); }
+        return Task.CompletedTask;
     }
 
     private static string GetUserSid(string userName)
