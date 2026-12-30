@@ -122,6 +122,30 @@ public class IngestTests : IClassFixture<TestFixture>
         Assert.Contains("chrome.exe", jsonlContent);
     }
 
+    // Batas zona waktu (CI #2): baris 01:00+07:00 jatuh di hari UTC
+    // sebelumnya, tapi tanggal kalendernya dalam offset sendiri sama
+    // dengan tanggal route — harus diterima walau zona server UTC.
+    [Fact]
+    public async Task Ingest_EarlyMorningLine_AcceptedWhenServerZoneIsUtc()
+    {
+        var date = "2026-12-21";
+        var lines = new List<ActivityLine>
+        {
+            MakeLine("2026-12-21T01:00:00.0000000+07:00", "2026-12-21T01:00:10.0000000+07:00", 10, "active_app", "chrome.exe", "Boundary")
+        };
+        var body = MakeEnvelope(lines);
+
+        var response = await _fixture.HttpClient.PostAsync($"/ingest/{_fixture.TestClientId}/activity/{date}",
+            new StringContent(body, Encoding.UTF8, "application/json"));
+
+        var responseText = await response.Content.ReadAsStringAsync();
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var result = DeserializeResponse(responseText);
+        Assert.Equal(1, result.Accepted);
+        Assert.Equal(0, result.Rejected);
+    }
+
     [Fact]
     public async Task Ingest_SameBatchTwice_SecondIsAllDuplicates()
     {

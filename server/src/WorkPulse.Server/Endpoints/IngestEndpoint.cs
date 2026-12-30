@@ -239,7 +239,11 @@ public sealed class IngestEndpoint
                 validationError = "Field 'dur' tidak boleh negatif.";
             else if (Math.Abs(line.Dur - (line.End - line.Start).TotalSeconds) > DurToleranceSeconds)
                 validationError = "Field 'dur' tidak konsisten dengan 'start'/'end'.";
-            else if (_serverTime.DateOf(line.Start) != routeDate)
+            // Tanggal route adalah tanggal lokal client (file activity_{date}.jsonl);
+            // bandingkan tanggal kalender 'start' dalam offset-nya sendiri, bukan
+            // dalam zona server — kalau tidak, baris pagi yang sah ditolak bila
+            // zona server berbeda dari zona client (mis. server UTC, client +07:00).
+            else if (DateOnly.FromDateTime(line.Start.DateTime) != routeDate)
                 validationError = "Tanggal 'start' harus sama dengan tanggal route.";
             else if (line.Start < windowStart || line.End > windowEnd)
                 validationError = "Field 'start'/'end' di luar jendela wajar (±1 hari dari tanggal route).";

@@ -11,6 +11,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using WorkPulse.Server;
 using WorkPulse.Server.Auth;
+using WorkPulse.Server.Services;
 using Xunit;
 
 namespace WorkPulse.Server.Tests;
@@ -24,6 +25,10 @@ public sealed class TestFixture : IAsyncLifetime
     public string DataRoot { get; private set; } = string.Empty;
     public string TokensFile { get; private set; } = string.Empty;
     public WorkPulse.Server.Storage.SqliteStorage SqliteStorage { get; private set; } = null!;
+    /// <summary>Waktu server fixture (singleton yang sama dipakai endpoint)
+    /// — tes menghitung tanggal dari zona ini supaya konsisten zona apa pun
+    /// zona lokal runner (UTC di GitHub, WIB di viculus).</summary>
+    public IServerTime ServerTime { get; private set; } = null!;
     public string TestClientId { get; } = "test-client-1";
     public string TestToken { get; } = "test-secret-token-abc123";
     public string TestTokenHash { get; private set; } = string.Empty;
@@ -76,6 +81,7 @@ public sealed class TestFixture : IAsyncLifetime
         app.UseStaticFiles();
         var sqlite = app.Services.GetRequiredService<WorkPulse.Server.Storage.SqliteStorage>();
         SqliteStorage = sqlite;
+        ServerTime = app.Services.GetRequiredService<IServerTime>();
         sqlite.RebuildFromJsonl(DataRoot);
         AppBuilder.MapEndpoints(app);
         app.Start();

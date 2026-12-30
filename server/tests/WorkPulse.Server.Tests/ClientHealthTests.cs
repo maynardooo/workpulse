@@ -184,6 +184,10 @@ public class ClientHealthTests : IClassFixture<TestFixture>
     [Fact]
     public async Task Clients_AfterLivePost_ReasonSaysLive()
     {
+        // POST /live saja tidak pernah membuat baris client — /clients hanya
+        // mengiterasi client_last_seen (diisi ingest). Ingest satu batch dulu
+        // di sini supaya tes tidak bergantung pada urutan tes saudaranya.
+        await IngestTodayAsync(_fixture);
         // Membuktikan DI menyuntik LiveStateStore ke ReadEndpoints: alasan
         // "Live ..." hanya mungkin bila live state benar-benar terlihat di
         // endpoint baca (tanpa wiring, alasannya akan berbunyi "Upload ...").

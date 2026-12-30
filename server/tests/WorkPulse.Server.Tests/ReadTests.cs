@@ -3,7 +3,6 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using WorkPulse.Server.Models;
-using WorkPulse.Server.Services;
 using Xunit;
 
 namespace WorkPulse.Server.Tests;
@@ -84,20 +83,16 @@ public class ReadTests : IClassFixture<TestFixture>
     [Fact]
     public async Task Latest_ReturnsLastLine()
     {
-        // Jendela gagal 00:00-07:00 WIB: tanggal UTC (kemarin) != tanggal WIB
-        // (hari ini). `/latest` memakai tanggal WIB (ReadEndpoints.cs:354),
-        // jadi tanggal route dan stempel baris harus WIB juga — dengan offset
-        // +07:00, karena GetLatestToday membandingkan string `start`/`end` dengan
-        // jendela WIB +07:00 (SqliteStorage.cs:317-332, komentar S6). Akhir
-        // baris = `now` (WIB) agar tidak melewati batas masa depan ingest
-        // (IngestEndpoint.cs:232, +5 mnt). Selisih durasi dipertahankan dari
-        // versi lama (11,703 dtk dan 23,297 dtk; toleransi 2 dtk).
+        // Tanggal/jendela dihitung dari zona efektif server fixture (bukan
+        // dari ServerTime lokal ber-override): `/latest` memakai "hari ini"
+        // zona server (ReadEndpoints.cs), jadi baris harus di-ingest di tanggal
+        // itu juga — di runner UTC tanggalnya UTC, di viculus WIB. Semantik
+        // produksi `/latest` tidak diubah. Akhir baris = `now` agar tidak
+        // melewati batas masa depan ingest (+5 mnt). Selisih durasi
+        // dipertahankan dari versi lama (11,703 dtk dan 23,297 dtk; toleransi
+        // 2 dtk).
         var now = DateTimeOffset.UtcNow;
-        // Zona efektif server di fixture adalah deteksi lokal (viculus WIB);
-        // hitung tanggal/jendela dengan ServerTime override Asia/Jakarta
-        // supaya deterministik (dulu JakartaTime).
-        var serverTime = new ServerTime(null);
-        Assert.True(serverTime.TrySetOverride("Asia/Jakarta", out _));
+        var serverTime = _fixture.ServerTime;
         var today = serverTime.Today(now).ToString("yyyy-MM-dd");
         var end2 = TimeZoneInfo.ConvertTime(now, serverTime.Zone);
         var start2 = end2.AddSeconds(-23.297);
