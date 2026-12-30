@@ -205,14 +205,18 @@ public class AuthTests : IClassFixture<TestFixture>
     }
 
     [Fact]
-    public void FailClosed_MissingEnvVar_Throws()
+    public void MissingEnvVar_DoesNotThrow_LegacyLoginUnavailable()
     {
+        // Tanpa hash env, server tetap bisa start: login legacy tidak
+        // tersedia (bukan fail-closed lagi).
         var saved = Environment.GetEnvironmentVariable(AdminAuthService.EnvVarName);
         try
         {
             Environment.SetEnvironmentVariable(AdminAuthService.EnvVarName, null);
-            var ex = Assert.Throws<InvalidOperationException>(() => new AdminAuthService());
-            Assert.Contains("menolak start", ex.Message);
+            var auth = new AdminAuthService();
+            Assert.False(auth.HasLegacyPassword);
+            Assert.False(auth.VerifyPassword("kata-sandi-apa-saja"));
+            Assert.False(auth.VerifyPassword(null));
         }
         finally
         {
@@ -221,12 +225,17 @@ public class AuthTests : IClassFixture<TestFixture>
     }
 
     [Fact]
-    public void FailClosed_InvalidHash_Throws()
+    public void InvalidHash_DoesNotThrow_LegacyLoginUnavailable()
     {
-        Assert.Throws<InvalidOperationException>(() => new AdminAuthService("bukan-hash"));
-        Assert.Throws<InvalidOperationException>(() => new AdminAuthService(""));
-        // 63 karakter hex (kurang satu) juga ditolak.
-        Assert.Throws<InvalidOperationException>(() => new AdminAuthService(new string('a', 63)));
+        // Hash bukan 64 hex (bukan hex, kosong, kurang satu karakter) ->
+        // login legacy tidak tersedia, bukan throw: server harus bisa
+        // start tanpa hash admin yang valid.
+        foreach (var invalid in new[] { "bukan-hash", "", new string('a', 63), new string('z', 64) })
+        {
+            var auth = new AdminAuthService(invalid);
+            Assert.False(auth.HasLegacyPassword);
+            Assert.False(auth.VerifyPassword("kata-sandi-apa-saja"));
+        }
     }
 
     [Fact]

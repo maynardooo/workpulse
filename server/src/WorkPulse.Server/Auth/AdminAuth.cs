@@ -20,9 +20,12 @@ namespace WorkPulse.Server.Auth;
 ///   (H-D2). Sesi dapat dicabut via RevokeSession (POST /logout).
 /// - Rate limit login: 5 kegagalan per IP per 15 menit, lalu kunci sementara
 ///   (429) — mengikuti pola archive (5 failures per IP per 15 min).
-/// - FAIL-CLOSED: bila env var kosong / tidak ada / bukan SHA256-hex 64
-///   karakter, konstruktor melempar InvalidOperationException dan server
-///   MENOLAK START. Jangan pernah berjalan tanpa login.
+/// - Hash env BERSIFAT OPSIONAL (back-compat install lama): bila env var
+///   WORKPULSE_ADMIN_PASSWORD_HASH diset dengan SHA256-hex 64 karakter yang
+///   valid, login legacy via hash itu tetap jalan. Bila tidak diset / tidak
+///   valid, login legacy TIDAK tersedia (VerifyPassword selalu false) dan
+///   server tetap start — login hanya lewat akun DB. Tidak ada lagi
+///   fail-closed saat startup.
 /// </summary>
 public sealed class AdminAuthService
 {
@@ -32,13 +35,14 @@ public sealed class AdminAuthService
     public const int MaxFailures = 5;
     public static readonly TimeSpan FailureWindow = TimeSpan.FromMinutes(15);
 
-    public const string FailClosedMessage =
-        "WORKPULSE_ADMIN_PASSWORD_HASH tidak diset atau tidak valid: server menolak start (fail-closed). "
-        + "Set env var ke SHA256 hex (64 karakter hex) dari kata sandi admin. "
-        + "Cara generate: printf '%s' 'kata-sandi' | sha256sum. "
-        + "Lihat docs/tutorials/install-server.md.";
+    /// <summary>Hash SHA-256 hex kata sandi legacy, atau null bila login
+    /// legacy tidak dikonfigurasi (env var tidak diset / tidak valid).
+    /// Tanpa hash, server tetap start dan login legacy tidak tersedia.</summary>
+    private readonly string? _passwordHashHex;
 
-    private readonly string _passwordHashHex;
+    /// <summary>True bila login legacy tersedia (hash env valid diset).</summary>
+    public bool HasLegacyPassword => _passwordHashHex is not null;
+
     private readonly ConcurrentDictionary<string, SessionRecord> _sessions = new(StringComparer.Ordinal);
 
     /// <summary>Satu sesi admin: kapan kedaluwarsa + token CSRF milik sesi itu.
@@ -47,23 +51,28 @@ public sealed class AdminAuthService
     private sealed record SessionRecord(DateTimeOffset Expires, string CsrfToken, string? Username);
     private readonly ConcurrentDictionary<string, List<DateTimeOffset>> _failures = new(StringComparer.Ordinal);
 
-    /// <summary>Baca hash dari env var. Melempar bila kosong/tidak valid (fail-closed).</summary>
+    /// <summary>Baca hash dari env var. Hash yang kosong / tidak valid
+    /// berarti login legacy tidak tersedia (bukan throw).</summary>
     public AdminAuthService()
         : this(Environment.GetEnvironmentVariable(EnvVarName))
     {
     }
 
-    /// <summary>Konstruktor untuk tes: hash diberikan langsung (tetap divalidasi formatnya).</summary>
+    /// <summary>Konstruktor untuk tes: hash diberikan langsung. Hash yang
+    /// kosong / tidak valid berarti login legacy tidak tersedia (bukan
+    /// throw): server harus bisa start tanpa hash admin.</summary>
     internal AdminAuthService(string? passwordHashHex)
     {
-        if (string.IsNullOrWhiteSpace(passwordHashHex)
-            || passwordHashHex.Length != 64
-            || !passwordHashHex.All(c => Uri.IsHexDigit(c)))
-        {
-            throw new InvalidOperationException(FailClosedMessage);
-        }
+        _passwordHashHex = IsValidHash(passwordHashHex)
+            ? passwordHashHex!.ToLowerInvariant()
+            : null;
+    }
 
-        _passwordHashHex = passwordHashHex.ToLowerInvariant();
+    private static bool IsValidHash(string? hash)
+    {
+        return !string.IsNullOrWhiteSpace(hash)
+            && hash.Length == 64
+            && hash.All(c => Uri.IsHexDigit(c));
     }
 
     /// <summary>SHA256-hex (huruf kecil) dari sebuah kata sandi. Dipakai tes untuk
@@ -74,10 +83,11 @@ public sealed class AdminAuthService
         return Convert.ToHexString(hashBytes).ToLowerInvariant();
     }
 
-    /// <summary>Bandingkan kata sandi dengan hash yang disimpan (FixedTimeEquals, pola TokenStore).</summary>
+    /// <summary>Bandingkan kata sandi dengan hash yang disimpan (FixedTimeEquals, pola TokenStore).
+    /// False bila login legacy tidak dikonfigurasi (tanpa hash).</summary>
     public bool VerifyPassword(string? password)
     {
-        if (string.IsNullOrEmpty(password))
+        if (string.IsNullOrEmpty(password) || _passwordHashHex is null)
         {
             return false;
         }
