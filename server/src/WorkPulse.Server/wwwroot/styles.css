@@ -1,0 +1,1525 @@
+/* WorkPulse Dashboard — tema Banua Wuhu.
+   Acuan tunggal: DESIGN.md , diterapkan
+   dari prototipe login / laporan / PC & Agent.
+   Menggantikan tema lama dan improvisasi CSS
+   e02536a (tidak pernah di-deploy); setelah commit ini pin styles.css ke
+   5aae54e DICABUT.
+   Token dan struktur diambil persis dari prototipe; yang berubah hanya:
+   - nama font dari base64 tertanam -> file lokal assets/inter-var.woff2
+     (hash sama, sha256 7607354f..., satu file dipakai ketiga halaman),
+   - kontur dari base64 tertanam -> file lokal
+     assets/kontur-sangihe-banua-wuhu-3200.webp (hash sama, sha256 e4615d91...),
+   - headline login 64px prototipe -> 60px (DESIGN.md),
+   - KPI b 32px di prototipe dashboard -> 24px (DESIGN.md),
+   - .bars i: `background:var(--ember),rgba(255,122,69,.35))` di prototipe
+     tidak valid (tanda kurung lebih) sehingga bar non-hot hilang; dipakai
+     rgba(255,122,69,.35) untuk bar biasa, var(--ember) untuk .hot,
+   - durasi transisi login->dashboard diperpendek dari 1.6s/0.9s prototipe
+     (satu file) menjadi 0.6s kontur + 0.45s panel dengan navigasi 650ms,
+     supaya handoff antar-dokumen tetap mulus,
+   - panel diberi lantai min-height turunan dari isi tetapnya (bar 160px +
+     judul + padding) agar tidak terpotong di viewport pendek; di
+     viewport >=900px lantai ini tidak pernah mengikat.
+   Aturan desain: (1) halaman tidak scroll, daftar panjang scroll di dalam
+   panelnya; (2) tanpa peta panas/kotak kalender; (3) label Indonesia umum;
+   (4) status bentuk berbeda + kata; (5) judul jendela hanya di detail;
+   (6) transisi login<->dashboard + logout (kontur membesar pelan +
+   memudar, gerakan serentak); (7) Inter dipertahankan; (8) Akun Admin
+   ditahan untuk Settings — aturan .akun-* di bawah dibawa VERBATIM dari
+   5aae54e (margin 16, tanpa padding-bottom, tanpa flex, label margin 10,
+   tombol margin 14, daftar tanpa min-height) agar tampilannya sama persis
+   seperti live sekarang; (9) paket ini menggantikan layout-dashboard.html.
+   Aturan .akun-* itu memakai alias lama (--surface, --text, --body,
+   --label, --primary, --danger, dst) yang dipetakan ke token Banua di :root
+   di bawah, jadi warnanya mengikuti tema baru tanpa mengubah jaraknya.
+   Revisi 2026-12-28 :
+   standar layar 1920x1080 responsif (blok responsive-1920), kartu KPI
+   GELAP sesuai tema (bukan --card-light lagi), overflow fallback
+   (scroll hanya bila layar tidak muat), skill-gate (:focus-visible,
+   target sentuh 40px, prefers-reduced-motion), dan UI HP (satu kolom,
+   menu bawah). */
+@font-face {
+  font-family: Inter;
+  src: url(./assets/inter-var.woff2) format("woff2-variations");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+:root {
+  --sea: #0b1026;
+  --panel-black: #070b1d;
+  --surface: #161d42;
+  --ink: #e8ecff;
+  --ink-2: #c3cbf2;
+  --ink-3: #8b95c4;
+  --ember: #ff7a45;
+  --blue: #5b7fff;
+  --line: rgba(232, 236, 255, .12);
+  --aktif: #4ade9e;
+  --idle: #f2c14e;
+  --mati: #8b95c4;
+  --card-light: #f4f6ff;
+  --card-light-ink: #161d42;
+  /* Alias lama (akun/admin + komponen lama) -> token Banua, supaya aturan
+     .akun-* yang dibawa verbatim dari 5aae54e tetap konsisten warnanya. */
+  --surface-2: var(--surface);
+  --body: var(--ink-2);
+  --label: var(--ink-3);
+  --text: var(--ink);
+  --text-strong: var(--ink);
+  --primary: var(--ember);
+  --primary-hover: #ff8d63;
+  --primary-focus: var(--blue);
+  --primary-soft: rgba(255, 122, 69, .16);
+  --on-primary: #2a1005;
+  --danger: #ff9d94;
+  --danger-soft: rgba(255, 157, 148, .14);
+  --ok: var(--aktif);
+  --warn: var(--idle);
+  --focus: var(--blue);
+  --shadow: 0 8px 32px rgba(0, 0, 0, .35);
+  --radius-card: 16px;
+  --radius-control: 12px;
+  /* Alias tambahan untuk aturan Akun Admin yang dibawa verbatim dari 5aae54e. */
+  --hairline: var(--line);
+  --card: var(--surface);
+  --raised: var(--surface);
+  --hover: rgba(232, 236, 255, .08);
+  --status-active: var(--aktif);
+  --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --ease: cubic-bezier(.22, 1, .36, 1);
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; height: 100%; }
+/* .kontur memakai transform scale(1.12) sehingga kotaknya meluber melewati
+   viewport; di HP (viewport meta + mobile) luapan itu memperlebar layout
+   viewport (terukur 406px padahal perangkat 390px). overflow-x:clip di
+   html memotong luapan itu tanpa mengubah tampilan (bagian yang terpotong
+   memang di luar layar) dan — tidak seperti hidden — tidak merusak
+   position:sticky pada header tabel. Terukur CDP 28 Des 2026: 406x879
+   -> 390x844 setelah aturan ini. */
+html { overflow-x: clip; }
+body {
+  font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  background: var(--sea);
+  color: var(--ink);
+  font-size: 14px;
+  overflow: hidden;
+}
+:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+
+/* ---------- kontur (semua halaman; posisi istirahat per halaman) ---------- */
+.kontur {
+  position: fixed;
+  inset: 0;
+  background: url(./assets/kontur-sangihe-banua-wuhu-3200.webp) center/cover no-repeat;
+  opacity: .32;
+  transform: translate3d(-4%, -2%, 0) scale(1.12);
+  transition: opacity .6s ease, transform .6s ease;
+  pointer-events: none;
+  z-index: 0;
+}
+body.page-laporan .kontur, body.page-pc-agent .kontur { opacity: .3; transform: none; }
+
+/* ---------- kerangka satu layar ---------- */
+.dash {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  grid-template-columns: 232px 1fr;
+  gap: 16px;
+  padding: 16px;
+  z-index: 1;
+}
+.main {
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  display: flex;
+  flex-direction: column;
+  scrollbar-width: thin;
+  scrollbar-color: var(--ink-3) transparent;
+}
+.dash-view {
+  flex: 0 0 auto;
+  /* Tinggi PASTI = tinggi .main (bukan min-height): supaya flex:1 pada
+     .cols/.panel membagi ruang sisa secara deterministik. Dengan
+     min-height, tinggi .dash-view ditentukan konten sehingga flex:1
+     tidak bekerja dan panel meluber melewati viewport (terbukti ukur
+     CDP 28 Des 2026: .dash-view 989px pada viewport 900px). Di Dashboard
+     .dash-view kini grid 4 baris acuan desain (lihat blok paling akhir);
+     di halaman lain tetap flex column. Token enrollment pindah ke
+     Settings 28 Des 2026 — tidak ada lagi kartu di bawah .dash-view. */
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.head { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex: none; }
+.head h1 { margin: 0; font-size: 30px; font-weight: 700; line-height: 1.1; }
+.head p { margin: 4px 0 0; color: var(--ink-3); font-size: 12px; }
+
+/* ---------- sidebar ---------- */
+.side {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  padding: 16px 12px;
+  background: rgba(11, 16, 38, .7);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  min-height: 0;
+}
+.side .logo { font-size: 20px; font-weight: 800; letter-spacing: -.03em; text-transform: uppercase; padding: 0 12px; }
+.side .logo b { color: var(--ember); font-weight: 800; }
+.side nav { display: flex; flex-direction: column; gap: 4px; }
+.side a {
+  color: var(--ink-2);
+  text-decoration: none;
+  padding: 10px 12px;
+  border-radius: 4px;
+  border: 1px solid transparent;
+  display: block;
+  font-size: 14px;
+}
+.side a:hover { background: rgba(232, 236, 255, .06); color: var(--ink); }
+.side a:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.side a.on { background: var(--surface); color: var(--ink); border-color: var(--line); font-weight: 600; }
+.side a.disabled { opacity: .45; cursor: not-allowed; pointer-events: none; }
+/* Logo jadi link ke /: kembalikan tampilan seperti .side .logo (tanpa latar/padding/link navigasi). Fokus keyboard tetap terlihat. */
+.side a.logo {
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -.03em;
+  text-transform: uppercase;
+  padding: 0 12px;
+  border-radius: 0;
+  border: 1px solid transparent;
+  display: block;
+  color: inherit;
+  background: transparent;
+}
+.side a.logo:hover { background: transparent; color: inherit; }
+.side a.logo:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.side button {
+  background: none;
+  border: none;
+  color: var(--ink-2);
+  text-align: left;
+  padding: 10px 12px;
+  border-radius: 4px;
+  cursor: pointer;
+  font: inherit;
+  font-size: 14px;
+}
+.side button:hover { background: rgba(232, 236, 255, .06); color: var(--ink); }
+.side .spacer { flex: 1; }
+.side .foot { padding: 12px; border-top: 1px solid var(--line); color: var(--ink-3); font-size: 12px; }
+
+/* ---------- KPI ---------- */
+.kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; flex: none; }
+.kpi {
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  color: var(--ink);
+  border-radius: var(--radius-card);
+  padding: 20px;
+}
+.kpi p { margin: 0 0 8px; font-size: 12px; font-weight: 600; color: var(--ink-3); opacity: .75; }
+.kpi b { font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.kpi span { display: block; margin-top: 4px; font-size: 12px; color: var(--ink-3); opacity: .65; }
+
+/* ---------- panel ---------- */
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+.panel h2 { margin: 0 0 8px; font-size: 20px; font-weight: 700; }
+.panel .sub { margin: 0 0 16px; color: var(--ink-3); font-size: 12px; }
+.panel-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
+.panel-head h2 { margin-bottom: 8px; }
+.cols { display: grid; grid-template-columns: 2fr 1fr; grid-template-rows: minmax(0, 1fr); gap: 16px; flex: 1; min-height: 0; }
+.pc-panel { flex: 1; min-height: 160px; }
+.hourly-panel { min-height: 250px; }
+.feed-panel { min-height: 120px; }
+.panel-scroll { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--ink-3) transparent; }
+
+/* Dua kolom independen (masonry): .stack mengalir menurun dengan gap 16px
+   di dalam kolom, aturan dasar (bukan hanya >=901px) supaya gap tetap ada
+   di HP tempat .cols sudah 1 kolom. Pola sama dengan Settings (commit
+   51fb5a9). */
+.stack { display: grid; gap: 16px; align-items: start; min-width: 0; }
+
+/* ---------- tombol ---------- */
+.btn {
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  padding: 10px 16px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+  text-decoration: none;
+  display: inline-block;
+  text-align: center;
+}
+.btn:hover { background: rgba(232, 236, 255, .08); }
+.btn:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.btn[disabled] { opacity: .5; cursor: not-allowed; }
+.btn-sm { padding: 6px 12px; font-size: 12px; }
+/* Aturan nested radius: outer = inner + padding. Panel 16px /
+   padding 24px -> tombol di dalam panel 0-8px; kapsul (999px) hanya di luar panel. */
+.panel .btn { border-radius: 8px; }
+
+/* ---------- status (bentuk berbeda + kata) ---------- */
+.dot { width: 10px; height: 10px; flex: none; display: inline-block; }
+.dot.aktif { background: var(--aktif); border-radius: 50%; }
+.dot.idle { background: var(--idle); border-radius: 2px; }
+.dot.mati { background: transparent; border: 2px solid var(--mati); border-radius: 50%; }
+.status-line { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+.st { display: inline-block; font-size: 12px; color: var(--ink-2); }
+
+/* ---------- tabel ---------- */
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+th {
+  text-align: left;
+  color: var(--ink-3);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+  position: sticky;
+  top: 0;
+  background: var(--surface);
+  z-index: 1;
+}
+td { padding: 12px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+tr:last-child td { border-bottom: none; }
+tr:hover td { background: rgba(232, 236, 255, .03); }
+tr[hidden] { display: none; }
+.num { font-variant-numeric: tabular-nums; }
+
+/* ---------- bar (labeled, tanpa peta panas) ---------- */
+.bars { display: flex; align-items: flex-end; gap: 8px; height: 160px; padding-top: 8px; flex: none; }
+.bars i {
+  flex: 1;
+  background: rgba(255, 122, 69, .35);
+  border-radius: 4px 4px 0 0;
+  display: block;
+  min-height: 2px;
+}
+.bars i.hot { background: var(--ember); }
+/* Persen tertulis di atas bar per jam .
+   Meniru .bar-lab; puncak tebal. Tanpa aturan ini, persen di
+   #hourlyPct tampil tanpa tata letak (teks polos menumpuk). */
+.bar-pct { display: flex; gap: 8px; margin-bottom: 4px; flex: none; }
+.bar-pct span { flex: 1; text-align: center; font-size: 12px; color: var(--ink-3); }
+.bar-pct span.hot { color: var(--ink); font-weight: 700; }
+.bar-lab { display: flex; gap: 8px; margin-top: 8px; flex: none; }
+.bar-lab span { flex: 1; text-align: center; font-size: 12px; color: var(--ink-3); }
+.bar-lab span.hot { color: var(--ink); font-weight: 700; }
+.rowlab { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.rowlab:last-child { border-bottom: none; }
+.rowlab .lbl { font-size: 14px; }
+.rowlab .val { font-weight: 700; font-size: 16px; font-variant-numeric: tabular-nums; }
+.rowlab .val small { font-weight: 400; font-size: 12px; color: var(--ink-3); margin-left: 8px; }
+.bar { height: 8px; background: rgba(232, 236, 255, .1); border-radius: 999px; overflow: hidden; margin-top: 8px; }
+/* Bar Laporan : jam/bar tersibuk warna ember,
+   bar lain biru redup (biru busur #7aa7d9 pada 50% — "biru redup"),
+   persen tetap tertulis di .rowlab .val. Kelas .hot dipasang laporan.js
+   pada bar dengan skor tertinggi di tiap daftar (mingguan + harian). */
+.bar i { display: block; height: 100%; background: rgba(122, 167, 217, .5); border-radius: 999px; }
+.bar i.hot { background: var(--ember); }
+
+/* ---------- PC & Agent: versi lama + nama sekunder ---------- */
+.ver-old { color: var(--idle); font-weight: 600; }
+.sub2 { font-size: 12px; color: var(--ink-3); margin-top: 2px; }
+
+/* ---------- daftar aktivitas ---------- */
+.akt { display: flex; gap: 12px; align-items: flex-start; padding: 12px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+.akt:last-child { border-bottom: none; }
+.akt .dot { margin-top: 5px; }
+.akt .who { font-weight: 700; }
+.akt .when { display: block; font-size: 12px; color: var(--ink-3); margin-top: 2px; }
+
+/* ---------- banner kesalahan / kosong / skeleton ---------- */
+.err-banner {
+  background: var(--danger-soft);
+  border: 1px solid rgba(255, 157, 148, .4);
+  color: var(--ink);
+  border-radius: 8px;
+  padding: 12px 16px;
+  margin-bottom: 16px;
+  font-size: 14px;
+  flex: none;
+}
+.err-banner p { margin: 0 0 8px; }
+.empty { text-align: center; color: var(--label); padding: 24px 0; font-size: 13px; }
+.skeleton { color: var(--ink-3); padding: 24px 0; text-align: center; font-size: 14px; animation: pulse 1.6s ease-in-out infinite; }
+@keyframes pulse { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
+
+/* ---------- topbar mobile + drawer ---------- */
+.mobile-topbar { display: none; }
+.backdrop { display: none; }
+
+/* ---------- transisi antar halaman (view transition) ---------- */
+@view-transition { navigation: auto; }
+::view-transition-old(root) { animation: vt-fade-out 220ms ease both; }
+::view-transition-new(root) { animation: vt-naik 420ms cubic-bezier(.22, 1, .36, 1) both; }
+@keyframes vt-fade-out { to { opacity: 0; } }
+@keyframes vt-naik { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+.side { view-transition-name: sidebar; }
+.main { view-transition-name: main; animation: pageIn 420ms cubic-bezier(.22, 1, .36, 1) both; }
+@keyframes pageIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+html[data-enter="login"] .main { animation: none; }
+
+/* ---------- masuk dari login (kontur membesar pelan + memudar, serentak) ----------
+   Durasi panel dipendekkan dari 0.9s prototipe (satu file) menjadi 0.8s agar
+   handoff antar-dokumen selesai dalam anggaran 650ms navigasi login. */
+html[data-enter="login"] .side { animation: dash-in-side .8s cubic-bezier(.22, 1, .36, 1) .45s backwards; }
+html[data-enter="login"] .head { animation: dash-in-down .8s cubic-bezier(.22, 1, .36, 1) .49s backwards; }
+html[data-enter="login"] .kpi { animation: dash-in-up .8s cubic-bezier(.22, 1, .36, 1) 0s backwards; }
+html[data-enter="login"] .panel { animation: dash-in-panel .8s cubic-bezier(.22, 1, .36, 1) .69s backwards; }
+@keyframes dash-in-side { from { opacity: 0; transform: translateX(-120%); } to { opacity: 1; transform: none; } }
+@keyframes dash-in-down { from { opacity: 0; transform: translateY(-120%); } to { opacity: 1; transform: none; } }
+@keyframes dash-in-up { from { opacity: 0; transform: translateY(-160%); } to { opacity: 1; transform: none; } }
+@keyframes dash-in-panel { from { opacity: 0; transform: translateY(120%); } to { opacity: 1; transform: none; } }
+
+/* ---------- keluar (logout): kontur kembali ke posisi istirahat login ----------
+   Durasi 0.9s kontur / 0.45s konten, dalam anggaran 1000ms logout (csrf.js
+   LOGOUT_ANIM_MS); urutan keluar kebalikan masuk: panel, head, sidebar, KPI. */
+body.leaving .kontur {
+  opacity: 1;
+  transform: scale(1.02);
+  transition: opacity .9s ease, transform .9s ease;
+}
+body.leaving .side { animation: dash-out-side .45s ease both .1s; }
+body.leaving .head { animation: dash-out-down .45s ease both .05s; }
+body.leaving .kpi { animation: dash-out-up .45s ease both .15s; }
+body.leaving .panel { animation: dash-out-panel .45s ease both 0s; }
+body.leaving .mobile-topbar { animation: vt-fade-out .45s ease both; }
+@keyframes dash-out-side { to { opacity: 0; transform: translateX(-120%); } }
+@keyframes dash-out-down { to { opacity: 0; transform: translateY(-120%); } }
+@keyframes dash-out-up { to { opacity: 0; transform: translateY(-160%); } }
+@keyframes dash-out-panel { to { opacity: 0; transform: translateY(120%); } }
+
+/* ---------- responsif ---------- */
+@media (max-width: 1200px) {
+  .kpis { grid-template-columns: repeat(2, 1fr); }
+  .cols { grid-template-columns: 1fr; }
+}
+@media (max-width: 900px) {
+  body { overflow: auto; }
+  .dash { display: block; padding: 0 16px 16px; position: relative; }
+  .main { overflow: visible; }
+  .dash-view { min-height: 0; height: auto; }
+  .mobile-topbar {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 0;
+    background: var(--sea);
+    border-bottom: 1px solid var(--line);
+    margin: 0 -16px;
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+  .mobile-topbar .logo-mini { font-size: 16px; font-weight: 800; letter-spacing: -.03em; text-transform: uppercase; }
+  .mobile-topbar .logo-mini b { color: var(--ember); font-weight: 800; }
+  .menu-btn {
+    font: inherit;
+    width: 44px;
+    height: 44px;
+    border-radius: var(--radius-control);
+    border: 1px solid var(--line);
+    background: var(--surface);
+    color: var(--ink);
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .side {
+    position: fixed;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 232px;
+    z-index: 50;
+    border-radius: 0 16px 16px 0;
+    transform: translateX(-105%);
+    transition: transform 300ms ease;
+    box-shadow: var(--shadow);
+    background: var(--panel-black);
+  }
+  .side.open { transform: translateX(0); }
+  .backdrop.show {
+    display: block;
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, .6);
+    z-index: 40;
+  }
+  .head { flex-direction: column; align-items: flex-start; gap: 4px; }
+  .head h1 { font-size: 24px; }
+  .kpis { grid-template-columns: repeat(2, 1fr); }
+  .cols { grid-template-columns: 1fr; }
+  .kpi { padding: 16px; }
+  .panel { padding: 16px; }
+  .panel-scroll { overflow: visible; }
+  .hourly-panel, .feed-panel, .pc-panel { min-height: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0ms !important; transition-duration: .01ms !important; }
+}
+
+/* ---------- Settings (halaman settings.html) ----------
+   Prototipe: Settings + Settings HP  + spesifikasi Settings.
+   Panel Settings memakai padding prototipe (16px 20px, h2 16px) lewat
+   kelas .panel-settings (0,1,0) — ditulis SEBELUM blok responsive-1920 di
+   bawah, supaya aturan .panel{padding:16px} pada ≤1500px menang di
+   1366x768, persis seperti kaskade prototipe (blok 1 vs blok 2).
+   Baris Settings memakai .cols biasa (2fr/1fr minmax, blok responsive).
+   .dot.netral/.dot.media: bentuk kotak (seperti .idle live) dengan warna
+   abu/biru — prototipe tidak punya bentuk Netral/Media; seed memakai
+   netral, media flag-driven. */
+.panel-settings { padding: 16px 20px; }
+/* Panel Akun admin + Data: isi tetapnya (petunjuk migrasi + form buat akun
+   + bagian Data) lebih tinggi dari baris pada layar pendek — terukur
+   423px vs baris 324px di 1366x768. Panel ini BOLEH scroll internal supaya
+   Unduh CSV + Cetak tetap terjangkau; di 1920x1080 isinya muat sehingga
+   tidak ada scrollbar. PENYIMPANGAN dari prototipe (prototipe memakai
+   konten mock yang lebih pendek dan panelnya tidak scroll) — dilaporkan
+   untuk konfirmasi/revisi prototipe. */
+.panel.panel-settings--scroll { overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--ink-3) transparent; }
+/* Tabel akun di panel ini: isi tetap panel (petunjuk + form + Data) sudah
+   melebihi tinggi baris di 1366x768, sehingga .panel-scroll yang flex:1
+   menyusut sampai 0 dan tabel akun jadi tidak terlihat. Tinggi minimum
+   ini menjamin tabel selalu menampilkan header + 1-2 baris; sisanya
+   scroll di dalam panel. Terukur CDP 28 Des 2026: tanpa ini tabel 0px. */
+.panel-settings--scroll .panel-scroll { min-height: 96px; }
+.panel-settings h2 { font-size: 16px; margin: 0 0 4px; }
+.panel-settings .sub { margin: 0 0 10px; }
+.panel-settings h2.settings-subhead { margin-top: 24px; }
+.panel-settings table td,
+.panel-settings table th { padding: 7px 0; }
+.panel-settings .dot { margin-right: 8px; }
+.dot.netral { background: var(--mati); border-radius: 2px; }
+.dot.media { background: var(--blue); border-radius: 2px; }
+/* Form tambah (prototipe .form): kontrol 40px, radius 12px. */
+.panel-settings .form { display: flex; gap: 8px; margin-top: 12px; }
+.panel-settings .form input,
+.panel-settings .form select {
+  height: 40px; font: inherit; font-size: 14px;
+  background: rgba(232, 236, 255, .06);
+  border: 1px solid var(--hairline); border-radius: 8px;
+  color: var(--ink); padding: 0 12px; min-width: 0;
+}
+.panel-settings .form input { flex: 1; }
+.panel-settings .form select { background: var(--surface); }
+.panel-settings .form select option { background: var(--surface); color: var(--ink); }
+/* Editor inline (ubah kategori / ganti kata sandi): kolom penuh. */
+.settings-form-col { flex-direction: column; }
+.settings-form-col input,
+.settings-form-col select { width: 100%; }
+.settings-editor {
+  background: var(--surface); border: 1px solid var(--line);
+  border-radius: 8px; padding: 12px; margin-top: 12px;
+}
+.settings-editor-title { font-size: 14px; margin-bottom: 8px; }
+.settings-editor .form { margin-top: 0; }
+.settings-msg { font-size: 13px; margin-top: 10px; min-height: 18px; }
+.settings-msg.ok { color: var(--aktif); }
+.settings-msg.err { color: var(--danger); }
+.settings-hint {
+  font-size: 13px; color: var(--ink-2);
+  background: rgba(91, 127, 255, .12); border: 1px solid rgba(91, 127, 255, .35);
+  border-radius: 8px; padding: 10px 12px; margin-bottom: 12px;
+}
+.settings-small { color: var(--ink-3); }
+/* Tombol kapsul bara (prototipe .btn): .btn live + ember + tinggi 40px. */
+.btn-ember {
+  background: var(--ember); border-color: transparent; color: #2a1005;
+  height: 40px; display: inline-flex; align-items: center; justify-content: center;
+  padding: 0 20px;
+}
+.btn-ember:hover { background: var(--primary-hover); }
+/* Aksi teks di sel tabel (prototipe: teks "Ubah"/"Atur" di td.num).
+   Dibuat <button> supaya bisa difokus keyboard; min-height:0 menimpa
+   lantai 40px skill-gate — baris tabel prototipe padat (7px 0), dan
+   target 40px berlaku untuk kontrol form/tombol nyata, bukan teks aksi. */
+.btn-link {
+  background: none; border: none; padding: 0; margin: 0;
+  font: inherit; font-size: 14px; font-weight: 700;
+  color: var(--ink); cursor: pointer; text-decoration: none;
+  white-space: nowrap; min-height: 0;
+}
+.btn-link:hover { color: var(--ember); text-decoration: underline; }
+.btn-link:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.btn-link[disabled] { opacity: .45; cursor: not-allowed; text-decoration: none; }
+.btn-link.btn-danger { color: var(--danger); }
+
+/* ---------- responsif 1920  ----------
+   Blok <style id="responsive-1920"> dari prototipe Settings
+   (dan Settings HP), diterjemahkan ke nama kelas live:
+   .shell -> .dash, .page -> .dash-view (max-height saja — height:100dvh
+   akan meluber 32px karena padding .dash; height:100% di .dash-view
+   bersifat load-bearing), aside -> drawer (sudah ada; JANGAN display:none
+   — akan merusak drawer), main -> .main.
+   .dash height/overflow dibatasi min-width:901px: di ≤900px .dash live
+   adalah block + body-scroll, dan height:100dvh akan memotong konten HP.
+   Ditempatkan SETELAH media query lama supaya .cols 1.4fr/1fr pada
+   ≤1200px menang atas aturan lama .cols{1fr} (perubahan perilaku: panel
+   ≤1200px tidak lagi bertumpuk, baru bertumpuk pada ≤900px). */
+@media (min-width: 901px) {
+  .dash { height: 100dvh; max-height: 100dvh; overflow: hidden; }
+}
+.main { min-width: 0; min-height: 0; }
+.kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.cols { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+.panel { min-width: 0; min-height: 0; }
+body.page-settings .dash-view { max-height: 100%; }
+@media (max-width: 1500px) {
+  .kpi { padding: 16px; }
+  .panel { padding: 16px; }
+}
+@media (max-width: 1200px) {
+  .cols { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); }
+}
+@media (max-width: 900px) {
+  /* .dash sudah display:block di ≤900px (aturan lama) — grid-template-
+     columns di sini inert, ditulis demi kesetiaan pada blok prototipe. */
+  .dash { grid-template-columns: 1fr; }
+  .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cols { grid-template-columns: 1fr; }
+}
+@media (min-width: 2200px) {
+  .main { padding: 32px; }
+}
+
+/* ---------- overflow fallback (prototipe Settings) ----------
+   Blok <style id="overflow-fallback">: scroll HANYA muncul bila isi tidak
+   muat (tinggi viewport < 760px). Aturan overflow-y:hidden pada
+   min-height:760px dicakup body.page-settings SAJA: bila global, isi
+   halaman lain yang mengandalkan scroll .main jadi tidak terjangkau.
+   scrollbar-gutter:stable juga dicakup Settings (di halaman lain lebar
+   konten tidak berubah). (Dulu alasannya kartu Akun Admin di Dashboard;
+   kartu itu pindah ke Settings 28 Des 2026.) */
+body.page-settings .main { overflow-y: auto; scrollbar-gutter: stable; }
+@media (min-height: 760px) {
+  body.page-settings .main { overflow-y: hidden; }
+}
+
+/* ---------- skill gate (prototipe Settings) ----------
+   Blok <style id="skill-gate"> disalin persis: fokus keyboard terlihat,
+   target sentuh 40px, prefers-reduced-motion. :focus-visible
+   sudah ada di atas (duplikat no-op, ditulis demi kesetiaan pada blok).
+   Aturan `.bar, .bars i` solid ember DIHAPUS : aturan itu menghilangkan pembedaan hot/non-hot — bar Laporan
+   kini biru redup + puncak ember (.bar i / .bar i.hot di atas), dan bar
+   Dashboard kembali ke aturan dasarnya (biasa rgba ember .35, puncak
+   ember via .bars i.hot). .btn-link menimpa min-height:40px (lihat
+   seksi Settings). */
+:focus-visible { outline: 2px solid var(--blue, #5b7fff); outline-offset: 2px; }
+a, button, input, select { min-height: 40px; }
+@media (prefers-reduced-motion: reduce) {
+  * { animation: none !important; transition: none !important; }
+}
+
+/* ---------- UI HP (prototipe Settings HP, blok mobile-ui) ----------
+   Satu kolom, menu bawah, target sentuh 48px. Diterjemahkan ke media query
+   ≤900px (berkas HP adalah versi HP dari halaman yang sama — SATU alamat).
+   Blok ini SETELAH overflow-fallback supaya main overflow-y:auto menang
+   atas overflow-y:hidden pada 390x844 (urutan berkas prototipe akan
+   mematikan scroll HP; aturan parent "HP BOLEH scroll" yang dipakai).
+   .shell/aside prototipe tidak diterjemahkan mentah: .dash live sudah
+   display:block di ≤900px, dan drawer sudah menangani sidebar. Menu
+   bawah HP kini di SEMUA halaman  — latar OPAK
+   penuh supaya tidak tembus pandang menimpa baris, dan .main semua
+   halaman diberi padding bawah 84px (blok "UI HP situs-wide" di bawah)
+   supaya isi terakhir tidak tertutup menu. */
+.bottomnav { display: none; }
+@media (max-width: 900px) {
+  .kpis { grid-template-columns: 1fr 1fr; gap: 12px; }
+  .cols { grid-template-columns: 1fr; gap: 12px; }
+  .panel-scroll { max-height: none; overflow: visible; }
+  td, th { padding: 12px 8px; }
+  /* Sel tabel Settings ikut longgar di HP (menimpa 7px 0 desktop). */
+  .panel-settings table td,
+  .panel-settings table th { padding: 12px 8px; }
+  /* Nama aplikasi/situs yang panjang tanpa spasi (mis. applicationframehost.exe)
+     membuat tabel lebih lebar dari panel di HP dan kolom aksi terpotong.
+     overflow-wrap:anywhere membuat nama boleh patah baris sehingga tabel
+     muat; kolom kategori + aksi tetap satu baris. Terukur CDP 28 Des 2026:
+     tabel 320px vs isi panel 292px tanpa ini. */
+  .panel-settings table td:first-child { overflow-wrap: anywhere; }
+  body.page-settings .main { padding: 16px 16px 84px; overflow-y: auto; }
+  .bottomnav {
+    position: fixed; left: 12px; right: 12px; bottom: 12px; z-index: 5;
+    display: flex; background: var(--sea);
+    border: 1px solid var(--hairline); border-radius: 16px; padding: 8px;
+  }
+  .bottomnav a {
+    flex: 1; text-align: center; color: var(--ink-3); text-decoration: none;
+    font-size: 12px; font-weight: 600; padding: 12px 4px; border-radius: 8px;
+    min-height: 48px; display: flex; align-items: center; justify-content: center;
+  }
+  .bottomnav a.on { background: var(--surface); color: var(--ink); }
+}
+
+/* ---------- Akun Admin (DITAHAN untuk Settings) ----------
+   Blok ini dibawa VERBATIM dari 5aae54e (tampilan live sebelum Banua
+   Wuhu): .card + .btn-export/.btn-primary + .card-head/.card-title/
+   .card-sub + seluruh aturan .akun-*. Margin, padding, dan jarak TIDAK
+   diubah (akun-card margin-top 16px tanpa padding-bottom, form tanpa
+   flex, label margin 10px, tombol margin-top 14px, daftar tanpa
+   min-height). Warnanya mengikuti token Banua lewat alias di :root
+   (--hairline, --card, --raised, --hover, --mono, --status-active).
+   Markup-nya juga verbatim — akun.js mengikat ID yang sama. JANGAN ubah
+   bagian ini sampai prototipe Settings diterima. */
+.card {
+  position: relative;
+  background: var(--card); border: 1px solid var(--hairline); border-radius: 8px;
+  padding: 16px;
+}
+/* Aksen garis oranye 26px di atas kartu, seperti prototipe. */
+.card::before { content: ""; position: absolute; top: -1px; left: 18px; width: 26px; height: 2px; background: var(--primary); }
+.card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 16px; }
+.card-title { font-size: 15px; font-weight: 600; }
+.card-sub { font-size: 12px; color: var(--body); margin-top: 4px; }
+.btn-export {
+  height: 40px; background: var(--raised); border: 1px solid var(--hairline);
+  border-radius: 6px; color: var(--text); font-size: 13px; font-weight: 500; padding: 0 16px; cursor: pointer; white-space: nowrap; font-family: inherit;
+  transition: background-color 150ms var(--ease);
+}
+.btn-export:hover { background: var(--hover); }
+/* Tombol primer: oranye garis pantai, teks on-primary GELAP. */
+.btn-primary { background: var(--primary); border-color: transparent; color: var(--on-primary); }
+.btn-primary:hover { background: var(--primary-hover); }
+/* Akun Admin (Fase 2.9) — kartu ganti kata sandi / buat akun / token. */
+.akun-card { margin-top: 16px; }
+.akun-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
+@media (max-width: 700px) { .akun-grid { grid-template-columns: 1fr; } }
+.akun-form { background: var(--surface-2); border: 1px solid var(--hairline); border-radius: 8px; padding: 16px; }
+.akun-form-title { font-size: 14px; font-weight: 600; margin-bottom: 12px; }
+.akun-label { display: block; font-size: 12px; color: var(--body); margin: 10px 0 4px; }
+.akun-label:first-of-type { margin-top: 0; }
+.akun-input { width: 100%; height: 36px; background: var(--surface); border: 1px solid var(--hairline); border-radius: 6px; color: var(--text); font-size: 13px; padding: 0 12px; outline: none; font-family: inherit; box-sizing: border-box; }
+.akun-input:focus { border-color: var(--primary-focus); }
+.akun-form .btn-export { margin-top: 14px; }
+.akun-msg { font-size: 13px; margin-top: 10px; min-height: 18px; }
+.akun-msg.ok { color: var(--status-active, #2c8c66); }
+.akun-msg.err { color: var(--danger); }
+.akun-list-title { font-size: 14px; font-weight: 600; margin: 16px 0 8px; }
+.akun-list { display: flex; flex-direction: column; gap: 8px; }
+.akun-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; background: var(--surface-2); border: 1px solid var(--hairline); border-radius: 6px; padding: 8px 12px; font-size: 13px; }
+.akun-meta { color: var(--body); font-size: 12px; }
+.akun-actions { display: flex; gap: 8px; }
+.akun-token { margin-top: 12px; background: var(--surface-2); border: 1px solid var(--primary); border-radius: 6px; padding: 12px; font-size: 13px; }
+.akun-token code { display: block; word-break: break-all; font-family: var(--mono); font-size: 12px; margin: 8px 0; }
+.akun-token .btn-export { margin-top: 4px; }
+
+/* ---------- UI HP situs-wide  ----------
+   Blok mobile-ui situs-wide dari Fase 1 HILANG dari styles.css pada
+   03:18 WIB 28 Des 2026 (styles.css diubah agen Settings setelah
+   verifikasi Fase 1 selesai 03:01–03:10; kemungkinan tertimpa dari
+   salinan lama). Akibatnya: sub-baris HP (.pc-sub-mobile) bocor ke
+   desktop, kolom .col-app/.col-agent/.col-delta tidak disembunyikan di
+   HP, dan .main halaman Dashboard/Laporan/PC & Agent kehilangan padding
+   bawah 84px sehingga bottomnav menutupi konten. Dipulihkan di sini
+   (Fase 2, 28 Des ~03:45 WIB) persis seperti yang terverifikasi di
+   Fase 1. Aturan ini
+   SETELAH blok drawer lama (≤900px) dan blok UI HP Settings, supaya
+   menang pada spesifisitas yang sama. */
+.pc-sub-mobile { display: none; }
+@media (max-width: 900px) {
+  .dash { display: grid; grid-template-columns: 1fr; padding: 0; }
+  .side { display: none !important; }
+  .main { padding: 16px 16px 84px; overflow-y: auto; }
+  .dash-view { height: auto; }
+  .head { flex-direction: column; align-items: flex-start; gap: 4px; }
+  .head h1 { font-size: 24px; }
+  .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .cols { grid-template-columns: 1fr; gap: 12px; }
+  .kpi, .panel { padding: 16px; }
+  table { font-size: 14px; }
+  td, th { padding: 12px 8px; }
+  .panel-scroll { max-height: none; overflow: visible; }
+  .hourly-panel, .feed-panel, .pc-panel, .history-panel { min-height: 0; }
+  .col-app, .col-agent, .col-delta { display: none; }
+  .pc-sub-desktop { display: none; }
+  .pc-sub-mobile { display: block; }
+  .bottomnav { position: fixed; }
+}
+
+/* ---------- Tautan nama PC ke halaman Detail (Fase 2) ----------
+   Nama PC di tabel Dashboard/Laporan/PC & Agent menaut ke
+   /detail-pc.html?id={client_id}. Tampilan sama seperti teks biasa
+   (warna diwarisi, tanpa garis bawah); garis bawah hanya saat hover/
+   fokus keyboard, supaya tidak mengubah tampilan tabel. */
+a.pc-link { color: inherit; text-decoration: none; }
+a.pc-link:hover { text-decoration: underline; }
+a.pc-link:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+
+/* ---------- Detail PC (prototipe detail-pc.html, Fase 2) ----------
+   Blok <style id="detail-fix"> + <style id="select-theme"> +
+   <style id="select-options"> dari prototipe, dipetakan ke live:
+   .form/.btn prototipe TIDAK dipakai mentah — .btn live sudah ada
+   (tombol outline) sehingga kapsul bara memakai kelas live .btn-ember
+   (styles.css:518, sama persis: ember, teks gelap, tinggi 40px,
+   radius 999px, padding 0 20px); .form dicakup body.page-detail,
+   body.page-laporan, body.page-pc-agent supaya tidak menyentuh halaman
+   lain (filter Laporan + PC & Agent memakai .form yang sama persis dari
+   prototipe laporan / detail PC). .cols detail 1fr
+   1fr (prototipe) bukan 2fr/1fr (responsive-1920), dan flex:none supaya
+   panel Riwayat di bawah mendapat sisa ruang. Panel Riwayat flex:1
+   seperti .pc-panel (Dashboard) — tabelnya scroll di dalam
+   .panel-scroll. Panel filter flex:none — panel kontrol dengan
+   tinggi tetap, tidak ikut membesar/mengecil. */
+body.page-detail .cols { grid-template-columns: 1fr 1fr; flex: none; }
+body.page-detail .history-panel { flex: 1; min-height: 160px; }
+.filter-panel { flex: none; }
+body.page-detail .form, body.page-laporan .form, body.page-pc-agent .form { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+body.page-detail .form input, body.page-laporan .form input, body.page-pc-agent .form input,
+body.page-detail .form select { height: 40px; font: inherit; font-size: 14px; background: rgba(232, 236, 255, .06); border: 1px solid var(--hairline); border-radius: 12px; color: var(--ink); padding: 0 12px; }
+body.page-laporan .form select, body.page-pc-agent .form select { height: 40px; font: inherit; font-size: 14px; background: rgba(232, 236, 255, .06); border: 1px solid var(--hairline); border-radius: 8px; color: var(--ink); padding: 0 12px; }
+body.page-detail .form select, body.page-laporan .form select, body.page-pc-agent .form select { background-color: rgba(22, 29, 66, .9); appearance: none; -webkit-appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23ff7a45' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 14px center; padding-right: 36px; color-scheme: dark; }
+body.page-detail .form select option, body.page-laporan .form select option, body.page-pc-agent .form select option { background: #161d42; color: #e8ecff; }
+body.page-detail .form select option:checked, body.page-laporan .form select option:checked, body.page-pc-agent .form select option:checked { background: #ff7a45; color: #2a1005; }
+body.page-detail .form-msg, body.page-laporan .form-msg { font-size: 13px; margin: 0; min-height: 18px; color: var(--ink-3); flex: none; }
+/* Cetak (tombol Cetak): hanya isi halaman yang tercetak — sidebar,
+   menu bawah, topbar HP, dan form filter/tombol disembunyikan. Di
+   Laporan, panel panel "Filter dan unduhan" disembunyikan utuh (panel
+   kontrol, bukan isi laporan). */
+@media print {
+  body.page-detail .side, body.page-detail .bottomnav,
+  body.page-detail .mobile-topbar, body.page-detail .form,
+  body.page-detail .form-msg, body.page-detail .backdrop { display: none !important; }
+  body.page-detail .dash { display: block; position: static; padding: 0; }
+  body.page-detail .main { overflow: visible; padding: 0; }
+  body.page-detail .dash-view { height: auto; }
+  body.page-detail .kontur { display: none; }
+  body.page-detail .panel { break-inside: avoid; }
+  body.page-laporan .side, body.page-laporan .bottomnav,
+  body.page-laporan .mobile-topbar, body.page-laporan .filter-panel,
+  body.page-laporan .backdrop { display: none !important; }
+  body.page-laporan .dash { display: block; position: static; padding: 0; }
+  body.page-laporan .main { overflow: visible; padding: 0; }
+  body.page-laporan .dash-view { height: auto; }
+  body.page-laporan .kontur { display: none; }
+  body.page-laporan .panel { break-inside: avoid; }
+}
+
+/* ---------- final-fix  ----------
+   Blok <style id="final-fix"> disalin VERBATIM dari tujuh HTML final
+   (login / laporan / PC & Agent / settings /
+   detail PC / laporan / detail PC — isinya
+   IDENTIK di ketujuh berkas).
+   Isi: (1) Laporan: .bar-row/.week-row/.day-row dipadatkan 4px (butir 1);
+   (2) panel .cols/.panel overflow:hidden + .scroll internal (butir 2);
+   (4) bar Dashboard .bars i biru redup resmi rgba(122,167,217,.5),
+   puncak .peak/.hot ember #ff7a45 (butir 4);
+   (5) form ditumpuk vertikal di <=1400px (butir 5, Settings 1366);
+   (6) .story p/.brand p weight 400 + .source/.palette lebar 52ch;
+   (8) scrollbar disembunyikan (butir 8).
+   CATATAN (deviasi yang didokumentasikan, bukan improvisasi visual):
+   - (8) menyembunyikan SEMUA scrollbar tanpa syarat (scrollbar-width:
+     none + ::-webkit-scrollbar 0) — prototipe tidak membedakan
+     overflow/tidak; panel .scroll/.panel-scroll tetap bisa di-scroll
+     (tanpa thumb terlihat). Spec butir 8 berkata "bila tidak
+     overflow"; perilaku prototipe inilah yang diterapkan.
+   - (6) selektor .story/.brand/.source/.palette TIDAK cocok dengan
+     markup live mana pun (login memakai .sub + <p>/<div> tanpa kelas;
+     prototipe login.html sendiri juga tidak memakai kelas
+     itu) — butir 6 diwujudkan lewat inline style di login.html.
+   - Aturan skill-gate `.bar,.bars i` solid ember TIDAK disalin ke
+     sini :
+     aturan itu membuat track bar Laporan jadi ember dan menghapus
+     pembedaan puncak/non-puncak. Bar Laporan tetap: track terang,
+     isi biru redup, puncak ember (.bar i / .bar i.hot di atas).
+   Blok ini PALING AKHIR supaya menang atas aturan sebelumnya. */
+/* Final layout fix: final, sesuai desain disetujui */
+html,body{scrollbar-width:none} ::-webkit-scrollbar{width:0;height:0}
+.bars i{background:rgba(122,167,217,.5)!important}.bars i.peak,.bars i.hot{background:#ff7a45!important}
+.cols .panel,.panel{overflow:hidden}.scroll{overflow-y:auto}
+@media(min-width:901px){.cols{flex:none}.cols .panel{min-height:0}.bar-row,.week-row,.day-row{margin:4px 0!important;padding:4px 0!important}}
+@media(max-width:1400px){.form,.account-form,.create-form{flex-direction:column!important;align-items:stretch!important}.form>*{width:100%!important;min-width:0!important}}
+.story p,.brand p{font-weight:400!important}.source,.palette{width:52ch;max-width:100%}
+
+/* ---------- Settings: .cols boleh menyusut (adaptasi live, SETELAH final-fix) ----------
+   final-fix di atas memberi `.cols{flex:none}` (>=901px) — benar untuk
+   Dashboard/Laporan/PC & Agent/Detail yang .cols-nya muat satu layar.
+   Tapi di Settings, .cols memuat panel Aturan/Akun + Belum diatur/Catatan
+   yang isinya jauh lebih panjang dari mock prototipe (tabel aturan tumbuh
+   mengikuti jumlah aturan), sehingga tinggi alaminya 1590px vs viewport
+   1048px: form akun + Data jatuh di bawah lipatan dan TIDAK TERJANGKAU
+   (halaman tidak scroll). Diukur CDP 1920: dash-view scrollH 1590 ->
+   1048 setelah override ini (flex:1 1 auto + min-height:0), panel
+   kembali scroll internal seperti putaran lalu. Override ini HANYA untuk
+   body.page-settings; final-fix tetap verbatim dan tetap berlaku untuk
+   halaman lain. Pola yang sama seperti overflow-fallback yang sudah
+   di-scope ke Settings di putaran lalu. */
+body.page-settings .cols { flex: 1 1 auto !important; min-height: 0 !important; }
+
+/* ---------- perbaikan-inspect (2026-12-28) ----------
+   Rekonsiliasi:
+   - Butir 1 font (Inter tanpa fallback): TIDAK diterapkan. Live sudah
+     memakai font-paksa-inter.css dengan fallback sans-serif; instruksi
+     "tanpa fallback ... kecuali Inter gagal muat" berarti fallback
+     adalah bagian dari instruksi. Menghapus fallback akan menimpa aturan
+     live (sama-sama !important, di akhir berkas).
+   - Butir 2 + A logo: markup <a> sudah menang, handler JS klik redundan.
+     cursor:pointer + focus-visible diterapkan karena tidak mengubah tampilan
+     logo live (logo <a> sudah punya focus-visible; cursor pointer pada link
+     adalah normal).
+   - Butir 3 tiling (.cols align-items:stretch + hourly/feed height:100%):
+     DITANGGUHKAN - perlu pengukuran di server anon (butir 3 diuji terpisah,
+     lihat INSPECT.md). Tidak diterapkan mentah di sini karena di struktur
+     .stack hourly height:100% berpotensi menutup Daftar PC.
+   - Butir 4-9 diterapkan apa adanya.
+*/
+/* Butir 2 logo: cursor pointer + focus-visible (tidak mengubah tampilan live) */
+.side .logo,.logo-mini{cursor:pointer}
+.side .logo:focus-visible,.logo-mini:focus-visible{outline:2px solid var(--blue,#5b7fff);outline-offset:2px}
+/* Butir 4: chart kosong - persen menempel bawah */
+.hourly-panel .bar-pct{margin-top:auto}
+/* Butir 5: sembunyikan scrollbar panel total */
+.panel-scroll{scrollbar-width:none}
+.panel-scroll::-webkit-scrollbar{width:0;height:0}
+/* Butir 6: filter kontrol di atas (Laporan/PC-Agent: selektor spesifik agar menang atas aturan flex-end baris 799) */
+body.page-laporan .filter-panel .form, body.page-pc-agent .filter-panel .form{justify-content:flex-start}
+/* Butir 7: settings panel background + timestamp nowrap */
+body.page-settings .panel{background:var(--surface,#161d42)}
+body.page-settings .panel li,body.page-settings .panel td{white-space:nowrap}
+/* Butir 8: detail titik status jarak teks */
+.status-line{gap:8px}
+.dot{margin-right:8px}
+/* Butir 9: reduced motion */
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+/* ---------- akhir perbaikan-inspect ---------- */
+
+/* ---------- panel-scroll-token + panelIn-berurutan  ----------
+   Dua blok <style> baru dari lima prototipe revisi (dashboard /
+   laporan / PC & Agent / Settings /
+   token enrollment — isinya IDENTIK di kelima berkas):
+   (1) panel-scroll-token: tiap panel jadi kolom flex supaya isi yang
+   tidak muat scroll di dalam panelnya (bukan halaman); #tokenCard jadi
+   kolom flex. (2) panelIn berurutan : panel masuk .55s cubic-bezier(.16,1,.3,1)
+   dari opacity 0 + translateY(22px), jeda 70ms antar panel menurut urutan DOM
+   (--i, maks 6), hanya saat ganti menu / muat pertama, hormati reduced-motion.
+   Menggantikan slotIn .32s/10px serempak. Panel di bawah layar beranimasi
+   saat terlihat (IntersectionObserver, lihat blok scroll-halaman). Panel di bawah layar beranimasi
+   saat terlihat (IntersectionObserver, lihat blok scroll-halaman).
+   ADAPTASI ke live (bukan improvisasi visual):
+   - `.panel .scroll` prototipe dipetakan ke `.panel .panel-scroll`
+     (kelas live; .panel-scroll sudah ada di styles.css:238).
+   - translateY 22px + .55s + jeda 70ms dari contoh animasi berurutan
+     .
+   - .kpi dan .card tetap dicakup playPanels (panels.js) sebagai padanan live
+     dari .panel contoh; .panel sudah flex di styles.css:220.
+   - Baris scroll di-scope ke >=901px supaya tidak menimpa
+     `.panel-scroll{overflow:visible}` HP (<=900px).
+   - Login TIDAK tersentuh: login.html tidak memuat styles.css
+     (self-contained, <style> sendiri). */
+.panel,.card{min-height:0;overflow:hidden;display:flex;flex-direction:column}
+#tokenCard,.token-card{display:flex;flex-direction:column;gap:12px}
+#tokenCard code,.token-value{display:block;width:100%;padding:12px;border:1px solid rgba(232,236,255,.16);border-radius:8px;word-break:break-all;line-height:1.5}
+.token-actions{display:grid;grid-template-columns:1fr 1fr;gap:12px}.token-actions button{height:40px;border-radius:8px}
+@media (min-width: 901px) {
+  .panel .scroll,.panel .panel-scroll,.panel table,.panel ul{overflow-y:auto;min-height:0}
+}
+.js .panel,.js .card,.js .kpi{opacity:0}
+.js .panel.panel-in,.js .card.panel-in,.js .kpi.panel-in{animation:panelIn .55s cubic-bezier(.16,1,.3,1) both;animation-delay:calc(var(--i,0)*70ms)}
+@keyframes panelIn{from{opacity:0;transform:translateY(22px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){.js .panel,.js .card,.js .kpi{opacity:1}.js .panel.panel-in,.js .card.panel-in,.js .kpi.panel-in{animation:none}}
+
+/* ---------- HP: kembalikan scroll (adaptasi live, SETELAH perbaikan-ziko) ----------
+   perbaikan-ziko di atas memberi `main,.main{height:100dvh;overflow:hidden}`
+   + `html,body{overflow:hidden}` tanpa media query — benar untuk desktop
+   satu layar, tapi di HP (<=900px) halaman HARUS bisa scroll (.main
+   overflow-y:auto + padding bawah 84px di blok UI HP situs-wide).
+   Tanpa override ini .main HP terkunci 100dvh + overflow hidden dan isi
+   di bawah lipatan tidak terjangkau. Override ini HANYA untuk <=900px;
+   perbaikan-ziko tetap verbatim dan tetap berlaku untuk desktop.
+   Pola yang sama seperti override .cols Settings setelah final-fix. */
+@media (max-width: 900px) {
+  html, body { height: auto; overflow: visible; }
+  main, .main { height: auto; overflow-y: auto; }
+}
+
+/* ---------- Dashboard: grid satu layar ----------
+   File acuan (3.551 byte — SUDAH
+   diverifikasi bukan file login; berisi "Daftar PC", tanpa markup login):
+   prototipe layout ringkas TANPA aset tema Banua Wuhu / sidebar lengkap —
+   dipakai sebagai ACUAN LAYOUT, bukan salinan mentah. Yang diambil persis:
+   main grid-template-rows 64px (judul) / 112px (KPI) / minmax(0,1fr)
+   (panel jam + aktivitas) / 264px (Daftar PC), gap 16px. Dipetakan ke live:
+   main prototipe = .dash-view (di dalam .main; shell .dash/.side/.main,
+   tema Banua Wuhu, font Inter paksa, endpoint/polling/auth live, dan
+   semua fitur Dashboard dipertahankan).
+   .bars: prototipe memakai height:calc(100% - 64px) — 64px itu hanya
+   menutup h2 prototipe. Panel live punya baris tambahan (sub panel-head +
+   .bar-pct + .bar-lab), jadi .bars diisi dengan flex:1 (mengambil sisa
+   ruang panel) — hasil yang sama (panel terisi penuh), bukan angka yang
+   akan memotong .bar-lab. Terukur 1920 sebelum: panel 584px, bar 160px
+   (ruang kosong ~300px di bawah bar).
+   .err-banner (#mockBanner): di grid ia jadi item ke-5 dan akan menggeser
+   semua baris saat tampil. Karena itu banner diposisikan absolute menimpa
+   baris judul (hanya saat server tak terjangkau; tombol "Coba lagi" tetap
+   bisa diklik). Di keadaan normal banner hidden (display:none) dan grid
+   berisi persis 4 baris acuan.
+   HP (<=900px): baris grid jadi auto semua (acuan: main rows auto, body
+   overflow auto) supaya tiap seksi mengikuti isi dan halaman boleh scroll. */
+body.page-dashboard .dash-view {
+  display: grid;
+  grid-template-rows: 64px 112px minmax(0, 1fr) 264px;
+  position: relative;
+}
+/* Perbaikan 28 Des 2026 (dashboard):
+   baris Daftar PC 248px -> 264px dan padding baris tabel 12px -> 8px (hanya
+   .pc-panel) supaya 3 PC terlihat penuh tanpa scroll — PC-03 terpotong ~16px
+   pada 248px (bukti dashfix-1920). */
+body.page-dashboard .pc-panel td, body.page-dashboard .pc-panel th { padding: 8px; }
+body.page-dashboard .err-banner { position: absolute; top: 0; left: 0; right: 0; z-index: 10; margin-bottom: 0; }
+/* .bars isi penuh HANYA di desktop (>=901px): di sana tinggi panel
+   pasti (baris grid 1fr) sehingga flex:1 punya ruang untuk diisi. Di HP
+   tinggi panel mengikuti isi (tak pasti) — flex:1 + height:auto membuat
+   bar <i> (tinggi %) mengecil dan panel jam jadi ~149px; di HP yang
+   berlaku aturan dasar .bars (tinggi 160px, flex:none). */
+@media (min-width: 901px) {
+  body.page-dashboard .hourly-panel .bars { flex: 1 1 auto; height: auto; min-height: 0; }
+}
+@media (max-width: 900px) {
+  body.page-dashboard .dash-view { grid-template-rows: auto auto auto auto; }
+}
+
+/* ---------- HP: panel jangan terjepit (Dashboard jam + Laporan mingguan) ----------
+   Akar (terukur CDP 28 Des 2026, baseline a3cebb9): .cols flex:1 1 0% di
+   dalam .dash-view yang tingginya auto + grid-template-rows minmax(0,1fr)
+   membuat baris eksplisit 1fr mengecil ke 0px — panel jam Dashboard 34px
+   (isi 297px), panel mingguan Laporan 108px (isi 384px). Panel kedua
+   (feed/harian) lolos karena jatuh ke baris implisit auto.
+   Perbaikan (acuan: media <=900px file dashboard — main rows auto, body
+   overflow auto): .cols tidak flex + baris auto, sehingga tiap panel
+   mengikuti isi dan halaman HP boleh scroll. Terverifikasi A/B runtime
+   sebelum diterapkan: panel jam 299px (= isi 297px), panel mingguan
+   402px (= isi 400px). Berlaku semua halaman (Dashboard, Laporan,
+   PC & Agent, Detail, Settings) — .cols di semua halaman sama polanya. */
+@media (max-width: 900px) {
+  .cols { flex: none; grid-template-rows: auto; }
+}
+
+/* ---------- Settings <=1400px: baris .cols berbagi ruang sama rata ----------
+   Akar (terukur CDP 28 Des 2026, baseline a3cebb9, 1366x768): .cols
+   flex:1 1 auto (basis = isi) membuat baris pertama mengambil 570px dan
+   baris kedua hanya 114px — panel "Belum diatur"/"Catatan perubahan"
+   hanya menampilkan header + jendela scroll 35px, praktis tidak terjangkau.
+   flex-basis:0 membuat kedua baris berbagi ruang sama rata (342px/342px
+   di 1366x768; terverifikasi A/B runtime): panel bawah tampil penuh
+   (jendela scroll 263px = isi, tanpa scroll) dan panel Akun tetap scroll
+   internal seperti sebelumnya. Dibatasi 901–1400px supaya 1920x1080 tidak
+   berubah (baris pertama 819px tanpa scroll, baris kedua 177px dengan
+   scroll internal — panel bawah sudah terjangkau di sana) DAN supaya HP
+   (<=900px) tidak ikut: di HP .cols harus flex:none + baris auto (blok
+   di atas) — flex-basis:0 !important di sini akan mengalahkan flex:none
+   dan membuat kedua baris Settings HP mengecil ke 0px (terukur CDP:
+   panel 34px, baris 0px). */
+@media (min-width: 901px) and (max-width: 1400px) {
+  body.page-settings .cols { flex-basis: 0 !important; }
+}
+
+/* ---------- Token enrollment di Settings: baris token di panel sempit ----------
+   #tokenCard pindah dari Dashboard ke panel Akun Admin di Settings
+   . Panel Akun (~313px isi di
+   1366x768) jauh lebih sempit dari kartu Dashboard dulu (1640px):
+   UUID client 36 karakter + tombol Rotasi/Cabut tidak muat satu baris.
+   UUID boleh patah baris (min-width:0 + overflow-wrap) supaya tombol
+   tetap muat. Label nama + id dibungkus satu .akun-id (satu flex item)
+   supaya nama pendek tidak terjepit jadi satu kolom huruf saat panel
+   sempit — yang boleh menyusut dan patah hanya isi labelnya.
+   Hanya untuk daftar token (akun.js tidak lagi merender
+   .akun-row untuk daftar akun — itu tugas settings.js). */
+#tokenCard .akun-row { gap: 8px; }
+#tokenCard .akun-row b { min-width: 0; overflow-wrap: anywhere; }
+#tokenCard .akun-row .akun-id { min-width: 0; }
+#tokenCard .akun-row .akun-id b,
+#tokenCard .akun-row .akun-id .akun-meta { display: block; overflow-wrap: anywhere; }
+
+/* ---------- scroll-halaman  ----------
+   Menggantikan halaman terkunci satu layar (docScrollH 1080 TIDAK berlaku lagi):
+   halaman BOLEH scroll, sidebar diam (sticky 100dvh), panel mengikuti isi dengan
+   batas atas (bukan direntangkan 1fr). Target 1920x1080 ~1,2 layar (scroll 200-300px
+   ke panel terbawah; lebih panjang dari itu, kecilkan panelnya).
+   ADAPTASI ke live (bukan improvisasi visual):
+   - Shell live .dash adalah position:fixed + .main overflow-y:auto (scroll di dalam
+     .main); contoh memakai .shell grid + body scroll. Di sini .dash jadi static,
+     .main overflow visible, body yang scroll.
+   - Sidebar live .side adalah kartu (border+radius); dipertahankan, ditambah
+     sticky + 100dvh sesuai instruksi ("sidebar tetap diam (sticky, 100dvh)").
+   - .kpi/.chart/.list contoh dipetakan: .kpi langsung; grafik = .hourly-panel +
+     .chart-panel (laporan, ditambah ke markup); daftar = .pc-panel/.feed-panel/
+     .history-panel; form Settings + .filter-panel mengikuti isi (tanpa batas).
+   - Scrollbar: aturan webkit contoh persis; scrollbar-width/color standar di html
+     adalah padanan Firefox (Zen) dengan warna yang sama.
+   - HP (<=900px) TIDAK disentuh: blok ini hanya >=901px; drawer + body-scroll HP
+     tetap seperti sebelumnya. Blok ini PALING AKHIR supaya menang atas
+     perbaikan-ziko + kunci 100dvh. */
+@media (min-width: 901px) {
+  html { scrollbar-gutter: stable; scrollbar-width: thin; scrollbar-color: #2a3568 #0b1026; }
+  html, body { height: auto; overflow: visible; }
+  body::-webkit-scrollbar { width: 10px; }
+  body::-webkit-scrollbar-thumb { background: #2a3568; border-radius: 99px; border: 2px solid #0b1026; }
+  .dash { position: static; height: auto; max-height: none; overflow: visible; align-items: start; }
+  .main { height: auto; overflow: visible; }
+  .side { position: sticky; top: 0; height: 100dvh; }
+  .dash-view { height: auto; }
+  body.page-dashboard .dash-view { grid-template-rows: auto auto auto auto; }
+  .cols { flex: none; grid-template-rows: auto; align-items: start; }
+  .kpi { min-height: 112px; }
+  .hourly-panel, .chart-panel { max-height: 340px; }
+  .pc-panel, .feed-panel, .history-panel { max-height: 420px; }
+}
+
+/* ---------- settings-ringkas  ----------
+   Angka dari live (Piko, 1920x1080): Aturan 1684, Akun+Data 909, Token 458,
+   Belum diatur 586, Catatan 939; docScrollH 2743 -> target ~1250-1350.
+   Pola contoh, terapkan persis: Aturan height 620 (daftar flex:1 scroll di
+   dalam, kepala + pencarian + form Tambah tetap terlihat); Akun+Data
+   max-height 480 scroll di dalam; Token max-height 320 scroll di dalam
+   ;
+   Belum diatur + Catatan height 300 (daftar flex:1 scroll di dalam).
+   ADAPTASI ke live (bukan improvisasi visual):
+   - #tokenCard pindah keluar dari panel Akun ke .stack kolom kanan, urutan
+     pertama (sesuai contoh); kalau tetap di dalam panel Akun yang dibatasi
+     480px, kartu jatuh di bawah lipatan panel dan Terbitkan tidak terlihat.
+   - Gap .stack 16px mengikuti ritme live (.cols/.dash-view 16px), bukan
+     12px contoh. .panel-scroll sudah flex:1 + overflow auto (styles.css),
+     jadi tidak diulang di sini.
+   - Dashboard: .hourly-panel height 340px (= batas maks) supaya .bars
+     (flex:1, batang persen) mengisi tinggi panel; rata bawah sudah
+     align-items:flex-end. Hanya desktop >=901px; HP tidak disentuh. */
+body.page-settings .settings-rules .search { display: flex; gap: 8px; margin-bottom: 10px; }
+/* Dua kolom independen : satu .cols berisi dua
+   .stack — kiri Aturan+Belum diatur, kanan token+Akun+Catatan — supaya tiap
+   kolom mengalir sendiri dan panel naik mengisi celah (baris grid lama
+   menyisakan ~196px di bawah Aturan). Aturan dasar (bukan >=901px) supaya
+   gap 16px di dalam stack tetap ada di HP, tempat .cols sudah 1 kolom. */
+body.page-settings .stack { display: grid; gap: 16px; align-items: start; min-width: 0; }
+body.page-settings .settings-rules .search input { flex: 1; min-width: 0; height: 44px; border-radius: 8px; border: 1px solid rgba(232, 236, 255, .16); background: var(--sea); color: #fff; padding: 0 14px; font: inherit; }
+@media (min-width: 901px) {
+  body.page-settings .settings-rules { height: 620px; }
+  body.page-settings #tokenCard { max-height: 320px; overflow-y: auto; margin-top: 0; }
+  /* Kode + Terbitkan/Rotasi/Cabut sticky di bawah panel : hanya daftar PC yang scroll di dalam kartu; grup ini
+     menempel di bawah panel saat daftar digulir (latar --card + border atas
+     supaya daftar tidak tembus). Padding bawah daftar 128px supaya baris
+     terakhir bisa digulir sampai di atas grup sticky (~120px tanpa sesi). */
+  body.page-settings #tokenCard .pair-sticky { position: sticky; bottom: 0; flex: none; background: var(--card); border-top: 1px solid var(--hairline); z-index: 1; }
+  body.page-settings #tokenCard #akunTokenList { padding-bottom: 128px; }
+  body.page-settings .panel-settings--scroll { max-height: 480px; overflow-y: auto; }
+  body.page-settings .settings-capped { height: 300px; }
+  body.page-dashboard .hourly-panel { height: 340px; }
+}
+
+/* ---------- equal-height (2026-12-28) ----------
+   Hanya berlaku >=901px (HP 400px satu kolom tidak tersentuh).
+   Dashboard: .cols jadi display:contents, panel diatur grid .dash-view.
+   Struktur .stack di HTML tetap; CSS menutralkan .cols via display:contents.
+   Settings: .cols align-items:stretch, panel terakhir tiap stack memanjang.
+   Tidak mengubah markup HTML Dashboard/Settings. */
+@media(min-width:901px){
+body.page-dashboard .dash-view{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);grid-template-rows:64px 112px minmax(0,1fr) auto;gap:16px}
+body.page-dashboard .head,body.page-dashboard .kpis{grid-column:1/-1}
+body.page-dashboard .err-banner{grid-column:1/-1}
+body.page-dashboard .cols{display:contents}
+body.page-dashboard .stack{display:contents}
+body.page-dashboard .hourly-panel{grid-column:1;grid-row:3}
+body.page-dashboard .feed-panel{grid-column:2;grid-row:3/5;min-height:0;align-self:stretch;max-height:none}
+body.page-dashboard .pc-panel{grid-column:1;grid-row:4}
+body.page-dashboard .feed-panel .panel-scroll{flex:1;min-height:0;overflow-y:auto}
+body.page-settings .cols{align-items:stretch}
+body.page-settings .cols>*{display:flex;flex-direction:column;gap:16px;min-height:0;align-items:stretch}
+body.page-settings .cols>*> .panel:last-child{flex:1 1 auto;min-height:0}
+}
+/* ---------- akhir equal-height ---------- */
+
+/* ---------- logo link (login + topbar HP) ----------
+   .side a.logo di styles.css:192 hanya menangkap logo sidebar.
+   Logo halaman login (<a class="logo"> di login.html, body.login-page)
+   dan logo-mini topbar HP (<a class="logo-mini"> di mobile-topbar)
+   masih tampil default browser (ungu + garis bawah). Aturan di bawah
+   menyerupai .side a.logo: tanpa garis bawah, warna teks seperti logo
+   sidebar, tanpa latar hover nav-link, focus-visible tetap. */
+.login-page .logo {
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -.03em;
+  text-transform: uppercase;
+  padding: 0 12px;
+  border-radius: 0;
+  border: 1px solid transparent;
+  display: block;
+  color: inherit;
+  background: transparent;
+  text-decoration: none;
+}
+.login-page .logo:hover { background: transparent; color: inherit; text-decoration: none; }
+.login-page .logo:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.logo-mini {
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: -.03em;
+  text-transform: uppercase;
+  color: inherit;
+  background: transparent;
+  text-decoration: none;
+}
+.logo-mini:hover { background: transparent; color: inherit; text-decoration: none; }
+.logo-mini:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+/* ---------- akhir logo link ---------- */
+/* Frontend langsung: Settings kolom penuh, tepi bawah simetris */
+@media(min-width:901px){
+body.page-settings .cols{grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:16px;align-items:stretch}
+body.page-settings .stack{display:flex;flex-direction:column;gap:16px;min-width:0;min-height:0}
+body.page-settings .stack>.panel{width:100%;min-width:0}
+body.page-settings .stack>.panel:last-child{flex:1 1 auto;min-height:0}
+}
+
+/* ---------- hapus koneksi PC  ---------- */
+/* Tombol di tiap baris Daftar PC + modal konfirmasi <dialog>.
+   Nilai dari prototipe hapus-koneksi-pc.html (radius/padding/ukuran/
+   focus-visible/reduced-motion); warna memakai token live Banua Wuhu
+   (sama persis dengan nilai prototipe). Font tidak ditambah di sini —
+   font live sudah Inter (font-paksa-inter.css). */
+.btn-del {
+  font: inherit;
+  cursor: pointer;
+  border-radius: 8px;
+  min-height: 40px;
+  padding: 0 16px;
+  white-space: nowrap;
+  background: transparent;
+  color: var(--ember);
+  border: 1px solid var(--ember);
+}
+.btn-del:hover { background: rgba(255, 122, 69, .12); }
+#dlgHapus {
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid rgba(232, 236, 255, .16);
+  border-radius: 16px;
+  padding: 24px;
+  width: min(440px, calc(100vw - 32px));
+}
+#dlgHapus::backdrop { background: rgba(7, 11, 29, .72); }
+#dlgHapus h2 { margin: 0 0 8px; font-size: 20px; letter-spacing: -.02em; }
+#dlgHapus p { color: var(--ink-2); font-size: 14px; line-height: 1.5; margin: 0; }
+#dlgHapus label { display: block; font-size: 12px; color: var(--ink-3); margin: 16px 0 8px; }
+#dlgHapus input {
+  width: 100%;
+  min-height: 44px;
+  border-radius: 8px;
+  border: 1px solid rgba(232, 236, 255, .2);
+  background: var(--sea);
+  color: var(--ink);
+  padding: 0 12px;
+  font: inherit;
+}
+#dlgHapus .dlg-msg { color: var(--danger); font-size: 13px; margin: 12px 0 0; }
+#dlgHapus .actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 24px; }
+#dlgHapus button {
+  font: inherit;
+  cursor: pointer;
+  border-radius: 8px;
+  min-height: 40px;
+  padding: 0 16px;
+}
+#dlgHapus .btn-cancel { background: transparent; color: var(--ink); border: 1px solid rgba(232, 236, 255, .2); }
+#dlgHapus .btn-danger { background: var(--ember); color: #070b1d; border: 0; font-weight: 600; }
+#dlgHapus .btn-danger:disabled { opacity: .4; cursor: not-allowed; }
+.btn-del:focus-visible, #dlgHapus button:focus-visible, #dlgHapus input:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+body.page-dashboard .form-msg, body.page-pc-agent .form-msg { font-size: 13px; margin: 8px 0 0; min-height: 18px; color: var(--ink-3); }
+@media (prefers-reduced-motion: reduce) {
+  .btn-del, #dlgHapus, #dlgHapus button, #dlgHapus input { transition: none !important; animation: none !important; }
+}
+/* ---------- akhir hapus koneksi PC ---------- */
+
+/* Akun Admin: aksi rata kanan, Data terpisah */
+body.page-settings td.num{text-align:right}
+body.page-settings #accountsBody td:last-child{text-align:right}
+body.page-settings .panel-settings h2.settings-subhead{margin-top:24px;padding-top:20px;border-top:1px solid rgba(232,236,255,.14)}
+
+/* Filter Laporan mengikuti isi, tidak memanjang ke bawah */
+body.page-laporan .filter-panel{flex:0 0 auto;height:fit-content;max-height:168px;align-self:stretch}
+
+/* Filter Laporan ringkas satu baris */
+@media(min-width:901px){
+body.page-laporan .filter-panel{display:grid;grid-template-columns:auto 1fr;align-items:center;column-gap:24px;max-height:none;padding:16px 20px}
+body.page-laporan .filter-panel h2{margin:0}
+body.page-laporan .filter-panel .sub{display:none}
+body.page-laporan .filter-panel .form{justify-content:flex-end}
+}
+
+/* Seamless login/logout: kontur sama, tanpa fade root ganda */
+.kontur{view-transition-name:kontur}
+::view-transition-old(root),::view-transition-new(root){animation:none}
+::view-transition-old(kontur),::view-transition-new(kontur){animation:none;mix-blend-mode:normal}
+
+/* Anti flicker: satu animasi saja, panel berurutan */
+.main{animation:none!important;view-transition-name:none!important}
+.side{view-transition-name:none!important}
+.panel,.kpi{backface-visibility:hidden;will-change:opacity,transform}
+
+/* Perbaikan Kimi: fade berurutan, stagger 50ms, will-change saat transisi saja */
+.panel,.kpi{will-change:auto}
+body.leaving .panel,body.leaving .kpi{will-change:opacity,transform}
+.js .panel.panel-in,.js .card.panel-in,.js .kpi.panel-in{animation-duration:.45s;animation-delay:calc(var(--i,0)*50ms)}
+@keyframes panelIn{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+
+/* HP: navigasi bawah saja, tanpa hamburger */
+@media(max-width:900px){.menu-btn{display:none!important}}
+
+/* WorkPulse Mobile */
+@media(max-width:900px){
+.panel,.kpi{border-radius:16px!important;background:#161D42;border:1px solid rgba(232,236,255,.12)}
+.bottom-nav{left:12px;right:12px;bottom:12px;border-radius:16px}
+}
+@media(max-width:900px){#btnLogout{display:inline-flex!important;min-height:44px;align-items:center;padding:0 14px;border-radius:12px}}
+@media(max-width:900px){button,a,input,select{min-height:44px}body{font-size:16px}.panel{border-radius:16px}}
+
+/* Phone UI — dashboard HANYA <=900px, desktop tidak berubah */
+.hp-keluar,.hp-hari,.hp-lihat,.teks-hp{display:none}
+@media(max-width:900px){
+.teks-desktop{display:none!important}
+.teks-hp{display:inline}
+body.page-dashboard{background:#0B1026}
+body.page-dashboard .kontur{opacity:0}
+body.page-dashboard .mobile-topbar{position:static;background:transparent;border-bottom:none;margin:0;padding:20px 20px 0;justify-content:space-between}
+body.page-dashboard .mobile-topbar .logo-mini{font-size:15px;font-weight:800;letter-spacing:.02em;color:#E8ECFF;text-transform:uppercase}
+body.page-dashboard .mobile-topbar .logo-mini b{color:#E8ECFF;font-weight:800}
+body.page-dashboard .hp-keluar{display:inline-flex;align-items:center;height:36px;min-height:36px!important;padding:0 18px;border:none;border-radius:999px;background:#161D42;color:#E8ECFF;font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+body.page-dashboard .dash{padding:0}
+body.page-dashboard .main{padding:18px 20px 112px}
+body.page-dashboard .dash-view{gap:14px}
+body.page-dashboard .head h1{font-size:30px;font-weight:800;letter-spacing:-.02em;color:#E8ECFF}
+body.page-dashboard #dashDate{font-size:14px;color:#A8B2E8;margin-top:6px}
+body.page-dashboard .kpis{gap:13px}
+body.page-dashboard .kpi:nth-child(n+3){display:none}
+body.page-dashboard .kpi{background:#161D42;border:none;border-radius:20px;padding:18px;min-height:108px}
+body.page-dashboard .kpi p{font-size:12px;font-weight:700;color:#A8B2E8;opacity:1;margin:0 0 6px}
+body.page-dashboard .kpi b{font-size:32px;font-weight:800;color:#E8ECFF;line-height:1.1}
+body.page-dashboard .kpi span{font-size:12px;color:#A8B2E8;opacity:1;margin-top:6px}
+body.page-dashboard .cols{gap:14px}
+body.page-dashboard .stack{gap:14px}
+body.page-dashboard .panel{background:#161D42;border:none;border-radius:20px;padding:18px}
+body.page-dashboard .feed-panel{display:none}
+body.page-dashboard .panel-head{align-items:center}
+body.page-dashboard .panel h2{font-size:15px;font-weight:800;color:#E8ECFF;margin:0}
+body.page-dashboard .hourly-panel .sub,body.page-dashboard .pc-panel .sub{display:none}
+body.page-dashboard .hp-hari{display:block;color:#5B7FFF;font-size:12px;font-weight:700}
+body.page-dashboard .hp-lihat{display:block;color:#5B7FFF;font-size:12px;font-weight:700;text-decoration:none;min-height:44px;display:flex;align-items:center}
+body.page-dashboard .hourly-panel .panel-head{order:1}
+body.page-dashboard .hourly-panel .bars{order:2;height:96px;gap:10px;padding:16px 4px 0}
+body.page-dashboard .hourly-panel .bar-pct{order:3;gap:10px;margin:8px 4px 0}
+body.page-dashboard .hourly-panel .bar-lab{display:none}
+body.page-dashboard .bars i{background:#5B7FFF!important;border-radius:8px;max-width:30px;margin:0 auto;width:100%}
+body.page-dashboard .bars i.hot{background:#FF7A45!important}
+body.page-dashboard .bar-pct span{font-size:11px;font-weight:700;color:#A8B2E8}
+body.page-dashboard .bar-pct span.hot{color:#A8B2E8}
+body.page-dashboard .pc-panel thead{display:none}
+body.page-dashboard .pc-panel tbody tr{display:flex;align-items:center;gap:12px;padding:14px 0;border-bottom:1px solid rgba(232,236,255,.08)}
+body.page-dashboard .pc-panel tbody tr:last-child{border-bottom:none}
+body.page-dashboard .pc-panel tbody tr::after{content:"›";color:#A8B2E8;font-size:20px;line-height:1}
+body.page-dashboard .pc-panel td{border-bottom:none;padding:0!important}
+body.page-dashboard .pc-panel td:nth-child(1){flex:1;min-width:0}
+body.page-dashboard .pc-panel td:nth-child(1) b{font-size:14px;color:#E8ECFF}
+body.page-dashboard .pc-panel td:nth-child(4),body.page-dashboard .pc-panel td:nth-child(5){display:none}
+body.page-dashboard .pc-panel .pc-sub-mobile{display:none}
+body.page-dashboard .pc-panel .dot{width:10px;height:10px;border-radius:50%}
+body.page-dashboard .pc-panel .dot.idle{border-radius:50%}
+body.page-dashboard .pc-panel .st{font-size:12px;color:#A8B2E8}
+body.page-dashboard .bottomnav{left:12px;right:12px;bottom:max(12px,env(safe-area-inset-bottom));background:#070B1D;border:none;border-radius:24px;padding:8px;min-height:72px;align-items:stretch}
+body.page-dashboard .bottomnav a{font-size:11px;font-weight:400;color:#A8B2E8;border-radius:16px;min-height:48px;padding:0 2px}
+body.page-dashboard .bottomnav a.on{background:#161D42;color:#FF7A45;font-weight:800}
+}
+
+/* Koreksi FigCraft 2026-12-29 ronde 2: kontur TIDAK hilang di dashboard HP.
+   Kontur samar full-screen di belakang panel glass, hanya <=900px. */
+@media(max-width:900px){
+body.page-dashboard .kontur{opacity:.55!important;transform:none;background-position:center 20%}
+body.page-dashboard .kpi,body.page-dashboard .panel{background:rgba(22,29,66,.72)!important;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid rgba(232,236,255,.10)}
+body.page-dashboard .bottomnav{background:rgba(7,11,29,.85)!important;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
+body.page-dashboard .hp-keluar{background:rgba(22,29,66,.72);backdrop-filter:blur(12px)}
+::view-transition-old(kontur){animation:konturKeluar .7s cubic-bezier(.22,1,.36,1) both;mix-blend-mode:normal}
+::view-transition-new(kontur){animation:konturMasuk .7s cubic-bezier(.22,1,.36,1) both;mix-blend-mode:normal}
+@keyframes konturKeluar{from{opacity:1;transform:scale(1)}to{opacity:.55;transform:scale(1.12)}}
+@keyframes konturMasuk{from{opacity:.55;transform:scale(1.12)}to{opacity:.55;transform:scale(1)}}
+}
+
+/* Seragam HP semua halaman 2026-12-29: kontur full-screen samar, glass, nav sama */
+@media(max-width:900px){
+body .kontur{display:block!important;opacity:.45!important;transform:none!important;background-position:center 20%}
+body.page-dashboard .kontur{opacity:.55!important}
+.panel,.kpi{background:rgba(22,29,66,.72)!important;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+.mobile-topbar .logo-mini{font-size:15px;font-weight:800;letter-spacing:.02em;color:#E8ECFF;text-transform:uppercase}
+.mobile-topbar .logo-mini b{color:#E8ECFF!important;font-weight:800}
+.bottomnav{left:12px!important;right:12px!important;bottom:max(12px,env(safe-area-inset-bottom))!important;background:rgba(7,11,29,.85)!important;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border:none!important;border-radius:24px!important;padding:8px!important;min-height:72px}
+.bottomnav a{font-size:11px!important;font-weight:400;color:#A8B2E8!important;border-radius:16px;min-height:48px;padding:0 2px}
+.bottomnav a.on{background:rgba(22,29,66,.9)!important;color:#FF7A45!important;font-weight:800}
+body.page-pc-agent .pc-panel table{table-layout:fixed;width:100%}
+body.page-pc-agent .pc-panel td,body.page-pc-agent .pc-panel th{overflow:hidden;text-overflow:ellipsis}
+body.page-pc-agent .pc-panel td:last-child,body.page-pc-agent .pc-panel th:last-child{width:76px;text-align:right;overflow:visible}
+body.page-pc-agent .pc-panel td:last-child button{max-width:72px;padding:0 10px;white-space:nowrap}
+}
+
+/* Nested radius HP: luar = dalam + padding */
+@media(max-width:900px){
+.bottomnav{border-radius:28px!important;padding:8px!important}
+.bottomnav a{border-radius:20px!important}
+.panel,.kpi{border-radius:20px!important}
+.bars i{border-radius:8px!important}
+input,select{border-radius:14px!important}
+.btn,button{border-radius:16px}
+.hp-keluar{border-radius:999px!important}
+}
+
+/* Ruang cadangan bottom nav HP: konten terakhir tidak tertutup navbar */
+@media(max-width:900px){
+.main{padding-bottom:calc(108px + env(safe-area-inset-bottom))!important}
+}
+
+/* HP: tanpa zoom masuk halaman, gap nav = gap kartu, tabel PC muat */
+@media(max-width:900px){
+::view-transition-old(kontur),::view-transition-new(kontur){animation:konturFade .45s ease both}
+@keyframes konturFade{from{opacity:.45}to{opacity:.45}}
+.js .panel.panel-in,.js .card.panel-in,.js .kpi.panel-in{animation:panelFade .4s ease both;animation-delay:calc(var(--i,0)*40ms)}
+@keyframes panelFade{from{opacity:0}to{opacity:1}}
+.main{padding-bottom:calc(88px + 16px + env(safe-area-inset-bottom))!important}
+body.page-pc-agent .pc-panel thead{display:none}
+body.page-pc-agent .pc-panel tbody tr{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:14px 0;border-bottom:1px solid rgba(232,236,255,.08)}
+body.page-pc-agent .pc-panel td{border-bottom:none!important;padding:0!important;overflow:visible!important;text-overflow:clip!important;white-space:normal!important}
+body.page-pc-agent .pc-panel td:nth-child(1){flex:1 1 55%;min-width:0;word-break:break-word}
+body.page-pc-agent .pc-panel td:nth-child(3),body.page-pc-agent .pc-panel td:nth-child(4),body.page-pc-agent .pc-panel td:nth-child(5){display:none}
+body.page-pc-agent .pc-panel td:last-child{flex:0 0 auto;width:auto!important;margin-left:auto}
+body.page-pc-agent .pc-panel td:last-child button{max-width:none;white-space:nowrap;padding:0 14px;min-height:44px}
+}
+@media(max-width:900px) and (prefers-reduced-motion:reduce){
+::view-transition-old(kontur),::view-transition-new(kontur),.js .panel.panel-in,.js .kpi.panel-in{animation:none!important}
+}
+
+/* FigCraft v4 final 2026-12-29: kontur seamless + navbar simetris, HANYA HP */
+@media(max-width:900px){
+body .kontur{display:block!important;opacity:.5!important;transform:none!important;background-position:center 18%!important;transition:opacity .65s ease!important}
+body.leaving .kontur{opacity:1!important;transform:none!important}
+.panel,.kpi{background:rgba(22,29,66,.72)!important;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid rgba(232,236,255,.10)!important;border-radius:20px!important}
+.bottomnav{display:grid!important;grid-template-columns:repeat(4,1fr);gap:8px;left:12px!important;right:12px!important;bottom:max(12px,env(safe-area-inset-bottom))!important;height:72px;min-height:72px;padding:8px!important;border-radius:28px!important;background:rgba(7,11,29,.88)!important;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border:none!important;align-items:stretch}
+.bottomnav a{display:flex!important;align-items:center;justify-content:center;text-align:center;min-height:56px!important;height:56px;padding:0 2px!important;border-radius:20px!important;font-size:11px;line-height:1;color:#A8B2E8!important;font-weight:400}
+.bottomnav a.on{background:#161D42!important;color:#FF7A45!important;font-weight:800;padding-bottom:4px!important}
+.main{padding-bottom:calc(100px + env(safe-area-inset-bottom))!important}
+body.page-pc-agent .filter-panel{padding:18px!important}
+body.page-pc-agent .filter-panel .form{display:grid!important;gap:12px!important;margin-top:14px}
+body.page-pc-agent .filter-panel input,body.page-pc-agent .filter-panel select{width:100%;min-height:48px;border-radius:14px!important}
+::view-transition-old(kontur),::view-transition-new(kontur){animation:none!important;mix-blend-mode:normal}
+::view-transition-old(root),::view-transition-new(root){animation:none!important}
+html[data-enter="login"] .head,html[data-enter="login"] .kpi,html[data-enter="login"] .panel,html[data-enter="login"] .mobile-topbar{animation:panelFade .5s ease both}
+body.leaving .head,body.leaving .kpi,body.leaving .panel,body.leaving .mobile-topbar,body.leaving .bottomnav{animation:panelKeluar .5s ease both}
+@keyframes panelKeluar{to{opacity:0;transform:translateY(24px)}}
+}
+@media(max-width:900px) and (prefers-reduced-motion:reduce){
+body .kontur,html[data-enter="login"] .head,html[data-enter="login"] .kpi,html[data-enter="login"] .panel,body.leaving .head,body.leaving .kpi,body.leaving .panel{animation:none!important;transition:none!important}
+}
+
+/* Inspect keseluruhan HP 2026-12-29: header seragam, filter penuh, nav ruang */
+@media(max-width:900px){
+.mobile-topbar{position:static!important;background:transparent!important;border-bottom:none!important;margin:0!important;padding:20px 20px 0!important;justify-content:space-between!important}
+.mobile-topbar .logo-mini{color:#E8ECFF!important}
+.main{padding-left:16px!important;padding-right:16px!important;padding-bottom:calc(72px + 12px + 16px + env(safe-area-inset-bottom))!important}
+.head h1{text-shadow:0 2px 18px rgba(7,11,29,.9)}
+body.page-pc-agent .filter-panel .form{grid-template-columns:1fr!important}
+body.page-pc-agent .filter-panel input,body.page-pc-agent .filter-panel select{width:100%!important;box-sizing:border-box!important}
+.bottomnav a{align-items:center!important}
+.bottomnav a.on{transform:translateY(-1px)}
+}
+
+/* Screenshot iPhone: filter rapi, catatan kecil, kartu data scroll */
+@media(max-width:900px){
+body.page-laporan .filter-panel{display:block!important;height:auto!important;max-height:none!important;padding:18px!important}
+body.page-laporan .filter-panel .sub{display:block!important}
+body.page-laporan .filter-panel .form{display:grid!important;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px;justify-content:stretch}
+body.page-laporan .filter-panel .form label{display:flex!important;flex-direction:column;align-items:stretch!important;gap:6px;font-size:12px}
+body.page-laporan .filter-panel .form select,body.page-laporan .filter-panel .form input{width:100%!important;min-height:48px;height:48px;box-sizing:border-box;border-radius:14px!important}
+body.page-laporan .filter-panel #searchPc{grid-column:1/-1}
+body.page-laporan .filter-panel .btn{min-height:48px;width:100%}
+.panel-scroll{max-height:420px!important;overflow:auto!important;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;scrollbar-width:thin}
+.panel-scroll table{min-width:540px}
+body.page-dashboard .pc-panel .panel-scroll table,body.page-pc-agent .pc-panel .panel-scroll table{min-width:0;width:100%}
+body.page-settings .panel-settings .panel-scroll table{min-width:560px;font-size:13px}
+body.page-settings .panel-settings .panel-scroll th,body.page-settings .panel-settings .panel-scroll td{font-size:13px!important;line-height:1.45;padding:10px 12px!important;white-space:nowrap}
+}
+/* Safari iPhone 13 Pro: Daftar PC Laporan muat kartu, filter sejajar */
+@media(max-width:900px){
+body.page-laporan .pc-panel .panel-scroll{overflow-x:hidden!important}
+body.page-laporan .pc-panel .panel-scroll table{min-width:0!important;width:100%!important;table-layout:fixed}
+body.page-laporan .pc-panel th:nth-child(1),body.page-laporan .pc-panel td:nth-child(1){width:52%;word-break:break-word}
+body.page-laporan .pc-panel th:nth-child(2),body.page-laporan .pc-panel td:nth-child(2){width:28%}
+body.page-laporan .pc-panel th:nth-child(3),body.page-laporan .pc-panel td:nth-child(3){width:20%;text-align:right}
+body.page-laporan .filter-panel .form{align-items:end!important}
+body.page-laporan .filter-panel .form>select{align-self:end!important}
+}
+
+/* Logout: banner error tidak pernah muncul selama keluar */
+body.leaving .err-banner{display:none!important}
+@media(max-width:900px){body.page-dashboard .err-banner{position:static;grid-column:1/-1;margin-bottom:0}}
+
+/* Kontur diam fixed HP 2026-12-30: tidak ikut scroll */
+@media(max-width:900px){
+body .kontur{position:fixed!important;top:0!important;left:0!important;right:0!important;bottom:auto!important;width:100vw!important;height:100lvh!important;inset:auto!important;transform:translateZ(0)!important;backface-visibility:hidden;-webkit-backface-visibility:hidden;will-change:opacity}
+}
+
+/* Catatan perubahan HP: paksa kecil di Safari iPhone 2026-12-30 */
+@media(max-width:900px){
+body.page-settings .audit-scroll{max-height:420px!important;overflow:auto!important;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+body.page-settings #auditTable{min-width:560px!important;font-size:13px!important;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body.page-settings #auditTable th{font-size:12px!important;line-height:1.4!important;padding:10px 12px!important;white-space:nowrap!important}
+body.page-settings #auditTable td,body.page-settings #auditBody td{font-size:13px!important;line-height:1.45!important;padding:10px 12px!important;white-space:nowrap!important}
+}
+
+/* Navbar HP mengecil saat scroll turun : transform saja,
+   layout konten tidak berubah, label tetap terbaca. Expand saat scroll
+   naik, di paling bawah, atau tap navbar (panels.js). Hanya <=900px. */
+@media(max-width:900px){
+.bottomnav{transform-origin:50% 100%;transition:transform .26s cubic-bezier(.22,1,.36,1);will-change:transform}
+body.nav-mini .bottomnav{transform:scale(.62,.60) translateY(8px)}
+body.nav-mini .bottomnav a{font-size:15px!important;letter-spacing:-.3px;white-space:nowrap}
+}
+@media(max-width:900px) and (prefers-reduced-motion:reduce){
+.bottomnav{transition:none!important}
+}
+
+/* Perbaikan kartu desktop 2026-12-30 :
+   1) label HP "Skor produktif" ikut tampil di desktop (.kpi span
+      display:block mengalahkan .teks-hp) -> kartu KPI dobel + teks bawah
+      terpotong.
+   2) banner error dashboard absolute menimpa judul -> static di aliran.
+   3) kartu atas Detail PC bawahnya tidak rata -> stretch penuh.
+   4) kolom Lama riwayat tidak rata kanan di bawah headernya.
+   5) tombol Ganti kata sandi/Hapus Akun admin menempel tanpa jarak. */
+@media(min-width:901px){
+.kpi p .teks-hp{display:none!important}
+body.page-dashboard .err-banner{position:static}
+body.page-detail .detail-cols{align-items:stretch}
+body.page-detail .detail-cols>.panel{height:100%}
+body.page-detail .history-panel td:last-child{text-align:right}
+body.page-settings td.num .btn-link+.btn-link{margin-left:14px}
+}
+
+.badge-jam{display:inline-block;margin-left:8px;padding:2px 8px;border-radius:999px;background:rgba(255,122,69,.16);color:#FF7A45;font-size:11px;font-weight:600;white-space:nowrap}

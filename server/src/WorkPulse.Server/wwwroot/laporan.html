@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>WorkPulse — Laporan</title>
+<link rel="stylesheet" href="/styles.css?v=20261230-navmini3">
+<link rel="stylesheet" href="/font-paksa-inter.css">
+<!--
+  Laporan WorkPulse — tema Banua Wuhu , diterapkan dari prototipe laporan.
+  Menggantikan tema lama. Struktur, jarak, dan token diambil
+  persis dari prototipe; data live disambungkan laporan.js dengan polling
+  2 detik. Bulan = bulan kalender (1 s.d. hari ini), minggu = ISO
+  Senin–Minggu, hari kerja = Senin–Jumat; bar berlabel + persen tertulis
+  (aturan 2, tanpa peta panas/kotak kalender); judul jendela TIDAK tampil
+  di ringkasan (aturan 5).
+  Yang dihapus karena tidak ada tempatnya di prototipe :
+  pemilih tanggal, chart per jam + tren 7 hari, aplikasi teratas,
+  detail aktivitas (satu-satunya tempat judul jendela tampil), dan
+  seluruh admin aturan (inventaris aplikasi, aturan domain, aturan
+  judul) — tidak ada UI di desain baru untuk mengkategorikan aplikasi.
+  (Pilihan rentang, filter PC, ekspor CSV + cetak TIDAK lagi dihapus:
+  ditambahkan kembali lewat panel "Filter dan unduhan", lihat bawah.)
+  Tanpa ApexCharts.
+  Panel "Filter dan unduhan" : panel di bawah Daftar PC — pilih rentang
+  (Bulan ini / 7 hari), cari PC, Unduh CSV, Cetak. Rentang mengubah
+  seluruh laporan (KPI, mingguan, harian, Daftar PC); pembanding "7
+  hari" adalah 7 hari sebelumnya. Judul bulan/tahun di bawah judul
+  adalah tanggal LIVE (laporan.js, dari tanggal sekarang — berubah
+  otomatis tiap ganti bulan, bukan hardcode).
+-->
+<style>
+/* Daftar harian :
+   tambahan di bawah Pilihan tampilan dan unduhan, state final tidak diubah. */
+.daily-panel .ch-scroll{overflow:auto;max-height:420px}
+.daily-panel .ch-scroll table{min-width:1040px;width:100%;border-collapse:collapse;table-layout:fixed}
+.daily-panel .ch-scroll th{position:sticky;top:0;background:#161d42;z-index:2;text-align:left}
+.daily-panel .ch-scroll th,.daily-panel .ch-scroll td{padding:12px 14px}
+.daily-panel .ch-scroll td{font-variant-numeric:tabular-nums}
+.daily-panel .ch-scroll th:nth-child(1),.daily-panel .ch-scroll td:nth-child(1){width:52px}
+.daily-panel .ch-scroll th:nth-child(2),.daily-panel .ch-scroll td:nth-child(2){width:150px}
+.daily-panel .ch-scroll th:nth-child(3),.daily-panel .ch-scroll td:nth-child(3){width:130px}
+.daily-panel .ch-scroll th:nth-child(4),.daily-panel .ch-scroll td:nth-child(4){width:204px}
+.daily-panel .ch-scroll th:nth-child(5),.daily-panel .ch-scroll td:nth-child(5){width:158px}
+.daily-panel .ch-scroll th:nth-child(7),.daily-panel .ch-scroll td:nth-child(7){width:196px}
+.daily-panel .idle-col{padding-left:24px!important;white-space:nowrap}
+.daily-panel .ch-scroll tr.sel td{background:rgba(91,127,255,.12)}
+.ch-check{appearance:none;-webkit-appearance:none;width:24px;height:24px;min-width:24px;min-height:24px;max-width:24px;max-height:24px;aspect-ratio:1;box-sizing:border-box;padding:0;flex:none;margin:0;display:inline-grid;place-content:center;vertical-align:middle;border:2px solid rgba(232,236,255,.45);border-radius:6px!important;background:rgba(11,16,38,.55);cursor:pointer;transition:background .15s,border-color .15s}
+.ch-check::before{content:"";width:14px;height:14px;background:#fff;clip-path:polygon(14% 44%,0 65%,50% 100%,100% 16%,80% 0%,43% 62%);transform:scale(0);transition:transform .12s ease-out}
+.ch-check:hover{border-color:#e8ecff}
+.ch-check:focus-visible{outline:2px solid #5b7fff;outline-offset:2px}
+.ch-check:checked{background:var(--ember);border-color:var(--ember)}
+.ch-check:checked::before{transform:scale(1)}
+.ch-check:indeterminate{background:var(--ember);border-color:var(--ember)}
+.ch-check:indeterminate::before{width:12px;height:3px;border-radius:999px;clip-path:none;transform:scale(1)}
+.daily-panel .prod{width:204px;min-width:204px;max-width:204px;padding-right:30px!important}
+.daily-panel .prod-pct{display:block;width:100%;text-align:right;font-weight:600;color:var(--ink);line-height:1.2}
+.daily-panel .prod-bar{display:block;width:100%;height:6px;margin-top:7px;border-radius:999px;background:rgba(232,236,255,.14);overflow:hidden}
+.daily-panel .prod-bar i{display:block;height:100%;border-radius:999px;background:#7ea2ff}
+.daily-panel .prod-empty{text-align:right;color:var(--ink-3)}
+.daily-panel .ch-day{display:block;font-size:12px;color:var(--ink-3)}
+.st-badge{display:inline-flex;align-items:center;gap:7px;font-size:12px;font-weight:600;padding:5px 10px;border-radius:999px;border:1px solid var(--hairline);color:var(--ink-2);white-space:nowrap}
+.st-badge i{width:8px;height:8px;border-radius:50%;background:#5b7fff}
+.st-badge.idle{color:#ffb59d;border-color:rgba(255,122,69,.45)}.st-badge.idle i{background:#ff7a45}
+.st-badge.none{opacity:.6}.st-badge.none i{background:var(--ink-3)}
+.ch-bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-top:16px;padding-top:16px;border-top:1px solid var(--hairline)}
+.ch-bar .info{font-size:13px;color:var(--ink-2)}.ch-bar .info b{color:var(--ink)}
+.ch-actions{display:flex;gap:10px;flex-wrap:wrap}
+.ch-actions .btn[disabled]{opacity:.4;cursor:not-allowed}
+.ch-note{font-size:12px;color:var(--ink-3);margin:10px 0 0}
+/* Satu kartu : toolbar tampilan pindah ke header Daftar harian,
+   baris status filter + divider hairline di dalam kartu yang sama.
+   Anatomi Carbon/Polaris: title+toolbar -> tabel -> footer pilihan. */
+.daily-panel .ch-head{display:flex;justify-content:space-between;align-items:flex-start;gap:24px;flex-wrap:wrap}
+.daily-panel .ch-head h2{margin:0}
+body.page-laporan .daily-panel .form{justify-content:flex-end;flex-direction:row!important;align-items:center}
+body.page-laporan .daily-panel .form>*{width:auto!important}
+.daily-panel .ch-state{display:flex;justify-content:space-between;gap:16px;margin:14px 0 0;padding-bottom:14px;border-bottom:1px solid var(--hairline);font-size:12.5px;color:var(--ink-3)}
+.daily-panel .ch-state b{color:var(--ink-2);font-weight:600}
+@media(max-width:900px){
+.daily-panel .ch-scroll table{min-width:900px}
+.daily-panel .ch-scroll th:nth-child(4),.daily-panel .ch-scroll td:nth-child(4){width:150px}
+.daily-panel .prod{width:150px;min-width:150px;max-width:150px;padding-right:24px!important}
+.daily-panel .idle-col{padding-left:20px!important}
+.daily-panel{height:auto!important;min-height:0!important;max-height:none!important;flex:none!important}
+.daily-panel .ch-scroll{flex:none!important}
+.ch-bar{position:static;background:#161d42;border:1px solid var(--hairline);border-radius:20px;padding:14px}
+.ch-bar .info{width:100%}
+.ch-actions{display:grid;grid-template-columns:1.35fr .8fr 1.15fr;gap:8px;width:100%}
+.ch-actions .btn{min-height:48px;width:100%;min-width:0;padding:0 6px;white-space:nowrap;font-size:14px}
+.ch-note:empty{display:none}
+.daily-panel .ch-head{flex-direction:column;gap:14px}
+body.page-laporan .daily-panel .form{display:grid!important;grid-template-columns:1fr 1fr;gap:12px;width:100%;justify-content:stretch}
+body.page-laporan .daily-panel .form label{display:flex!important;flex-direction:column;align-items:stretch!important;gap:6px;font-size:12px}
+body.page-laporan .daily-panel .form select,body.page-laporan .daily-panel .form input{width:100%!important;min-height:48px;height:48px;box-sizing:border-box;border-radius:14px!important}
+body.page-laporan .daily-panel .form>select{align-self:end!important}
+body.page-laporan .daily-panel .form input[type=search]{grid-column:1/-1}
+.daily-panel .ch-state span:last-child{display:none}}
+@media print{
+body.print-daily .head,body.print-daily .kpis,body.print-daily .cols,
+body.print-daily .pc-panel,body.print-daily .filter-panel,
+body.print-daily .err-banner{display:none!important}
+body.print-daily .daily-panel .form,body.print-daily .daily-panel .ch-state,
+body.print-daily .daily-panel .ch-bar,body.print-daily .daily-panel .ch-note,
+body.print-daily .daily-panel .ch-check{display:none!important}
+body.print-daily .daily-panel .ch-scroll{max-height:none;overflow:visible}
+body.print-daily .daily-panel tbody tr:not(.sel){display:none!important}}
+</style>
+</head>
+<body class="page-laporan">
+<div class="kontur" aria-hidden="true"></div>
+<div class="mobile-topbar">
+  <button id="menuBtn" class="menu-btn" aria-label="Buka menu" aria-expanded="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><line x1="4" y1="6" x2="20" y2="6" /><line x1="4" y1="12" x2="20" y2="12" /><line x1="4" y1="18" x2="20" y2="18" /></svg></button>
+  <a class="logo-mini" href="/" aria-label="Kembali ke Dashboard">Work<b>Pulse</b></a>
+</div>
+<section class="dash">
+  <nav class="side" id="sidebar" aria-label="Navigasi utama">
+    <a class="logo" href="/" aria-label="Kembali ke Dashboard">Work<b>Pulse</b></a>
+    <nav>
+      <a href="/">Dashboard</a>
+      <a href="/laporan.html" class="on" aria-current="page">Laporan</a>
+      <a href="/pc-agent.html">PC &amp; Agent</a>
+      <a href="/settings.html">Pengaturan</a>
+    </nav>
+    <div class="spacer"></div>
+    <button type="button" id="btnLogout" title="Keluar dari dashboard (cabut sesi login)">Keluar</button>
+    <div class="foot">© 2026 Adalbert Mayhard Tiwa<br>Kabupaten Kepulauan Sangihe</div>
+  </nav>
+  <div class="main">
+    <div class="dash-view">
+      <div class="head">
+        <div>
+          <h1>Laporan</h1>
+          <p id="lapMonth">—</p>
+        </div>
+      </div>
+      <div class="err-banner" id="lapError" hidden>
+        <p id="lapErrorText">Gagal memuat laporan.</p>
+        <button class="btn btn-sm" type="button" id="btnRetry">Coba lagi</button>
+      </div>
+      <div class="kpis">
+        <div class="kpi"><p id="kpiMonthScoreLabel">Produktivitas bulan ini</p><b id="kpiMonthScore">—</b><span id="kpiMonthScoreSub">—</span></div>
+        <div class="kpi"><p>Hari kerja tercatat</p><b id="kpiWorkdays">—</b><span id="kpiWorkdaysSub">—</span></div>
+        <div class="kpi"><p>Rata-rata waktu tidak aktif</p><b id="kpiIdleAvg">—</b><span id="kpiIdleAvgSub">per PC per hari</span></div>
+        <div class="kpi"><p>PC terdaftar</p><b id="kpiRegistered">—</b><span id="kpiRegisteredSub">—</span></div>
+      </div>
+      <div class="cols">
+        <div class="panel chart-panel">
+          <h2>Produktivitas per minggu</h2>
+          <p class="sub" id="weeklySub">—</p>
+          <div class="panel-scroll" id="weeklyRows"><div class="skeleton">Memuat…</div></div>
+        </div>
+        <div class="panel chart-panel">
+          <h2>Produktivitas per hari kerja</h2>
+          <p class="sub" id="dailySub">—</p>
+          <div class="panel-scroll" id="dailyRows"><div class="skeleton">Memuat…</div></div>
+        </div>
+      </div>
+      <div class="panel pc-panel">
+        <div class="panel-head"><div><h2>Daftar PC</h2><p class="sub" id="lapPcSub">—</p></div><label style="display:flex;gap:8px;align-items:center;font-size:12px;color:var(--ink-3)">Tampilkan <select id="lapPcLimit" aria-label="Jumlah PC yang ditampilkan" style="height:40px;border-radius:8px;background:rgba(22,29,66,.9);color:var(--ink);border:1px solid var(--hairline);padding:0 32px 0 12px;font:inherit"><option value="5">5</option><option value="10" selected>10</option><option value="20">20</option><option value="0">Semua</option></select></label></div>
+        <div class="panel-scroll">
+          <table>
+            <thead><tr><th>PC</th><th>Status</th><th class="col-app">Aplikasi paling sering dipakai</th><th>Produktivitas</th><th class="col-delta">Perubahan dari periode sebelumnya</th></tr></thead>
+            <tbody id="lapPcBody"><tr><td colspan="5"><div class="skeleton">Memuat…</div></td></tr></tbody>
+          </table>
+        </div>
+      </div>
+      <!-- Daftar harian satu kartu : toolbar tampilan (Tampilkan,
+           periode, Cari PC — ID sama seperti panel filter sebelumnya)
+           di header kartu yang sama dengan tabel dan footer pilihan,
+           supaya hubungan filter -> daftar terbaca. Hari dipilih
+           dengan centang; yang diunduh/dicetak hanya hari terpilih.
+           Data dihitung laporan.js dari timeline per PC per hari yang
+           sudah diambil untuk laporan ini. -->
+      <div class="panel daily-panel" id="daftarHarian">
+        <div class="ch-head">
+          <div>
+            <h2>Daftar harian</h2>
+            <p class="sub">Atur tampilan, lalu pilih hari yang mau diunduh atau dicetak.</p>
+          </div>
+          <div class="form" role="group" aria-label="Pilihan tampilan">
+            <label style="display:flex;gap:8px;align-items:center;font-size:12px;color:var(--ink-3)">Tampilkan <select id="lapPcLimitFilter" aria-label="Jumlah daftar yang ditampilkan" style="height:40px;border-radius:8px;background:rgba(22,29,66,.9);color:var(--ink);border:1px solid var(--hairline);padding:0 32px 0 12px;font:inherit"><option value="5">5</option><option value="10" selected>10</option><option value="20">20</option><option value="0">Semua</option></select></label><select id="rangeSelect" aria-label="Pilih periode">
+              <option value="month" selected>Bulan ini</option>
+              <option value="7d">7 hari</option>
+            </select>
+            <input id="searchPc" type="search" aria-label="Cari PC" placeholder="Cari PC">
+          </div>
+        </div>
+        <div class="ch-state"><span id="chState">Menampilkan <b>— hari</b></span><span>Centang hari untuk mengunduh atau mencetak</span></div>
+        <div class="ch-scroll">
+          <table>
+            <thead><tr><th><input class="ch-check" type="checkbox" id="chAll" aria-label="Pilih semua hari yang tampil"></th><th>Tanggal</th><th>Waktu aktif</th><th>Produktivitas</th><th class="idle-col">Waktu tidak aktif</th><th>Aplikasi paling sering dipakai</th><th>Status</th></tr></thead>
+            <tbody id="chBody"><tr><td colspan="7"><div class="skeleton">Memuat…</div></td></tr></tbody>
+          </table>
+          <p class="ch-note" id="chEmpty" hidden>Tidak ada hari yang sesuai. Ubah periode atau kata pencarian.</p>
+        </div>
+        <div class="ch-bar">
+          <div class="info" id="chInfo"><b>Belum ada hari dipilih</b><br>Pilih minimal satu hari untuk mengunduh atau mencetak.</div>
+          <div class="ch-actions"><button class="btn" id="chClear" type="button" disabled>Hapus pilihan</button><button class="btn" id="chPrint" type="button" disabled>Cetak</button><button class="btn btn-ember" id="chCsv" type="button" disabled>Unduh CSV</button></div>
+        </div>
+        <p class="ch-note" id="chMsg"></p>
+      </div>
+    </div>
+  </div>
+  <nav class="bottomnav" aria-label="Navigasi bawah">
+    <a href="/">Dashboard</a>
+    <a href="/laporan.html" class="on" aria-current="page">Laporan</a>
+    <a href="/pc-agent.html">PC &amp; Agent</a>
+    <a href="/settings.html">Pengaturan</a>
+  </nav>
+</section>
+<div class="backdrop" id="backdrop"></div>
+<script src="/csrf.js"></script>
+<script src="/category.js"></script>
+<script src="/laporan.js?v=20261231-satu-kartu"></script>
+<script src="/panels.js?v=20261230-navmini"></script>
+<script src="/perbaikan-inspect.js"></script>
+<script>
+(function(){var sel=document.getElementById("lapPcLimit"),body=document.getElementById("lapPcBody");if(!sel||!body)return;function apply(){var n=parseInt(sel.value,10);Array.prototype.forEach.call(body.rows,function(r,i){r.style.display=(!n||i<n)?"":"none";});}var sel2=document.getElementById("lapPcLimitFilter");function sync(e){sel.value=e.target.value;if(sel2)sel2.value=e.target.value;apply();}sel.addEventListener("change",sync);if(sel2)sel2.addEventListener("change",sync);new MutationObserver(apply).observe(body,{childList:true});apply();})();
+</script>
+</body>
+</html>

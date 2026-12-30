@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>WorkPulse — Pengaturan</title>
+<link rel="stylesheet" href="/styles.css?v=20261230-kartu">
+<link rel="stylesheet" href="/font-paksa-inter.css">
+<style id="settings-fix-ziko">
+/* Perbaikan Settings.
+   DITARUH DI SINI, bukan di styles.css: styles.css milik pekerjaan revisi
+   paralel (agen revisi). Semua aturan memakai token yang sudah ada
+   (var(--...)) dan hanya berlaku untuk halaman Settings (body.page-settings
+   atau .panel-settings). */
+/* (Keputusan 1) Form tambah boleh membungkus ke baris berikut; min-width
+   170px supaya placeholder "Nama pengguna baru" (butuh ~169px) tidak
+   terpotong. Di 1920x1080 form tetap satu baris (panel ~486px muat:
+   170+170+110+16=466) sehingga panel Akun tidak scroll; di 1366x768/HP
+   membungkus 2 baris (scroll internal panel = overflow fallback yang
+   diterima; Data tetap terjangkau dengan menggulir panel ke bawah). */
+.panel-settings .form { flex-wrap: wrap; }
+.panel-settings .form input { min-width: 170px; }
+/* (Temuan a) Hemat ruang vertikal panel Akun supaya muat 480px di
+   1920x1080: sub 10->6px, Data h2 margin 24->8px, pesan status margin
+   10->4px. Terukur baseline 28 Des: scrollH 519 vs clientH 480 (lebih
+   39px); penghematan ~56px (termasuk 1 baris teks retensi yang dihapus,
+   Keputusan 4). */
+.panel-settings .sub { margin-bottom: 6px; }
+.panel-settings h2.settings-subhead { margin-top: 8px; }
+.settings-msg { margin-top: 4px; }
+@media (max-width: 900px) {
+  /* (Temuan c) Menu bawah HP harus opak (bukan rgba .92) supaya isi yang
+     bergulir di belakangnya tidak tembus. Warna sama persis: --sea
+     #0b1026. Padding bawah 84px di .main sudah ada (styles.css) — isi
+     terakhir sudah bisa bergulir di atas menu; hanya latar yang diperbaiki. */
+  body.page-settings .bottomnav { background: var(--sea); }
+  /* (Temuan d) Nama aplikasi panjang: ellipsis satu baris + nama penuh
+     lewat title (hover) dan ketuk untuk mengembang (JS: .app-name).
+     Hanya tabel aplikasi (rules + Belum diatur); tabel audit tidak diubah. */
+  .panel-settings table.app-table { table-layout: fixed; width: 100%; }
+  .panel-settings table.app-table th:nth-child(1),
+  .panel-settings table.app-table td:nth-child(1) { width: 44%; }
+  .panel-settings table.app-table th:nth-child(2),
+  .panel-settings table.app-table td:nth-child(2) { width: 36%; }
+  .panel-settings table.app-table th:nth-child(3),
+  .panel-settings table.app-table td:nth-child(3) { width: 20%; }
+  .panel-settings table.app-table td:first-child { overflow: hidden; }
+  .panel-settings .app-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .panel-settings .app-name.expanded { white-space: normal; overflow-wrap: anywhere; }
+}
+.akun-name{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.akun-badge{display:inline-flex;align-items:center;padding:3px 9px;border-radius:999px;border:1px solid rgba(255,122,69,.45);background:rgba(255,122,69,.12);color:var(--ember);font-size:11px;font-weight:700;letter-spacing:.02em;white-space:nowrap}
+.akun-badge-me{border-color:rgba(91,127,255,.5);background:rgba(91,127,255,.14);color:#9db4ff}
+.akun-row-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px 16px}
+body.page-settings td.num .akun-row-actions .btn-link+.btn-link{margin-left:0}
+.akun-last-note{margin-top:12px;padding:12px 14px;border-radius:12px;border:1px solid rgba(242,193,78,.35);background:rgba(242,193,78,.08);color:var(--ink-2);font-size:13px;line-height:1.5}
+.akun-last-note b{color:var(--idle)}
+.akun-last-note[hidden]{display:none}
+/* Daftar akun harus selalu terlihat: aturan umum styles.css
+   (.panel .panel-scroll{min-height:0}, lebih akhir) menimpa
+   .panel-settings--scroll .panel-scroll{min-height:96px} sehingga
+   tabel akun menyusut ke 0px dan akun yang baru ditambah tidak
+   terlihat. Aturan ini lebih spesifik dan hanya halaman ini. */
+body.page-settings .panel-settings--scroll .panel-scroll{flex:none;min-height:96px;max-height:220px}
+</style>
+<style id="pairing-panel-ziko">
+/* Panel token enrollment
+   token enrollment (28 Des 2026), diterapkan apa adanya;
+   warna memakai token live (bukan hex mentah). */
+#tokenCard .card-title { font-size: 16px; font-weight: 700; }
+#tokenCard .pair-label { font-size: 12px; color: var(--label); }
+#tokenCard .pair-input { font: inherit; font-size: 14px; width: 100%; height: 40px; margin: 8px 0 16px; border-radius: 8px; border: 1px solid rgba(232, 236, 255, .16); background: var(--sea); color: #fff; padding: 0 12px; }
+#tokenCard .pair-input:disabled { opacity: .6; }
+#tokenCard .pair-code { font-size: 48px; font-weight: 800; letter-spacing: .18em; text-align: center; padding: 16px; border: 1px solid rgba(232, 236, 255, .16); border-radius: 8px; }
+#tokenCard .pair-meta { text-align: center; color: var(--ink-2); }
+#tokenCard .pair-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 16px; }
+#tokenCard .pair-primary { font: inherit; font-size: 14px; width: 100%; height: 44px; border-radius: 8px; border: 0; font-weight: 700; background: var(--ember); color: #1c130a; margin-top: 16px; cursor: pointer; }
+#tokenCard .pair-ghost { font: inherit; font-size: 14px; height: 44px; border-radius: 8px; border: 0; font-weight: 700; background: transparent; color: var(--text); border: 1px solid rgba(232, 236, 255, .2); cursor: pointer; }
+</style>
+<!--
+  Settings WorkPulse — tema Banua Wuhu, diterapkan dari prototipe
+  Settings + Settings HP dan spesifikasi Settings.
+  Satu layar 1920x1080 (responsif: 1366x768, HP 390x844 satu kolom +
+  menu bawah, halaman boleh scroll). Daftar panjang scroll di dalam
+  panelnya; judul jendela TIDAK tampil di ringkasan (aturan 5).
+  Panel: Aturan kategori aplikasi | Akun admin (+ Data) | Belum diatur |
+  Catatan perubahan. Kata sandi disimpan hash ber-salt (PBKDF2); migrasi
+  dari hash env lama tanpa mengubah nilai kata sandi dan tanpa mengunci
+  siapa pun keluar (login password-only fallback ke akun DB "admin").
+  Di luar cakupan (tidak ditambah): peran akun, jam pencatatan,
+  pengecualian, backup UI, pendaftaran PC baru, nama instansi,
+  pemberitahuan, detail timeline, kartu Sekarang, filter, CSV/print di
+  Dashboard/Laporan.
+-->
+</head>
+<body class="page-settings">
+<div class="kontur" aria-hidden="true"></div>
+<div class="mobile-topbar">
+  <button id="menuBtn" class="menu-btn" aria-label="Buka menu" aria-expanded="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><line x1="4" y1="6" x2="20" y2="6" /><line x1="4" y1="12" x2="20" y2="12" /><line x1="4" y1="18" x2="20" y2="18" /></svg></button>
+  <a class="logo-mini" href="/" aria-label="Kembali ke Dashboard">Work<b>Pulse</b></a>
+</div>
+<section class="dash">
+  <nav class="side" id="sidebar" aria-label="Navigasi utama">
+    <a class="logo" href="/" aria-label="Kembali ke Dashboard">Work<b>Pulse</b></a>
+    <nav>
+      <a href="/">Dashboard</a>
+      <a href="/laporan.html">Laporan</a>
+      <a href="/pc-agent.html">PC &amp; Agent</a>
+      <a href="/settings.html" class="on" aria-current="page">Pengaturan</a>
+    </nav>
+    <div class="spacer"></div>
+    <button type="button" id="btnLogout" title="Keluar dari dashboard (cabut sesi login)">Keluar</button>
+    <div class="foot">© 2026 Adalbert Mayhard Tiwa<br>Kabupaten Kepulauan Sangihe</div>
+  </nav>
+  <div class="main">
+    <div class="dash-view">
+      <div class="head">
+        <div>
+          <h1>Pengaturan</h1>
+          <p>Aturan kategori, akun admin, dan data</p>
+        </div>
+      </div>
+      <div class="err-banner" id="settingsBanner" hidden>
+        <p id="settingsBannerText">Server tidak terjangkau. Data tidak dapat dimuat — coba lagi.</p>
+        <button class="btn btn-sm" type="button" id="btnRetry">Coba lagi</button>
+      </div>
+      <div class="cols">
+        <div class="stack">
+          <div class="panel panel-settings settings-rules">
+            <h2>Aturan kategori aplikasi</h2>
+            <p class="sub">Menentukan skor produktif. Mengubah kategori mengubah skor hari ini dan seterusnya</p>
+            <div class="search"><input type="search" id="ruleSearch" placeholder="Cari aplikasi atau situs" aria-label="Cari aplikasi atau situs"></div>
+            <div class="panel-scroll">
+              <table class="app-table">
+                <thead><tr><th>Aplikasi / situs</th><th>Kategori</th><th></th></tr></thead>
+                <tbody id="rulesBody"><tr><td colspan="3"><div class="skeleton">Memuat…</div></td></tr></tbody>
+              </table>
+            </div>
+            <div class="settings-editor" id="ruleEditor" hidden></div>
+            <form class="form" id="ruleAddForm" autocomplete="off">
+              <input id="ruleName" aria-label="Nama aplikasi atau situs, mis. spotify.com" placeholder="Nama aplikasi atau situs, mis. spotify.com">
+              <select id="ruleCategory" aria-label="Kategori"><option value="kerja">Produktif</option><option value="non-kerja">Tidak produktif</option></select>
+              <button class="btn btn-ember" type="submit">Tambah</button>
+            </form>
+            <div class="settings-msg" id="ruleAddMsg" role="status"></div>
+          </div>
+          <div class="panel panel-settings settings-capped">
+            <h2>Belum diatur</h2>
+            <p class="sub">Sering muncul tapi belum punya kategori — atur supaya skornya benar</p>
+            <div class="panel-scroll">
+              <table class="app-table">
+                <thead><tr><th>Aplikasi / situs</th><th style="text-align:right">Muncul</th><th></th></tr></thead>
+                <tbody id="uncategorizedBody"><tr><td colspan="3"><div class="skeleton">Memuat…</div></td></tr></tbody>
+              </table>
+            </div>
+          </div>
+          <div class="panel panel-settings">
+            <h2>Zona waktu server</h2>
+            <p class="sub" id="tzActive">Zona aktif: —</p>
+            <p class="sub" id="tzClock"></p>
+            <div class="form">
+              <select id="tzSelect" aria-label="Zona waktu"></select>
+              <button class="btn btn-ember" type="button" id="tzSave">Simpan</button>
+            </div>
+            <div class="settings-msg" id="tzMsg" role="status"></div>
+          </div>
+        </div>
+        <div class="stack">
+          <!-- Token enrollment PC — PINDAH dari Dashboard ke sini
+               . Panel pairing 6 digit
+               dari prototipe token enrollment:
+               nama PC + kode besar + hitung mundur + tiga tombol.
+               Token panjang lama tidak lagi diterbitkan dari UI ini —
+               enrollment baru hanya lewat kode pairing; rotasi token
+               panjang tetap ada di daftar client terdaftar di bawah.
+               Panel ini scroll internal, jadi seksi ini terjangkau
+               dengan menggulir panel ke bawah. -->
+          <section class="card akun-card" id="tokenCard">
+            <div class="card-head">
+              <div><div class="card-title">Token enrollment PC</div><div class="card-sub">Tulis nama PC, terbitkan kode 6 digit, ketik di PC tujuan. Kode ganti tiap 30 detik, sesi berlaku 5 menit.</div></div>
+            </div>
+            <label class="pair-label" for="pairPcName">Nama PC</label>
+            <input class="pair-input" id="pairPcName" value="PC-01" autocomplete="off">
+            <div class="pair-sticky">
+              <div class="pair-code" id="pairCode" hidden>000 000</div>
+              <p class="pair-meta" id="pairMeta" hidden>Berlaku <span id="pairCountdown">00:30</span> lagi. Ketik kode ini di <span id="pairPcNameText">PC-01</span>.</p>
+              <button class="pair-primary" id="pairIssue" type="button">Terbitkan token baru</button>
+              <div class="pair-actions">
+                <button class="pair-ghost" id="pairRotate" type="button">Rotasi token</button>
+                <button class="pair-ghost" id="pairRevoke" type="button">Cabut</button>
+              </div>
+            </div>
+            <div id="akunTokenList" class="akun-list"><div class="empty">Memuat…</div></div>
+            <div class="akun-token" id="akunNewToken" hidden>
+              <div class="akun-token-label">Token baru untuk <b id="akunNewTokenClient"></b>:</div>
+              <code id="akunNewTokenValue"></code>
+              <button class="btn-export" id="akunCopyToken" type="button">Salin token</button>
+            </div>
+            <div class="akun-msg" id="akunTokenMsg" role="status"></div>
+          </section>
+          <!-- panel-settings--scroll: mengaktifkan aturan di styles.css
+               (.panel-settings--scroll .panel-scroll { min-height: 96px }) —
+               tanpa kelas ini tabel akun menyusut ke 0px di 1366x768 (isi tetap
+               panel melebihi tinggi baris) dan akun tidak terlihat sama sekali.
+               Terukur ulang 28 Des 2026 ~04:2x WIB. -->
+          <div class="panel panel-settings panel-settings--scroll">
+            <h2>Akun admin</h2>
+            <p class="sub">Akun yang bisa membuka dashboard ini. Admin utama memilih akun mana yang jadi admin utama dan mereset kata sandi akun lain.</p>
+            <div id="legacyHint" class="settings-hint" hidden>Login masih memakai kata sandi lama. Ganti kata sandi untuk memakai akun ber-hash aman.</div>
+            <div class="panel-scroll">
+              <table>
+                <thead><tr><th>Nama pengguna</th><th></th></tr></thead>
+                <tbody id="accountsBody"><tr><td colspan="2"><div class="skeleton">Memuat…</div></td></tr></tbody>
+              </table>
+            </div>
+            <div class="akun-last-note" id="akunLastNote" hidden><b>Admin terakhir tidak bisa dihapus</b> agar tidak kehilangan akses ke dashboard. Tambah akun admin lain dulu bila ingin menghapus akun ini.</div>
+            <div class="settings-editor" id="passwordEditor" hidden></div>
+            <form class="form" id="accountAddForm" autocomplete="off">
+              <input id="accountName" aria-label="Nama pengguna admin baru" placeholder="Nama pengguna admin baru">
+              <input id="accountPass" type="password" aria-label="Kata sandi admin baru" placeholder="Kata sandi admin baru">
+              <button class="btn btn-ember" type="submit">Tambah akun admin</button>
+            </form>
+            <div class="settings-msg" id="accountAddMsg" role="status"></div>
+            <h2 class="settings-subhead">Data</h2>
+            <p class="sub">Log aktivitas disimpan <b id="retentionDays">90 hari</b>, lalu dihapus otomatis.</p>
+            <table>
+              <tbody>
+                <tr><td>Unduh data (CSV)<br><small class="settings-small">Unduhan dicatat: siapa dan kapan</small></td><td class="num"><button class="btn-link" type="button" id="btnDownloadCsv">Unduh</button></td></tr>
+                <tr><td>Cetak laporan</td><td class="num"><button class="btn-link" type="button" id="btnPrint">Cetak</button></td></tr>
+              </tbody>
+            </table>
+            <div class="settings-msg" id="dataMsg" role="status"></div>
+          </div>
+          <div class="panel panel-settings settings-capped">
+            <h2>Catatan perubahan</h2>
+            <p class="sub">Siapa mengubah apa, kapan</p>
+            <div class="panel-scroll audit-scroll">
+              <table id="auditTable">
+                <thead><tr><th>Perubahan</th><th style="text-align:right">Kapan</th></tr></thead>
+                <tbody id="auditBody"><tr><td colspan="2"><div class="skeleton">Memuat…</div></td></tr></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+<nav class="bottomnav" aria-label="Navigasi utama">
+  <a href="/">Dashboard</a>
+  <a href="/laporan.html">Laporan</a>
+  <a href="/pc-agent.html">PC &amp; Agent</a>
+  <a href="/settings.html" class="on" aria-current="page">Pengaturan</a>
+</nav>
+<div class="backdrop" id="backdrop"></div>
+<script src="/csrf.js"></script>
+<script src="/settings.js?v=20261230-akun-utama-satu"></script>
+<script src="/akun.js"></script>
+<script src="/panels.js?v=20261230-navmini"></script>
+<script src="/kartu-baru.js?v=20261230-jampc"></script>
+<script src="/perbaikan-inspect.js"></script>
+</body>
+</html>

@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>WorkPulse — Dashboard</title>
+<link rel="stylesheet" href="/styles.css?v=20261230-navmini3">
+<link rel="stylesheet" href="/font-paksa-inter.css">
+<!--
+  Dashboard WorkPulse — tema Banua Wuhu , diterapkan dari prototipe login
+  (bagian .dash). Menggantikan tema lama.
+  Struktur, jarak, dan token diambil persis dari prototipe; data live
+  (skor, KPI, bar per jam, feed, tabel PC) disambungkan app.js dengan
+  polling 2 detik; judul jendela TIDAK tampil di ringkasan (aturan 5).
+  Yang dipertahankan dari live: login admin (POST /login + cookie sesi),
+  transisi masuk/keluar, satu layar >=1201px (daftar
+  panjang scroll di dalam panelnya). Token enrollment PC PINDAH ke
+  Settings 28 Des 2026 .
+  Akun Admin DIHAPUS dari Dashboard, hanya
+  di Settings; lihat styles.css).
+  Revisi 2026-12-28: persen tertulis di atas bar per jam (.bar-pct);
+  menu bawah HP .bottomnav menggantikan drawer mobile; kolom Aplikasi
+  terdepan disembunyikan di HP (tabel 3 kolom, prototipe HP).
+  Yang dihapus karena tidak ada tempatnya di prototipe :
+  kartu "Sekarang", kartu perangkat + toggle tabel/kartu, detail
+  timeline (satu-satunya tempat judul jendela tampil), pencarian/
+  filter tanggal/PC, ekspor CSV + cetak, tombol refresh + pilihan
+  interval, penanda kesehatan, ganti nama PC, toggle feed, footer
+  kesegaran data, dan item menu "PC". Tanpa ApexCharts (tidak ada chart
+  di desain baru; bar per jam digambar sebagai div .bars berlabel).
+-->
+<script>
+/* Bila kedatangan berasal dari login sukses, tandai <html> supaya CSS
+   memainkan masuk-bertahap (KPI → sidebar → head → panel) sebagai
+   kelanjutan persis morf kontur di halaman login. Flag sekali pakai:
+   langsung dihapus di sini, jadi refresh/muat-ulang berikutnya masuk
+   biasa. sessionStorage (bukan localStorage) supaya flag tidak bertahan
+   antar sesi/tab lain. Flag diset oleh login.html sebelum navigasi ke
+   "/". Pola sama dengan wp-from-logout di login.html. */
+try {
+  if (sessionStorage.getItem("wp-from-login") === "1") {
+    sessionStorage.removeItem("wp-from-login");
+    document.documentElement.setAttribute("data-enter", "login");
+  }
+} catch (e) { /* penyimpanan tidak tersedia: masuk biasa */ }
+</script>
+</head>
+<body class="page-dashboard">
+<div class="kontur" aria-hidden="true"></div>
+<div class="mobile-topbar">
+  <button id="menuBtn" class="menu-btn" aria-label="Buka menu" aria-expanded="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><line x1="4" y1="6" x2="20" y2="6" /><line x1="4" y1="12" x2="20" y2="12" /><line x1="4" y1="18" x2="20" y2="18" /></svg></button>
+  <a class="logo-mini" href="/" aria-label="Kembali ke Dashboard">Work<b>Pulse</b></a>
+  <button type="button" class="hp-keluar" id="btnLogoutHp">Keluar</button>
+</div>
+<section class="dash">
+  <nav class="side" id="sidebar" aria-label="Navigasi utama">
+    <a class="logo" href="/" aria-label="Kembali ke Dashboard">Work<b>Pulse</b></a>
+    <nav>
+      <a href="/" class="on" aria-current="page">Dashboard</a>
+      <a href="/laporan.html">Laporan</a>
+      <a href="/pc-agent.html">PC &amp; Agent</a>
+      <a href="/settings.html">Pengaturan</a>
+    </nav>
+    <div class="spacer"></div>
+    <button type="button" id="btnLogout" title="Keluar dari dashboard (cabut sesi login)">Keluar</button>
+    <div class="foot">© 2026 Adalbert Mayhard Tiwa<br>Kabupaten Kepulauan Sangihe</div>
+  </nav>
+  <div class="main">
+    <div class="dash-view">
+      <div class="head">
+        <div>
+          <h1>Dashboard</h1>
+          <p id="dashDate">—</p>
+        </div>
+      </div>
+      <div class="err-banner" id="mockBanner" hidden>
+        <p id="mockBannerText">Server tidak terjangkau. Data tidak dapat dimuat — coba lagi.</p>
+        <button class="btn btn-sm" type="button" id="btnRetry">Coba lagi</button>
+      </div>
+      <div class="kpis">
+        <div class="kpi"><p><span class="teks-desktop">Skor produktif hari ini</span><span class="teks-hp">Skor produktif</span></p><b id="kpiScore">—</b><span id="kpiScoreSub">—</span></div>
+        <div class="kpi"><p>PC aktif</p><b id="kpiActive">—</b><span id="kpiActiveSub">—</span></div>
+        <div class="kpi"><p>PC idle</p><b id="kpiIdle">—</b><span id="kpiIdleSub">lebih dari 30 menit</span></div>
+        <div class="kpi"><p>PC mati / terkunci</p><b id="kpiOff">—</b><span id="kpiOffSub">—</span></div>
+      </div>
+      <div class="cols">
+        <div class="stack">
+          <div class="panel hourly-panel">
+            <div class="panel-head"><div><h2><span class="teks-desktop">Produktif per jam</span><span class="teks-hp">Aktivitas per jam</span></h2><p class="sub" id="hourlySub">—</p></div><span class="hp-hari">Hari ini</span></div>
+            <div class="bar-pct" id="hourlyPct"></div>
+            <div class="bars" id="hourlyBars" aria-hidden="true"></div>
+            <div class="bar-lab" id="hourlyHours"></div>
+          </div>
+          <div class="panel pc-panel">
+            <div class="panel-head"><div><h2>Daftar PC</h2><p class="sub" id="pcSub">—</p></div><a class="hp-lihat" href="/pc-agent.html">Lihat semua</a></div>
+            <div class="panel-scroll">
+              <table>
+                <thead><tr><th>PC</th><th>Status</th><th class="col-app">Aplikasi terdepan</th><th>Skor</th><th>Aksi</th></tr></thead>
+                <tbody id="pcTableBody"><tr><td colspan="5"><div class="skeleton">Memuat…</div></td></tr></tbody>
+              </table>
+              <p class="form-msg" id="pcFormMsg" role="status" hidden></p>
+            </div>
+          </div>
+        </div>
+        <div class="stack">
+          <div class="panel feed-panel">
+            <h2>Aktivitas terakhir</h2>
+            <p class="sub">Aktivitas terbaru dari seluruh PC</p>
+            <div class="panel-scroll" id="feedList"><div class="skeleton">Memuat…</div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <nav class="bottomnav" aria-label="Navigasi bawah">
+    <a href="/" class="on" aria-current="page">Dashboard</a>
+    <a href="/laporan.html">Laporan</a>
+    <a href="/pc-agent.html">PC &amp; Agent</a>
+    <a href="/settings.html">Pengaturan</a>
+  </nav>
+</section>
+<div class="backdrop" id="backdrop"></div>
+<dialog id="dlgHapus" aria-labelledby="dtlHapus">
+  <h2 id="dtlHapus">Hapus koneksi <span id="namaPc">PC</span>?</h2>
+  <p>Koneksi PC ini dihapus dari server. PC harus didaftarkan ulang untuk terhubung lagi. Riwayat aktivitas PC ini ikut terhapus.</p>
+  <label for="inpHapus">Ketik nama PC persis, huruf besar kecil berpengaruh</label>
+  <input id="inpHapus" autocomplete="off" placeholder="">
+  <p class="dlg-msg" id="dlgHapusMsg" role="alert" hidden></p>
+  <div class="actions"><button class="btn-cancel" id="batalHapus" type="button">Batal</button>
+  <button class="btn-danger" id="delHapus" type="button" disabled>Hapus koneksi</button></div>
+</dialog>
+<script src="/csrf.js"></script>
+<script src="/hapus-pc.js"></script>
+<script src="/category.js"></script>
+<script src="/app.js"></script>
+<script src="/panels.js?v=20261230-navmini"></script>
+<script src="/perbaikan-inspect.js"></script>
+<script>
+/* FigCraft HP: tombol Keluar di topbar + format KPI/tanggal persis desain, hanya <=900px */
+(function(){
+  var b=document.getElementById("btnLogoutHp");
+  if(b) b.addEventListener("click",function(){ if(window.WorkPulseCsrf) window.WorkPulseCsrf.logout(); });
+  function formatHp(){
+    if(window.innerWidth>900) return;
+    var d=document.getElementById("dashDate");
+    if(d && d.textContent.indexOf(" · ")>-1) d.textContent=d.textContent.split(" · ")[0];
+    var v=document.getElementById("kpiActive"), sub=document.getElementById("kpiActiveSub");
+    if(v&&sub){
+      var m=sub.textContent.match(/dari\s+(\d+)\s+PC/);
+      var n=parseInt(v.textContent,10);
+      if(m && !isNaN(n)){ var total=parseInt(m[1],10); v.textContent=n+" / "+total; sub.textContent=(total-n)+" belum terhubung"; }
+    }
+    var ss=document.getElementById("kpiScoreSub");
+    if(ss){ if(/^\+/.test(ss.textContent)){ ss.textContent="▲ "+ss.textContent.slice(1); ss.style.color="#3DDC97"; } else if(ss.textContent.indexOf("▲")===0){ ss.style.color="#3DDC97"; } }
+  }
+  ["dashDate","kpiActive","kpiActiveSub","kpiScoreSub"].forEach(function(id){
+    var el=document.getElementById(id);
+    if(el) new MutationObserver(formatHp).observe(el,{childList:true,characterData:true,subtree:true});
+  });
+  window.addEventListener("resize",formatHp); formatHp();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>WorkPulse — Detail PC</title>
+<link rel="stylesheet" href="/styles.css?v=20261230-kartu">
+<link rel="stylesheet" href="/font-paksa-inter.css">
+<!--
+  Detail PC WorkPulse — tema Banua Wuhu (DESIGN.md), diterapkan
+  dari prototipe detail-pc.html .
+  Struktur, jarak, dan token diambil persis dari prototipe; data live
+  disambungkan detail-pc.js dengan polling 2 detik (kartu Sekarang).
+  Riwayat aktivitas adalah SATU-SATUNYA tempat judul jendela tampil
+  (aturan 5); judul TIDAK tampil di ringkasan lain.
+  Yang dipetakan dari prototipe ke live:
+  .wrap/.shell → .dash, main → .main, section.page → .dash-view,
+  .scroll → .panel-scroll, span.btn → button.btn.btn-ember (kelas live
+  yang sama: kapsul bara), "Ubah nama" → button.btn-link (pola Settings),
+  sidebar "PC & Agent" yang aktif (prototipe menandai Dashboard karena
+  disalin dari prototipe dashboard; halaman ini detail PC).
+  Filter "Cari PC" memakai datalist (daftar PC dari GET /clients);
+  rentang tanggal mengubah riwayat + ringkasan (Hari ini / 7 hari /
+  Bulan ini). Unduh CSV dibuat di sisi klien dari riwayat yang sudah
+  dimuat (kolom sama dengan /admin/export.csv: client_id,start,end,
+  dur_seconds,state,app,title) — per PC + rentang, BUKAN ekspor
+  seluruh data; tidak dicatat di log audit (berbeda dengan ekspor
+  Settings). Cetak mencatat dulu ke /admin/record-print lalu
+  window.print() (pola settings.js: bila pencatatan gagal, jangan cetak).
+-->
+<script>
+/* Flag masuk-bertahap dari login (pola index.html): bila kedatangan
+   berasal dari login sukses, tandai <html> supaya CSS memainkan
+   masuk-bertahap sebagai kelanjutan morf kontur di halaman login. */
+try {
+  if (sessionStorage.getItem("wp-from-login") === "1") {
+    sessionStorage.removeItem("wp-from-login");
+    document.documentElement.setAttribute("data-enter", "login");
+  }
+} catch (e) { /* penyimpanan tidak tersedia: masuk biasa */ }
+</script>
+</head>
+<body class="page-detail">
+<div class="kontur" aria-hidden="true"></div>
+<div class="mobile-topbar">
+  <button id="menuBtn" class="menu-btn" aria-label="Buka menu" aria-expanded="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><line x1="4" y1="6" x2="20" y2="6" /><line x1="4" y1="12" x2="20" y2="12" /><line x1="4" y1="18" x2="20" y2="18" /></svg></button>
+  <a class="logo-mini" href="/" aria-label="Kembali ke Dashboard">Work<b>Pulse</b></a>
+</div>
+<section class="dash">
+  <nav class="side" id="sidebar" aria-label="Navigasi utama">
+    <a class="logo" href="/" aria-label="Kembali ke Dashboard">Work<b>Pulse</b></a>
+    <nav>
+      <a href="/">Dashboard</a>
+      <a href="/laporan.html">Laporan</a>
+      <a href="/pc-agent.html" class="on" aria-current="page">PC &amp; Agent</a>
+      <a href="/settings.html">Pengaturan</a>
+    </nav>
+    <div class="spacer"></div>
+    <button type="button" id="btnLogout" title="Keluar dari dashboard (cabut sesi login)">Keluar</button>
+    <div class="foot">© 2026 Adalbert Mayhard Tiwa<br>Kabupaten Kepulauan Sangihe</div>
+  </nav>
+  <div class="main">
+    <div class="dash-view">
+      <div class="head">
+        <div>
+          <h1 id="detailTitle">Detail PC</h1>
+          <p id="detailDate">—</p>
+        </div>
+        <div class="form" id="detailForm">
+          <input id="searchPc" aria-label="Cari PC" placeholder="Cari PC" list="pcList" autocomplete="off">
+          <datalist id="pcList"></datalist>
+          <select id="rangeSelect" aria-label="Rentang tanggal">
+            <option value="today">Hari ini</option>
+            <option value="7d">7 hari</option>
+            <option value="month">Bulan ini</option>
+          </select>
+          <button class="btn btn-ember" id="btnCsv" type="button">Unduh CSV</button>
+          <button class="btn btn-ember" id="btnPrint" type="button">Cetak</button>
+        </div>
+      </div>
+      <p class="form-msg" id="formMsg" role="status" hidden></p>
+      <div class="err-banner" id="mockBanner" hidden>
+        <p id="mockBannerText">Server tidak terjangkau. Data tidak dapat dimuat — coba lagi.</p>
+        <button class="btn btn-sm" type="button" id="btnRetry">Coba lagi</button>
+      </div>
+      <div class="cols detail-cols">
+        <div class="panel">
+          <h2>Sekarang</h2>
+          <p class="sub">Yang sedang dibuka PC ini</p>
+          <table>
+            <tbody id="nowBody"><tr><td colspan="2"><div class="skeleton">Memuat…</div></td></tr></tbody>
+          </table>
+        </div>
+        <div class="panel">
+          <h2 id="summaryTitle">Ringkasan hari ini</h2>
+          <p class="sub">Skor dan waktu tercatat</p>
+          <table>
+            <tbody id="summaryBody"><tr><td colspan="2"><div class="skeleton">Memuat…</div></td></tr></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="panel" id="jamPcCard" hidden>
+        <h2>Jam PC</h2>
+        <p class="sub">Selisih jam PC ini terhadap jam server</p>
+        <table><tbody id="jamPcBody"></tbody></table>
+      </div>
+      <div class="panel history-panel">
+        <h2>Riwayat aktivitas</h2>
+        <p class="sub">Judul jendela hanya tampil di detail ini</p>
+        <div class="panel-scroll">
+          <table>
+            <thead><tr><th>Waktu</th><th>Aplikasi</th><th>Judul jendela</th><th style="text-align:right">Lama</th></tr></thead>
+            <tbody id="historyBody"><tr><td colspan="4"><div class="skeleton">Memuat…</div></td></tr></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+  <nav class="bottomnav" aria-label="Navigasi bawah">
+    <a href="/">Dashboard</a>
+    <a href="/laporan.html">Laporan</a>
+    <a href="/pc-agent.html" class="on" aria-current="page">PC &amp; Agent</a>
+    <a href="/settings.html">Settings</a>
+  </nav>
+</section>
+<div class="backdrop" id="backdrop"></div>
+<script src="/csrf.js"></script>
+<script src="/category.js"></script>
+<script src="/detail-pc.js"></script>
+<script src="/panels.js?v=20261230-navmini"></script>
+<script src="/kartu-baru.js?v=20261230-jampc"></script>
+<script src="/perbaikan-inspect.js"></script>
+</body>
+</html>

@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>WorkPulse — PC &amp; Agent</title>
+<link rel="stylesheet" href="/styles.css?v=20261230-kartu">
+<link rel="stylesheet" href="/font-paksa-inter.css">
+<!--
+  PC &amp; Agent WorkPulse — tema Banua Wuhu , diterapkan dari prototipe PC & Agent.
+  Menggantikan tema lama. Struktur, jarak, dan token diambil
+  persis dari prototipe; data live disambungkan pc-agent.js dengan
+  polling 2 detik. Status memakai bentuk berbeda + kata (aturan 4:
+  lingkaran Aktif, kotak Idle, cincin Mati/terkunci); judul jendela
+  TIDAK tampil di ringkasan (aturan 5).
+  Yang dihapus karena tidak ada tempatnya di prototipe :
+  kolom Service/Data/Sistem/Catatan/Terakhir, dan catatan discovery.
+  (Filter TIDAK lagi dihapus: ditambahkan kembali lewat panel "Filter
+  PC", lihat bawah — cari nama + pilih status, bukan filter lama
+  Semua/Bermasalah/Perlu update.) Aplikasi terdepan + skor diambil
+  dari timeline hari ini + /live, seperti Dashboard.
+  Panel "Filter PC" : panel di atas Daftar PC. Judul bulan/tahun
+  di bawah judul adalah tanggal LIVE (pc-agent.js, dari tanggal
+  sekarang — berubah otomatis tiap ganti bulan, bukan hardcode).
+  Tanpa ApexCharts.
+-->
+</head>
+<body class="page-pc-agent">
+<div class="kontur" aria-hidden="true"></div>
+<div class="mobile-topbar">
+  <button id="menuBtn" class="menu-btn" aria-label="Buka menu" aria-expanded="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><line x1="4" y1="6" x2="20" y2="6" /><line x1="4" y1="12" x2="20" y2="12" /><line x1="4" y1="18" x2="20" y2="18" /></svg></button>
+  <a class="logo-mini" href="/" aria-label="Kembali ke Dashboard">Work<b>Pulse</b></a>
+</div>
+<section class="dash">
+  <nav class="side" id="sidebar" aria-label="Navigasi utama">
+    <a class="logo" href="/" aria-label="Kembali ke Dashboard">Work<b>Pulse</b></a>
+    <nav>
+      <a href="/">Dashboard</a>
+      <a href="/laporan.html">Laporan</a>
+      <a href="/pc-agent.html" class="on" aria-current="page">PC &amp; Agent</a>
+      <a href="/settings.html">Pengaturan</a>
+    </nav>
+    <div class="spacer"></div>
+    <button type="button" id="btnLogout" title="Keluar dari dashboard (cabut sesi login)">Keluar</button>
+    <div class="foot">© 2026 Adalbert Mayhard Tiwa<br>Kabupaten Kepulauan Sangihe</div>
+  </nav>
+  <div class="main">
+    <div class="dash-view">
+      <div class="head">
+        <div>
+          <h1>PC &amp; Agent</h1>
+          <p id="paMeta">—</p>
+        </div>
+      </div>
+      <div class="err-banner" id="errBanner" hidden>
+        <p id="errText">Gagal memuat data PC &amp; Agent.</p>
+        <button class="btn btn-sm" type="button" id="btnRetry">Coba lagi</button>
+      </div>
+      <div class="kpis">
+        <div class="kpi"><p>Agent aktif</p><b id="kpiAgentActive">—</b><span id="kpiAgentActiveSub">heartbeat kurang dari 1 menit</span></div>
+        <div class="kpi"><p>Idle</p><b id="kpiIdle">—</b><span id="kpiIdleSub">lebih dari 30 menit</span></div>
+        <div class="kpi"><p>Mati / terkunci</p><b id="kpiOff">—</b><span id="kpiOffSub">—</span></div>
+        <div class="kpi"><p>Perlu pembaruan</p><b id="kpiUpdate">—</b><span id="kpiUpdateSub">—</span></div>
+      </div>
+      <!-- Panel "Filter PC" (prototipe detail PC): panel di atas
+           Daftar PC, urutan kontrol persis prototipe — cari PC, pilih
+           status. Select/input gelap tema Banua Wuhu (.form, styles.css).
+           "Mati" = status Mati/terkunci; PC "Belum terdaftar" hanya
+           tampil pada "Semua status" (prototipe tidak punya pilihan itu). -->
+      <div class="panel filter-panel">
+        <h2>Filter PC</h2>
+        <p class="sub">Cari nama, status, dan versi agent</p>
+        <div class="form">
+          <input id="searchPc" type="search" aria-label="Cari PC" placeholder="Cari PC">
+          <select id="statusSelect" aria-label="Status">
+            <option value="all" selected>Semua status</option>
+            <option value="active">Aktif</option>
+            <option value="idle">Idle</option>
+            <option value="off">Mati</option>
+          </select>
+        </div>
+      </div>
+      <div class="panel pc-panel">
+        <div class="panel-head"><div><h2>Daftar PC</h2><p class="sub" id="paSub">—</p></div></div>
+        <div class="panel-scroll">
+          <table>
+            <thead><tr><th>PC</th><th>Status</th><th class="col-app">Aplikasi terdepan</th><th class="col-agent">Agent</th><th>Skor</th><th>Aksi</th></tr></thead>
+            <tbody id="agentsBody"><tr><td colspan="6"><div class="skeleton">Memuat…</div></td></tr></tbody>
+          </table>
+          <p class="form-msg" id="paFormMsg" role="status" hidden></p>
+        </div>
+      </div>
+      <div class="panel">
+        <h2>Update Agent</h2>
+        <p class="sub" id="updateOffered">Muat ulang manifest untuk melihat versi yang ditawarkan</p>
+        <div class="form"><button class="btn btn-ember" type="button" id="btnReloadManifest">Muat ulang manifest</button></div>
+        <div class="settings-msg" id="updateMsg" role="status"></div>
+      </div>
+    </div>
+  </div>
+  <nav class="bottomnav" aria-label="Navigasi bawah">
+    <a href="/">Dashboard</a>
+    <a href="/laporan.html">Laporan</a>
+    <a href="/pc-agent.html" class="on" aria-current="page">PC &amp; Agent</a>
+    <a href="/settings.html">Pengaturan</a>
+  </nav>
+</section>
+<div class="backdrop" id="backdrop"></div>
+<dialog id="dlgHapus" aria-labelledby="dtlHapus">
+  <h2 id="dtlHapus">Hapus koneksi <span id="namaPc">PC</span>?</h2>
+  <p>Koneksi PC ini dihapus dari server. PC harus didaftarkan ulang untuk terhubung lagi. Riwayat aktivitas PC ini ikut terhapus.</p>
+  <label for="inpHapus">Ketik nama PC persis, huruf besar kecil berpengaruh</label>
+  <input id="inpHapus" autocomplete="off" placeholder="">
+  <p class="dlg-msg" id="dlgHapusMsg" role="alert" hidden></p>
+  <div class="actions"><button class="btn-cancel" id="batalHapus" type="button">Batal</button>
+  <button class="btn-danger" id="delHapus" type="button" disabled>Hapus koneksi</button></div>
+</dialog>
+<script src="/csrf.js"></script>
+<script src="/hapus-pc.js"></script>
+<script src="/category.js"></script>
+<script src="/pc-agent.js"></script>
+<script src="/panels.js?v=20261230-navmini"></script>
+<script src="/kartu-baru.js?v=20261230-jampc"></script>
+<script src="/perbaikan-inspect.js"></script>
+</body>
+</html>
