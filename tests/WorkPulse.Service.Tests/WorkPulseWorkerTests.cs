@@ -424,6 +424,16 @@ public sealed class WorkPulseWorkerTests
                     expectedEnd, ComputerState.ActiveApp, "chrome.exe", "A"));
             }
 
+            // Assert antara (CI #2 melaporkan kegagalan di tes ini tanpa baris
+            // yang bisa dijelaskan dari kode): bila gagal lagi, kegagalan harus
+            // menunjuk langkah persisnya — file ada dan berisi satu baris,
+            // lalu pembaca ekor sendiri menemukan akhir record — sebelum
+            // hasil akhir ResolveFallbackAfterTime diuji.
+            var jsonlPath = Path.Combine(dir, "activity_2026-12-25.jsonl");
+            Assert.True(File.Exists(jsonlPath), $"File JSONL tidak ada: {jsonlPath}");
+            Assert.Single(File.ReadAllLines(jsonlPath));
+            Assert.Equal(expectedEnd, new JsonlTailReader().GetLastRecordEndTime(dir));
+
             var (worker, machine) = CreateWorkerWithMachine(
                 new FakeSessionTracker(), new FakeLauncher(), new RecordingWatchdog(),
                 new ServiceOptions { DataDirectory = dir });
