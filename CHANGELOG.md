@@ -1,0 +1,142 @@
+# Changelog
+
+Semua perubahan penting pada proyek ini dicatat di sini.
+
+Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/),
+dan proyek ini mengikuti [Semantic Versioning](https://semver.org/lang/id/).
+
+## [Unreleased]
+
+Isi di bawah ini adalah rilis publik pertama, **1.0.0**. Tanggal dan
+tautan perbandingan diisi saat tag `v1.0.0` dibuat. Penomoran direset
+dari nomor pra-rilis 1.0.44–1.0.48.
+
+### Ditambahkan
+
+**Client Windows (Service + Agent)**
+
+- Windows Service (`WorkPulseService`, Session 0, SYSTEM) menyala
+  otomatis saat boot, mencatat login/logout/lock/unlock, menyalakan
+  Agent di sesi pegawai dan menyalakannya lagi bila ditutup paksa;
+  hanya Service yang menulis file JSON.
+- Agent sesi pegawai mencatat aplikasi foreground, idle (default
+  3 menit), dan nama dokumen Word/Excel/PowerPoint; mengirim data ke
+  Service lewat Named Pipe ber-ACL.
+- State machine 6 keadaan (`boot_login_screen`, `desktop_idle`,
+  `active_app`, `locked`, `sleep_hibernate`, `shutdown`) dengan
+  debounce 2 detik; interval terbuka dipecah tiap 15 menit agar sesi
+  pasif tetap tercatat.
+- Penanganan sleep/hibernate/shutdown yang benar: interval terakhir
+  ditutup saat Service berhenti, marker shutdown ditulis, dan keadaan
+  lock-tidur-lock tidak lagi macet.
+- Watchdog Agent + hard fallback Service: restart otomatis bila Agent
+  hang/crash, tanpa batas percobaan yang menyerah diam-diam.
+- Antrean offline: transisi yang belum terkirim disimpan dan dikirim
+  ulang; pengiriman memakai ack jujur (tanpa data hilang diam-diam).
+- Uploader JSONL ke server (di dalam Service) + discovery LAN: client
+  mengumumkan diri lewat UDP broadcast tiap 60 detik (port 5198).
+- Live state: Service mengirim status saat ini ke server tiap
+  2 detik.
+- Sinkronisasi jam (TimeSync): Agent membandingkan jam lokal dengan
+  jam server dan menyesuaikannya secara otomatis bila selisih melewati
+  ambang (default 60 detik, dapat diubah admin). Teruji di PC Windows
+  nyata: jam yang dimajukan 5 menit dikoreksi kembali dalam ~1,6 detik.
+- Pembaruan Agent jarak jauh dari server (manifest + endpoint paket):
+  Agent baru diunduh dan dipasang otomatis; bila gagal, kembali ke
+  Agent lama secara otomatis.
+
+**Server (Linux, Docker)**
+
+- ASP.NET Core satu container (API + dashboard): ingest JSONL per
+  client, endpoint baca (`/clients`, `/live`, `/timeline`, `/latest`),
+  dan rebuild SQLite read-model dari JSONL saat startup (tahan
+  terhadap baris data yang rusak).
+- Dashboard web langsung dari server (`/`): Dashboard live, Laporan,
+  PC & Agent, dan Settings; polling 2 detik.
+- Autentikasi admin: sesi cookie HttpOnly 7 hari, rate limit login
+  (5 gagal per IP per 15 menit), CSRF di semua POST pengubah state,
+  header keamanan, dan anti-cache sesudah logout.
+- Akun admin di database (hash PBKDF2 ber-salt): ganti kata sandi dan
+  buat akun dari dashboard; login lama via hash SHA-256 env tetap
+  didukung sampai kata sandi diganti.
+- Admin utama: satu akun Admin utama; transfer peran, reset kata
+  sandi akun lain, dan penghapusan akun dibatasi untuk Admin utama;
+  set-main wajib konfirmasi kata sandi Admin utama.
+- Login pertama: instalasi baru membuat akun `admin` sebagai Admin
+  utama saat start pertama; admin wajib mengganti kata sandi awal
+  saat login pertama.
+- Pendaftaran PC baru via kode pairing 6 digit (dengan rate limit
+  per-IP) atau via token dari dashboard; token client hanya disimpan
+  sebagai hash SHA-256, dapat dirotasi dan dicabut tanpa restart.
+- Hapus koneksi PC dari dashboard (dengan konfirmasi nama PC dan
+  jejak audit).
+- Zona waktu server: deteksi zona lokal otomatis + override dari
+  dashboard (tanpa restart); container mengikuti zona waktu host
+  lewat mount `/etc/localtime` + `/etc/timezone`.
+- Selisih jam per PC: server menerima dan menampilkan offset jam
+  tiap PC beserta penanda bila melewati ambang.
+- Daftar pengecualian privasi: aplikasi/situs yang tidak dicatat
+  sama sekali (perbankan, kesehatan, pesan pribadi) — ditegakkan di
+  client dan di server; daftar dapat diubah tanpa restart.
+- Retensi otomatis 90 hari: data lebih lama dari 90 hari dihapus dari
+  JSONL dan SQLite oleh background service harian.
+- Rate limit ingest + live (429 bila melampaui batas).
+- Backup terjadwal harian + skrip backup/restore manual (verifikasi
+  integritas SQLite), rollback server berbasis tag image, dan
+  HEALTHCHECK container.
+- Upload update Agent lewat dashboard (Agent saja): Unggah →
+  Verifikasi (SHA-256) → Update Now; paket lama dipertahankan untuk
+  rollback. Verifikasi gagal menampilkan
+  "SHA 256 Gagal, keamanan file diragukan" dan Update Now tetap mati.
+- Check-for-updates server via GHCR (di Pengaturan, terpisah dari cek
+  Agent): server meminta token anonim lalu daftar tag, membandingkan
+  tag stabil tertinggi dengan versi yang sedang jalan; bila ghcr.io
+  tidak terjangkau, jawab jelas tidak bisa mengecek.
+
+**Dashboard & Laporan**
+
+- Tema visual final (gelap, satu layar 1920x1080, font Inter lokal):
+  Dashboard, Laporan, Detail PC, PC & Agent, Settings, dan halaman
+  login — termasuk tampilan satu kolom untuk HP.
+- Laporan harian: daftar aktivitas harian per PC, status "Banyak
+  tidak aktif" (ambang 2 jam / 30%), kategori Produktif/Tidak
+  produktif, dan unduh CSV (dengan sanitasi formula).
+- Detail PC: kartu Jam PC (selisih jam vs server + ambang),
+  timeline, dan grafik aktivitas per jam.
+- Pengaturan: kartu Zona waktu server, Akun Admin, token
+  enrollment, aturan pengecualian, dan audit.
+- Katalog kode error `WP-<AREA>-<NNN>` (166 kode) untuk diagnosis.
+
+**Instalasi**
+
+- Client: installer MSI (WiX 5) — Service + Agent self-contained
+  .NET 10, upgrade MSI-ke-MSI, identitas PC bertahan melewati
+  upgrade dan uninstall.
+- Server: satu file `docker-compose.yml` + `.env` (image dari
+  GitHub Container Registry, `network_mode: host` untuk discovery
+  LAN).
+
+### Diperbaiki
+
+- Akurasi pencatatan: 7 temuan (transisi pertama bertimestamp basi,
+  kebocoran handle proses, lock screen, deteksi layar kunci, pipe
+  fail-closed) diperbaiki.
+- Interval yang tumpang tindih batas hari kini dikembalikan dengan
+  benar di timeline dan status terbaru; interval harian dipotong
+  pada batas hari.
+- Judul jendela tidak lagi tercatat di log plaintext client.
+- CSV kategori `[object Object]` dan redirect 401 di PC & Agent
+  diperbaiki; guard in-flight pada polling dashboard.
+- MSI 1.0.42 yang cacat (cabinet tidak ter-embed) diperbaiki dengan
+  `EmbedCab=yes`.
+- Dependensi: SQLitePCLRaw.bundle_e_sqlite3 3.0.3 (CVE-2025-6965),
+  System.Text.Json 8.0.5 (CVE-2024-43485); seluruh proyek pindah
+  dari .NET 8 ke .NET 10.
+
+### Batasan yang diketahui
+
+- Server tanpa TLS — hanya untuk LAN / jaringan privat; jangan
+  expose ke internet.
+- MSI dan binari belum ditandatangani (code signing).
+- Ekstensi browser tidak termasuk dalam rilis ini (tidak dipakai dan
+  kodenya dihapus dari repo).
