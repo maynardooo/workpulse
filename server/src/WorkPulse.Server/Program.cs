@@ -11,6 +11,11 @@ var builder = WebApplication.CreateBuilder(args);
 var dataRoot = builder.Configuration["WorkPulse:DataRoot"] ?? Environment.GetEnvironmentVariable("WORKPULSE_DATA_ROOT") ?? "./data";
 var tokensFile = builder.Configuration["WorkPulse:TokensFile"] ?? Environment.GetEnvironmentVariable("WORKPULSE_TOKENS_FILE") ?? Path.Combine(dataRoot, "tokens.json");
 
+// Folder data + tokens dibuat server sendiri bila belum ada (tidak ada
+// lagi mkdir/touch manual di instalasi); di Docker, entrypoint.sh
+// menyiapkan kepemilikan folder bind-mount sebelum drop ke user workpulse.
+AppBuilder.EnsureDataDirectories(dataRoot, tokensFile);
+
 AppBuilder.ConfigureServices(builder, dataRoot, tokensFile);
 
 var app = builder.Build();
@@ -173,6 +178,28 @@ public static class AppBuilder
         }
         builder.Services.AddSingleton(new RetentionOptions(retentionDays, retentionEnabled));
         builder.Services.AddHostedService<RetentionService>();
+    }
+
+    /// <summary>
+    /// Buat folder data + tokens dan file tokens.json kosong bila belum ada
+    /// (instalasi baru): tidak ada lagi langkah mkdir/touch manual.
+    /// tokens.json kosong berisi "{}" (map token kosong) supaya TokenStore
+    /// bisa langsung membacanya. File yang sudah ada TIDAK ditimpa.
+    /// Dipanggil dari Program.cs sebelum ConfigureServices, dan dipakai tes.
+    /// </summary>
+    public static void EnsureDataDirectories(string dataRoot, string tokensFile)
+    {
+        Directory.CreateDirectory(dataRoot);
+        var tokensDir = Path.GetDirectoryName(tokensFile);
+        if (!string.IsNullOrWhiteSpace(tokensDir))
+        {
+            Directory.CreateDirectory(tokensDir);
+        }
+
+        if (!File.Exists(tokensFile))
+        {
+            File.WriteAllText(tokensFile, "{}");
+        }
     }
 
     /// <summary>

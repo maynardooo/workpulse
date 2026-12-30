@@ -34,11 +34,16 @@ RUN groupadd -r workpulse && useradd -r -g workpulse workpulse
 # root-owned). /app adalah image layer (ephemeral) — hanya tokens.json
 # yang di-mount yang bertahan.
 RUN chown workpulse:workpulse /app
-USER workpulse
+# JANGAN pakai `USER workpulse` di sini: entrypoint.sh jalan sebagai root
+# dulu untuk menyiapkan folder bind-mount (daemon Docker membuat sumber
+# bind-mount yang belum ada sebagai root:root), lalu drop ke user
+# workpulse sendiri dengan runuser sebelum menjalankan server.
 
 # --chown: file publish (termasuk wwwroot) harus bisa dibaca user workpulse;
 # tanpa ini file statis 640 root:root tidak terbaca -> HTTP 500 (24 Des 2026).
 COPY --from=publish --chown=workpulse:workpulse /app/publish .
+COPY entrypoint.sh /entrypoint.sh
+RUN chmod +x /entrypoint.sh
 # Default = port deploy 5199; compose mengeset nilai yang sama secara eksplisit.
 ENV ASPNETCORE_URLS=http://+:5199
 ENV WORKPULSE_DATA_ROOT=/data
@@ -53,4 +58,4 @@ VOLUME /data
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
     CMD curl --fail --silent http://127.0.0.1:5199/health || exit 1
 
-ENTRYPOINT ["dotnet", "WorkPulse.Server.dll"]
+ENTRYPOINT ["/entrypoint.sh"]
