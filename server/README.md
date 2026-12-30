@@ -33,8 +33,6 @@ lewat variabel lingkungan. Prasyarat: .NET SDK 10 — versi dipin lewat
 | `WORKPULSE_TOKENS_FILE` | `<data>/tokens.json` | Peta client_id → hash token SHA-256 |
 | `WORKPULSE_DISCOVERY_PORT` | `5198` | Port UDP listener discovery LAN |
 | `WORKPULSE_DISCOVERY_ENABLED` | `true` | Listener discovery aktif |
-| `WORKPULSE_ADMIN_PASSWORD_HASH` | — (wajib) | SHA-256 hex (64 karakter) kata sandi admin; tanpa ini server menolak start |
-| `ADMIN_INITIAL_PASSWORD` | kata sandi awal default (lihat `DefaultInitialPassword` di kode) | Kata sandi awal akun Admin utama saat instalasi pertama |
 | `ADMIN_RESET_PASSWORD` | — | Hanya saat reset: kata sandi baru Admin utama; isi lalu restart container, hapus sesudah reset berhasil |
 | `WORKPULSE_RETENTION_DAYS` | `90` | Retensi data otomatis (hari) |
 | `WORKPULSE_RETENTION_ENABLED` | `true` | Sweep retensi aktif |

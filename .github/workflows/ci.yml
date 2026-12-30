@@ -123,15 +123,12 @@ jobs:
 
   # secret-scan — gitleaks atas tree kerja (blocker 5).
   #
-  # gitleaks-action TIDAK dipakai: action itu selalu memindai histori git,
-  # sedangkan histori sudah mengandung literal kata sandi awal default yang
-  # disetujui (commit 54d5673, sudah di-push) — pemindaian histori tidak
-  # akan pernah lolos. Yang dipindai adalah tree kerja saat ini (--no-git),
-  # supaya file .env atau literal baru tidak masuk lagi. Nilai literal
-  # kanonis di kode (konstanta DefaultInitialPassword) TIDAK ditandai
-  # gitleaks v8.30.1 (teruji lokal pada tree ini); bila suatu hari gitleaks
-  # menandainya, JANGAN hapus literalnya dan JANGAN allowlist diam-diam —
-  # laporkan dan putuskan bersama maintainer.
+  # gitleaks-action TIDAK dipakai: action itu selalu memindai histori git.
+  # Yang dipindai adalah tree kerja saat ini (--no-git), supaya file .env
+  # atau literal baru tidak masuk lagi. (Dulu: histori lama mengandung
+  # literal kata sandi awal default yang disetujui (commit 54d5673) —
+  # sejak instalasi ala Immich, literal itu sudah dihapus dari kode dan
+  # tidak ada di histori bersih repo ini.)
   secret-scan:
     name: Secret Scan (gitleaks)
     runs-on: ubuntu-latest

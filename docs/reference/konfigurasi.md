@@ -9,14 +9,16 @@ nav_order: 1
 
 ## Server (variabel lingkungan)
 
+Semua variabel di bawah opsional — instalasi normal tidak butuh `.env`
+sama sekali. Akun admin pertama dibuat lewat form setup di web saat
+pertama kali dibuka (sekali saja).
+
 | Variabel | Default | Wajib | Keterangan |
 |---|---|---|---|
-| `WORKPULSE_ADMIN_PASSWORD_HASH` | — | Ya | SHA-256 hex (64 karakter) kata sandi admin. Tanpa ini server menolak start (fail-closed). |
 | `WORKPULSE_DATA_ROOT` | `./data` | Tidak | Folder data (JSONL + SQLite per client). |
 | `WORKPULSE_TOKENS_FILE` | `<data>/tokens.json` | Tidak | Peta client_id → hash token SHA-256. |
 | `WORKPULSE_DISCOVERY_PORT` | `5198` | Tidak | Port UDP listener discovery LAN. |
 | `WORKPULSE_DISCOVERY_ENABLED` | `true` | Tidak | Listener discovery aktif. |
-| `ADMIN_INITIAL_PASSWORD` | kata sandi awal default | Tidak | Kata sandi awal akun Admin utama saat instalasi pertama. |
 | `ADMIN_RESET_PASSWORD` | — | Tidak | Hanya saat reset: kata sandi baru Admin utama; isi lalu restart container, hapus sesudah reset berhasil. |
 | `WORKPULSE_RETENTION_DAYS` | `90` | Tidak | Retensi data otomatis (hari). |
 | `WORKPULSE_RETENTION_ENABLED` | `true` | Tidak | Sweep retensi aktif. |
@@ -25,15 +27,15 @@ nav_order: 1
 | `ASPNETCORE_URLS` | — | Tidak | Alamat listen, mis. `http://+:5199`. |
 
 Contoh file `.env` lengkap ada di `.env.example` (hanya placeholder —
-salin menjadi `.env` dan isi nilainya).
+salin menjadi `.env` hanya bila ada pengaturan yang perlu diubah;
+instalasi normal tidak butuh `.env`).
 
 ## Server (compose)
 
 Template `docker-compose.yml` di root repo:
 
-- Image: `ghcr.io/maynardooo/workpulse-server:1.0.0` — ganti dengan
-  `@sha256:<digest>` sesudah pull pertama agar install berikutnya
-  memakai image yang persis sama.
+- Image: `ghcr.io/maynardooo/workpulse-server:1.0.0` — dipakai apa
+  adanya (tanpa pin digest manual).
 - `network_mode: host` — **wajib** untuk discovery LAN (bridge Docker
   tidak meneruskan UDP broadcast). Dengan host mode, `ports:`
   diabaikan; server mengikat port langsung di host: HTTP 5199 +

@@ -35,7 +35,7 @@ kartu **Akun Admin**.
 ## Buat akun admin baru
 
 1. Buka Pengaturan → Akun Admin → **Tambah akun**.
-2. Isi nama pengguna dan kata sandi awal.
+2. Isi nama pengguna dan kata sandi.
 3. Akun baru adalah admin biasa — bukan Admin utama.
 
 ## Reset kata sandi akun lain (Admin utama saja)

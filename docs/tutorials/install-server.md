@@ -8,7 +8,7 @@ nav_order: 1
 # Instalasi server
 
 Tutorial ini memasang server WorkPulse di mesin Linux dengan Docker,
-dari nol sampai login pertama berhasil. Waktu yang dibutuhkan sekitar
+dari nol sampai akun admin dibuat. Waktu yang dibutuhkan sekitar
 15 menit, ditambah unduhan image.
 
 ## Yang dibutuhkan
@@ -17,66 +17,24 @@ dari nol sampai login pertama berhasil. Waktu yang dibutuhkan sekitar
   dan Docker Compose terpasang.
 - Mesin ini harus bisa dijangkau semua PC client lewat LAN (port 5199
   TCP untuk HTTP, port 5198 UDP untuk discovery).
-- Kata sandi admin yang akan dipakai — siapkan sebelum mulai.
 
-## Langkah 1 — Siapkan folder install
+## Langkah 1 — Taruh docker-compose.yml di folder
 
-Buat folder install server, mis. `/opt/workpulse-server`, dan masuk ke
-dalamnya:
+Buat folder install server, mis. `/opt/workpulse-server`, dan salin
+`docker-compose.yml` dari repo ini ke folder tersebut:
 
 ```bash
 sudo mkdir -p /opt/workpulse-server
 cd /opt/workpulse-server
 ```
 
-Salin dua file dari repo ini ke folder tersebut:
+Tidak ada `.env` yang wajib, tidak ada kata sandi yang harus disiapkan
+dulu, tidak ada folder data yang harus dibuat manual — server membuat
+semuanya sendiri saat start.
 
-- `docker-compose.yml`
-- `.env.example` → salin menjadi `.env`
-
-## Langkah 2 — Isi `.env` (wajib)
-
-Buka `.env` dan isi nilai yang wajib:
+## Langkah 2 — Jalankan server
 
 ```bash
-# Hitung hash SHA-256 dari kata sandi admin (di terminal server):
-printf '%s' 'kata-sandi-admin' | sha256sum
-```
-
-Salin 64 karakter hex hasilnya ke `.env`:
-
-```
-WORKPULSE_ADMIN_PASSWORD_HASH=<64 karakter hex>
-```
-
-Tanpa nilai ini **server menolak start** (fail-closed). Nilai opsional
-lainnya:
-
-- `ADMIN_INITIAL_PASSWORD` — kata sandi awal akun Admin utama saat
-  instalasi pertama. Bila kosong, dipakai kata sandi awal default
-  (lihat konstanta `DefaultInitialPassword` di kode server). Kata
-  sandi awal ini hanya ditampilkan di halaman login saat login
-  pertama, tidak pernah lagi, dan tidak ada di tempat lain.
-- `ADMIN_RESET_PASSWORD` — hanya saat reset kata sandi Admin utama
-  yang lupa: isi, restart container, lalu **hapus baris itu** sesudah
-  reset berhasil.
-
-`.env` berisi rahasia — jangan pernah di-commit atau dibagikan.
-
-## Langkah 3 — Buat folder data dan token
-
-```bash
-mkdir -p data tokens
-touch tokens/tokens.json
-```
-
-Folder `data` menyimpan JSONL per client + SQLite read-model; folder
-`tokens` menyimpan hash token enrollment client.
-
-## Langkah 4 — Tarik image dan jalankan
-
-```bash
-docker compose pull
 docker compose up -d
 ```
 
@@ -87,9 +45,7 @@ butuh login:
 ghcr.io/maynardooo/workpulse-server:1.0.0
 ```
 
-Sesudah pull pertama, pin image ke digest agar install berikutnya
-memakai image yang persis sama: ganti `:1.0.0` dengan
-`@sha256:<digest>` (lihat `docker image inspect`).
+Tag `:1.0.0` dipakai apa adanya (tanpa pin digest manual).
 
 Periksa container jalan:
 
@@ -108,19 +64,19 @@ ss -uln | grep 5198
 
 Keduanya harus kosong.
 
-## Langkah 5 — Login pertama
+## Langkah 3 — Buat akun admin
 
-Buka `http://<IP-server>:5199/` di browser. Halaman menampilkan kotak
-**LOGIN PERTAMA**:
+Buka `http://<IP-server>:5199/` di browser. Pertama kali dibuka,
+halaman menampilkan form **Buat akun admin**: isi nama pengguna dan
+kata sandi (minimal 8 karakter), lalu simpan. Akun itu menjadi
+Admin utama dan langsung login ke dashboard.
 
-- Nama pengguna: `admin`
-- Kata sandi: kata sandi awal (dari `ADMIN_INITIAL_PASSWORD`, atau
-  default bila tidak di-set — ditampilkan di halaman ini)
+Form setup hanya muncul **sekali saja**: sesudah akun admin dibuat,
+kunjungan berikutnya menampilkan form login biasa. Satu-satunya jalan
+form setup muncul lagi adalah database dihapus total (install baru
+dari nol).
 
-Sesudah login, admin **wajib mengganti kata sandi** sebelum bisa
-memakai dashboard. Akun `admin` adalah Admin utama.
-
-## Langkah 6 — Periksa zona waktu
+## Langkah berikutnya (opsional) — Periksa zona waktu
 
 Container mengikuti zona waktu host lewat mount `/etc/localtime` +
 `/etc/timezone` di `docker-compose.yml`. Periksa jam di dashboard
@@ -134,11 +90,17 @@ Server jalan. Langkah berikutnya:
 
 ## Bila ada masalah
 
-- Container langsung berhenti: periksa log — penyebab paling umum
-  adalah `WORKPULSE_ADMIN_PASSWORD_HASH` kosong atau bukan 64 hex.
-  Server menolak start tanpa itu.
+- Container langsung berhenti: periksa log dengan
+  `docker compose logs workpulse-server`.
 - Dashboard tidak bisa dibuka: pastikan firewall host mengizinkan
   port 5199 TCP dari LAN, dan URL memakai IP/hostname yang benar.
 - Client tidak muncul di discovery: container harus memakai
   `network_mode: host` (sudah di template). Network bridge Docker
   tidak meneruskan UDP broadcast.
+
+## Lupa kata sandi admin
+
+Satu-satunya yang masih memakai `.env`: buat file `.env` di folder
+install berisi `ADMIN_RESET_PASSWORD=<kata sandi baru>`, restart
+container, lalu **hapus baris itu** sesudah reset berhasil. Akun
+Admin utama direset dan wajib ganti kata sandi saat login berikutnya.

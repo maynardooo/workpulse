@@ -21,7 +21,8 @@ Endpoint client memakai **`Authorization: Bearer <token>`**.
 |---|---|
 | `GET /health` | Health check → `{"status":"ok"}` |
 | `GET /login` | Halaman login |
-| `GET /login/first-login` | Status login pertama (publik) |
+| `GET /login/first-login` | Penanda setup: `{needs_setup}` (publik) |
+| `POST /login/setup` | Buat akun admin pertama (hanya bila belum ada akun; bila sudah ada → 409) |
 | `POST /login` | Login admin |
 | `POST /logout` | Logout admin |
 | `GET /csrf` | Token CSRF untuk sesi ini |

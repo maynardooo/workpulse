@@ -84,7 +84,7 @@ public static class PasswordHasher
 /// Akun admin persisten di SQLite + migrasi dari hash env lama (M-S4,
 /// Fase 2.3/2.9).
 ///
-/// Migrasi (PENTING — jangan membuat server live fail-closed):
+/// Migrasi (PENTING — jangan mengunci admin keluar dari server live):
 /// - Login TANPA username tetap memakai hash env lama (SHA-256 hex,
 ///   AdminAuthService) selama flag legacy belum dimatikan. Kata sandi live
 ///   saat ini terus bisa login sampai admin mengganti password lewat fitur

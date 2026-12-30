@@ -1,21 +1,17 @@
 # WorkPulse Server — template install baru (kantor, v1.0.0)
-# Letakkan file ini di folder install server kantor, bersama file .env.
-# JANGAN sertakan file .env di Git — .env berisi kata sandi/hash, hanya di mesin server.
+# Letakkan file ini di folder install server kantor. Tidak ada .env yang
+# wajib: file ini saja + `docker compose up -d` sudah cukup.
 #
-# CARA PAKAI (ringkas):
-#   1. Buat folder data + tokens di mesin server (./data, ./tokens).
-#   2. Buat .env berisi:
-#        WORKPULSE_ADMIN_PASSWORD_HASH=<sha256 hex 64 karakter dari kata sandi admin>
-#        ADMIN_INITIAL_PASSWORD=<kata sandi awal kustom, opsional>
-#          (opsional -- bila tidak di-set, dipakai kata sandi awal default
-#          yang ditetapkan di kode server, lihat konstanta DefaultInitialPassword)
-#      (ADMIN_INITIAL_PASSWORD dipakai seed akun Admin utama saat install pertama;
-#       sesudah login pertama dan ganti kata sandi, nilainya tidak dipakai lagi.)
-#      Untuk reset kata sandi Admin utama yang lupa: isi ADMIN_RESET_PASSWORD=<baru>
-#      di .env lalu restart container; HAPUS baris itu sesudah reset berhasil.
-#   3. docker compose pull && docker compose up -d
-#   4. Buka http://<IP-server>:5199/ — login pertama menampilkan kotak LOGIN
-#      PERTAMA (username admin + kata sandi awal), wajib ganti kata sandi.
+# CARA PAKAI (3 langkah):
+#   1. Taruh docker-compose.yml ini di sebuah folder di mesin server.
+#   2. docker compose up -d
+#   3. Buka http://<IP-server>:5199/ — pertama kali, buat akun admin
+#      sendiri di form setup (sekali saja; sesudah akun dibuat, form
+#      setup tidak pernah muncul lagi).
+#
+# Reset kata sandi Admin utama yang lupa (satu-satunya yang masih butuh
+# .env): buat .env di folder ini berisi ADMIN_RESET_PASSWORD=<baru>,
+# lalu restart container; HAPUS baris itu sesudah reset berhasil.
 #
 # JARINGAN: network_mode host — WAJIB untuk discovery LAN. Network bridge
 # Docker TIDAK meneruskan UDP broadcast ke container, jadi listener discovery
@@ -25,11 +21,9 @@
 # Cek sebelum up: `ss -ltn | grep 5199` dan `ss -uln | grep 5198` harus kosong.
 #
 # IMAGE: ditarik dari ghcr.io (dipublish saat rilis v1.0.0). Server kantor
-# TIDAK membangun image sendiri dan TIDAK perlu repo — cukup file ini + .env.
+# TIDAK membangun image sendiri dan TIDAK perlu repo — cukup file ini.
 # Image bersifat publik, jadi `docker compose pull` tidak butuh login.
-# Sesudah pull pertama, pin image ke digest agar install berikutnya memakai
-# image yang persis sama: ganti `:1.0.0` dengan
-# `@sha256:<digest>` (lihat `docker image inspect`).
+# Tag :1.0.0 dipakai apa adanya (tanpa pin digest manual).
 #
 # ZONA WAKTU: container mengikuti zona waktu host lewat mount
 # /etc/localtime + /etc/timezone di bawah. Tanpa mount ini container berjalan
@@ -40,8 +34,11 @@
 #
 # Data: ./data di-host dipetakan ke /data di container (JSONL per client +
 # SQLite read-model). Token: ./tokens/tokens.json (hanya hash; di-mount
-# read-write agar rotasi token bisa menulis). Buat tokens/tokens.json SEBELUM
-# docker compose up (lihat Tutorial instalasi server di docs/).
+# read-write agar rotasi token bisa menulis). Kedua folder + file token
+# dibuat server sendiri saat start (entrypoint.sh menyiapkan kepemilikan
+# foldernya ke user workpulse) — tidak ada lagi mkdir/touch manual.
+# Catatan: sesudah up pertama, ./data dan ./tokens dimiliki user workpulse
+# di dalam container (UID sistem) — backup tetap bisa dibaca seperti biasa.
 
 services:
   workpulse-server:
@@ -55,8 +52,6 @@ services:
       - WORKPULSE_TOKENS_FILE=/app/tokens/tokens.json
       - WORKPULSE_DISCOVERY_PORT=5198
       - WORKPULSE_DISCOVERY_ENABLED=true
-      - WORKPULSE_ADMIN_PASSWORD_HASH=${WORKPULSE_ADMIN_PASSWORD_HASH}
-      - ADMIN_INITIAL_PASSWORD=${ADMIN_INITIAL_PASSWORD:-}
       - ADMIN_RESET_PASSWORD=${ADMIN_RESET_PASSWORD:-}
     volumes:
       - ./data:/data

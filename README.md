@@ -24,15 +24,12 @@ atasan — bukan skor otomatis dan bukan temuan disiplin.
 **Server** (mesin Linux dengan Docker):
 
 ```bash
-# 1. Salin docker-compose.yml dan .env.example ke folder install server.
-# 2. Salin .env.example menjadi .env, lalu isi:
-#    WORKPULSE_ADMIN_PASSWORD_HASH=<sha256 hex 64 karakter dari kata sandi admin>
-#    (wajib — tanpa ini server menolak start)
-# 3. Buat folder data + tokens, lalu:
+# 1. Salin docker-compose.yml ke folder install server.
+# 2. Jalankan:
 docker compose pull
 docker compose up -d
-# 4. Buka http://<IP-server>:5199/ — login pertama memakai akun admin
-#    dan kata sandi awal, lalu wajib ganti kata sandi.
+# 3. Buka http://<IP-server>:5199/ — pertama kali, buat akun admin
+#    sendiri di form setup (sekali saja).
 ```
 
 Panduan lengkap: [Tutorial: instalasi server](docs/tutorials/install-server.md).

@@ -34,10 +34,9 @@ atasan — bukan skor otomatis dan bukan temuan disiplin.
 
 - Server hanya untuk **jaringan lokal / privat** — server tanpa TLS,
   jangan expose ke internet.
-- Instalasi server butuh `WORKPULSE_ADMIN_PASSWORD_HASH` (SHA-256 hex
-  64 karakter). Tanpa ini server menolak start.
-- Login pertama memakai akun `admin` dan kata sandi awal, lalu wajib
-  ganti kata sandi.
+- Instalasi server: taruh `docker-compose.yml` di folder,
+  `docker compose up -d`, lalu buat akun admin di web (sekali saja).
+- Tidak ada `.env` wajib dan tidak ada kata sandi awal.
 - Update Agent lewat dashboard; update server lewat
   `docker compose pull` + `up -d` — server tidak self-update lewat
   dashboard.

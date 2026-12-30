@@ -45,8 +45,10 @@ dan pesan pribadi (`server/exclusions.default.json`).
   terproteksi DPAPI (machine-scope) di PC client. Token bisa dirotasi
   dan dicabut dari dashboard tanpa restart server.
 - **Kata sandi admin** disimpan sebagai hash PBKDF2 ber-salt di
-  database. Server menolak start tanpa
-  `WORKPULSE_ADMIN_PASSWORD_HASH`.
+  database. Akun admin pertama dibuat lewat form setup di web saat
+  instalasi baru (sekali saja); tidak ada lagi kata sandi awal atau
+  hash di `.env`. Login legacy lewat hash env hanya untuk install lama
+  yang masih mengesetnya — bila tidak diset, jalur itu tidak tersedia.
 - **Sesi admin:** cookie HttpOnly 7 hari, rate limit login (5 gagal
   per IP per 15 menit), CSRF di semua POST pengubah state, header
   keamanan, dan anti-cache sesudah logout.

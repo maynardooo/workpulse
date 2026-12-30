@@ -30,8 +30,9 @@ dioperasikan seperti itu:
   terproteksi DPAPI (machine-scope) di PC client. Token bisa dirotasi
   dan dicabut dari dashboard tanpa restart.
 - **Kata sandi admin** disimpan sebagai hash PBKDF2 ber-salt di
-  database. Server menolak start tanpa
-  `WORKPULSE_ADMIN_PASSWORD_HASH` (fail-closed).
+  database. Akun admin pertama dibuat lewat form setup di web saat
+  instalasi baru (sekali saja); tidak ada kata sandi awal dan tidak
+  ada hash admin di `.env`.
 - **MSI dan binari v1.0.0 belum ditandatangani** (code signing).
   Periksa SHA-256 MSI dengan file `.sha256` dari Release sebelum
   instalasi.

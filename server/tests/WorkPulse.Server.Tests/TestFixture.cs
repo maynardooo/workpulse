@@ -35,7 +35,8 @@ public sealed class TestFixture : IAsyncLifetime
 
     /// <summary>Kata sandi admin TEST — di-generate per fixture, bukan password
     /// asli apa pun. Hash-nya diset ke env var sebelum ConfigureServices
-    /// (fail-closed: tanpa ini server tes menolak start).</summary>
+    /// (supaya login legacy jalan di tes; tanpa hash, login legacy tidak
+    /// tersedia).</summary>
     public string TestAdminPassword { get; } = $"test-admin-{Guid.NewGuid():N}";
     public string TestAdminPasswordHash { get; private set; } = string.Empty;
 

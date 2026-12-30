@@ -112,9 +112,29 @@ dari nomor pra-rilis 1.0.44–1.0.48.
 - Client: installer MSI (WiX 5) — Service + Agent self-contained
   .NET 10, upgrade MSI-ke-MSI, identitas PC bertahan melewati
   upgrade dan uninstall.
-- Server: satu file `docker-compose.yml` + `.env` (image dari
+- Server: satu file `docker-compose.yml` (image dari
   GitHub Container Registry, `network_mode: host` untuk discovery
-  LAN).
+  LAN; `.env` sepenuhnya opsional).
+
+### Diubah
+
+**Instalasi server ala Immich**
+
+- Server kini dipasang dalam 3 langkah: taruh `docker-compose.yml`
+  di folder → `docker compose up -d` → buka browser dan buat akun
+  admin sendiri di form setup (sekali saja).
+- `WORKPULSE_ADMIN_PASSWORD_HASH` tidak lagi wajib (fail-closed
+  dihapus): server tetap start tanpa hash; bila hash valid diset,
+  login legacy tetap jalan (back-compat install lama).
+- Tidak ada lagi kata sandi awal: konstanta `DefaultInitialPassword`
+  dan seed `ADMIN_INITIAL_PASSWORD` dihapus; `GET /login/first-login`
+  kini hanya menjawab `{needs_setup}` dan `POST /login/setup`
+  membuat akun admin pertama (409 bila sudah ada akun).
+- `.env` sepenuhnya opsional; folder `data` + `tokens` dan file
+  `tokens.json` dibuat server sendiri saat start; di Docker,
+  `entrypoint.sh` menyiapkan kepemilikan folder bind-mount sebelum
+  drop ke user `workpulse`.
+- Tag image `:1.0.0` dipakai apa adanya — tanpa pin digest manual.
 
 ### Diperbaiki
 
