@@ -25,6 +25,12 @@ public sealed class WorkPulseWorker : BackgroundService
     private readonly ShutdownEventLogFallback _shutdownFallback;
     private readonly JsonlTailReader _tailReader;
     private readonly ConcurrentDictionary<int, AgentProcessInfo> _agents = new();
+
+    // Gate serialisasi check-and-launch per sesi (lihat LaunchAndRegisterAsync):
+    // tanpa ini, enumerasi startup dan handler Logon yang berjalan bersamaan
+    // bisa sama-sama lolos dari cek ContainsKey lalu meluncurkan Agent yang
+    // sama dua kali.
+    private readonly SemaphoreSlim _launchGate = new(1, 1);
     private CancellationToken _stoppingToken;
 
     // Power event handling using Microsoft.Win32.SystemEvents
@@ -77,6 +83,12 @@ public sealed class WorkPulseWorker : BackgroundService
     {
         await base.StopAsync(cancellationToken).ConfigureAwait(false);
         CloseOpenIntervalBestEffort();
+    }
+
+    public override void Dispose()
+    {
+        _launchGate.Dispose();
+        base.Dispose();
     }
 
     /// <summary>
@@ -420,38 +432,50 @@ public sealed class WorkPulseWorker : BackgroundService
 
     private async Task LaunchAndRegisterAsync(SessionInfo session, CancellationToken cancellationToken)
     {
-        if (_agents.ContainsKey(session.SessionId)) return;
-
-        // API ini khusus Windows; aplikasi ini memang hanya jalan di Windows.
-#pragma warning disable CA1416
-        if (!PipeServerManager.IsValidUserSid(session.UserSid))
-        {
-            _logger.LogWarning("SID user tidak valid untuk SessionId={SessionId} UserSid={UserSid}; peluncuran Agent ditunda.", session.SessionId, session.UserSid);
-            return;
-        }
-#pragma warning restore CA1416
-
+        // Seluruh rangkaian cek ContainsKey -> launch -> register harus atomik
+        // terhadap pemanggil lain: tanpa gate, dua pemanggil bersamaan (mis.
+        // enumerasi startup + handler Logon) sama-sama lolos dari cek lalu
+        // meluncurkan Agent yang sama dua kali (duplikat PID di log).
+        await _launchGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            _pipeServer.EnsurePipeForSession(session.SessionId.ToString(), session.UserSid);
-            var processInfo = await _launcher.LaunchAgentAsync(session, cancellationToken).ConfigureAwait(false);
-            _agents[session.SessionId] = processInfo;
+            if (_agents.ContainsKey(session.SessionId)) return;
 
-            await _watchdog.RegisterAsync(
-                    processInfo,
-                    session,
-                    (s, token) => LaunchAgentWithFreshSessionAsync(s.SessionId, token),
-                    cancellationToken)
-                .ConfigureAwait(false);
+            // API ini khusus Windows; aplikasi ini memang hanya jalan di Windows.
+#pragma warning disable CA1416
+            if (!PipeServerManager.IsValidUserSid(session.UserSid))
+            {
+                _logger.LogWarning("SID user tidak valid untuk SessionId={SessionId} UserSid={UserSid}; peluncuran Agent ditunda.", session.SessionId, session.UserSid);
+                return;
+            }
+#pragma warning restore CA1416
 
-            _logger.LogInformation("Launched Agent PID={ProcessId} for SessionId={SessionId} User={UserName}",
-                processInfo.ProcessId, session.SessionId, session.UserName);
+            try
+            {
+                _pipeServer.EnsurePipeForSession(session.SessionId.ToString(), session.UserSid);
+                var processInfo = await _launcher.LaunchAgentAsync(session, cancellationToken).ConfigureAwait(false);
+                _agents[session.SessionId] = processInfo;
+
+                await _watchdog.RegisterAsync(
+                        processInfo,
+                        session,
+                        (s, token) => LaunchAgentWithFreshSessionAsync(s.SessionId, token),
+                        cancellationToken)
+                    .ConfigureAwait(false);
+
+                _logger.LogInformation("Launched Agent PID={ProcessId} for SessionId={SessionId} User={UserName}",
+                    processInfo.ProcessId, session.SessionId, session.UserName);
+            }
+            catch (OperationCanceledException) { throw; }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Failed to launch Agent for SessionId={SessionId} User={UserName}",
+                    session.SessionId, session.UserName);
+            }
         }
-        catch (OperationCanceledException) { throw; }
-        catch (Exception ex)
+        finally
         {
-            _logger.LogError(ex, "Failed to launch Agent for SessionId={SessionId} User={UserName}",
-                session.SessionId, session.UserName);
+            _launchGate.Release();
         }
     }
 

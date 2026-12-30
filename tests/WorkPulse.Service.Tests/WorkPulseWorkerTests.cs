@@ -303,6 +303,12 @@ public sealed class WorkPulseWorkerTests
         await worker.StartAsync(cts.Token);
         Assert.True(await Task.WhenAny(tracker.Started.Task, Task.Delay(5000)) == tracker.Started.Task);
 
+        // Laporkan sesi sebagai aktif SEBELUM event Logon: bila ReconcileAsync
+        // berjalan kapan pun sesudah ini, sesi 2 tidak pernah dianggap tidak
+        // aktif (sebelumnya ActiveSessions baru diisi setelah launch, sehingga
+        // reconcile sempat menghentikan Agent yang baru diluncurkan).
+        tracker.ActiveSessions.Add(stale);
+
         tracker.Raise(SessionChangeReason.Logon, 2);
         if (!await WaitUntilAsync(() => launcher.LaunchedSessions.Count >= 1, TimeSpan.FromSeconds(5)))
         {
