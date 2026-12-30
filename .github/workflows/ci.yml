@@ -1,0 +1,280 @@
+name: CI
+
+on:
+  push:
+    branches: [ main, develop ]
+    # Tag v* juga memicu CI; job build-msi hanya jalan pada tag stabil
+    # (lihat `if:` pada job itu). Tag lama (pra-rilis) sudah dipensiunkan
+    # (rilis v1.0.0, SemVer). Job lain tetap jalan sebagai gerbang hijau
+    # pada commit bertag.
+    tags: [ 'v*' ]
+  pull_request:
+    branches: [ main, develop ]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Versi MSI yang dibangun (SemVer X.Y.Z, contoh 1.0.0)'
+        required: true
+
+env:
+  DOTNET_VERSION: '10.0.x'
+  SOLUTION_FILE: 'workpulse.sln'
+  SERVER_SOLUTION_FILE: 'server/WorkPulse.Server.sln'
+
+jobs:
+  build-and-test:
+    name: Build & Test
+    runs-on: windows-latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Restore dependencies
+        run: dotnet restore ${{ env.SOLUTION_FILE }}
+
+      - name: Build Debug
+        run: dotnet build ${{ env.SOLUTION_FILE }} --configuration Debug --no-restore
+
+      - name: Build Release
+        run: dotnet build ${{ env.SOLUTION_FILE }} --configuration Release --no-restore
+
+      - name: Run tests
+        run: dotnet test ${{ env.SOLUTION_FILE }} --configuration Release --no-build --logger "trx;LogFileName=test-results.trx" --collect:"XPlat Code Coverage"
+
+      - name: Upload test results
+        uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: test-results
+          path: '**/test-results.trx'
+          retention-days: 30
+
+  build-and-test-server:
+    name: Build & Test (Server)
+    runs-on: windows-latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Restore dependencies
+        run: dotnet restore ${{ env.SERVER_SOLUTION_FILE }}
+
+      - name: Build Debug
+        run: dotnet build ${{ env.SERVER_SOLUTION_FILE }} --configuration Debug --no-restore
+
+      - name: Build Release
+        run: dotnet build ${{ env.SERVER_SOLUTION_FILE }} --configuration Release --no-restore
+
+      - name: Run tests
+        run: dotnet test ${{ env.SERVER_SOLUTION_FILE }} --configuration Release --no-build --logger "trx;LogFileName=test-results-server.trx" --collect:"XPlat Code Coverage"
+
+      - name: Upload test results
+        uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: test-results-server
+          path: '**/test-results-server.trx'
+          retention-days: 30
+
+  code-analysis:
+    name: Code Analysis
+    runs-on: windows-latest
+    permissions:
+      contents: read
+      security-events: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Install dotnet-format
+        run: dotnet tool install -g dotnet-format
+
+      - name: Check code formatting
+        run: dotnet format ${{ env.SOLUTION_FILE }} --verify-no-changes --verbosity detailed
+
+      - name: Run static analysis
+        run: dotnet build ${{ env.SOLUTION_FILE }} --configuration Release /p:RunAnalyzers=true /p:TreatWarningsAsErrors=true
+
+  # secret-scan — gitleaks atas tree kerja (blocker 5).
+  #
+  # gitleaks-action TIDAK dipakai: action itu selalu memindai histori git,
+  # sedangkan histori sudah mengandung literal kata sandi awal default yang
+  # disetujui (commit 54d5673, sudah di-push) — pemindaian histori tidak
+  # akan pernah lolos. Yang dipindai adalah tree kerja saat ini (--no-git),
+  # supaya file .env atau literal baru tidak masuk lagi. Nilai literal
+  # kanonis di kode (konstanta DefaultInitialPassword) TIDAK ditandai
+  # gitleaks v8.30.1 (teruji lokal pada tree ini); bila suatu hari gitleaks
+  # menandainya, JANGAN hapus literalnya dan JANGAN allowlist diam-diam —
+  # laporkan dan putuskan bersama maintainer.
+  secret-scan:
+    name: Secret Scan (gitleaks)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Unduh gitleaks v8.30.1
+        run: |
+          curl -sSL -o /tmp/gitleaks.tar.gz "https://github.com/zricethezav/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz"
+          tar -xzf /tmp/gitleaks.tar.gz -C /tmp gitleaks
+          /tmp/gitleaks version
+
+      - name: Pindai tree kerja (tanpa histori git)
+        run: /tmp/gitleaks detect --no-git --source . --verbose --redact --exit-code 1
+
+  # ---------------------------------------------------------------------------
+  # build-msi — MSI WorkPulse (Fase 3.1, rilis v1.0.0)
+  #
+  # Trigger:
+  #   - push tag `vX.Y.Z` (stabil saja; prerelease seperti v1.0.0-rc.1
+  #     TIDAK membangun MSI — ProductVersion Windows Installer harus
+  #     tiga komponen numerik) -> versi MSI X.Y.Z
+  #   - workflow_dispatch    -> versi dari input `version` (SemVer X.Y.Z,
+  #                             dipakai untuk menguji job ini sebelum tagging)
+  # Job ini TIDAK jalan pada push biasa ke main/develop (lihat `if:` di bawah).
+  #
+  # Hasil: artifact `WorkPulse-X.Y.Z-x64.msi` (retensi 90 hari) + GitHub
+  # Release untuk tag itu (MSI + checksum SHA-256). Lihat di Actions ->
+  # run ini -> Artifacts, dan di Releases.
+  #
+  # Pemetaan ke MSI (aturan Windows Installer): ProductVersion berformat
+  # major.minor.build (major/minor <= 255, build <= 65535); field keempat
+  # diabaikan. Jadi SemVer 1.0.0 dipetakan ke 1.0.0.0, dan kenaikan rilis
+  # berikutnya harus mengubah tiga komponen pertama.
+  #
+  # Catatan migrasi: instalasi pra-rilis 1.0.44-1.0.48 butuh uninstall dulu
+  # sebelum install 1.0.0 — MajorUpgrade menolak downgrade numerik.
+  #
+  # Kontrak dengan authoring WiX (file di installer/WorkPulse/):
+  #   WorkPulse.wixproj (SDK 5.0.2, tidak masuk workpulse.sln;
+  #   berisi item HarvestDirectory + PackageReference WixToolset.Heat
+  #   5.0.2), Package.wxs / Service.wxs / Agent.wxs / Config.wxs,
+  #   heat-exclude-exe.xsl. Daftar file publish (grup ServiceFiles /
+  #   AgentFiles) di-generate Heat OTOMATIS saat `dotnet build` di bawah
+  #   — TIDAK ADA langkah heat terpisah: di WiX v4/v5 TIDAK ADA subcommand
+  #   `wix heat` (terbukti gagal WIX0118 di run 52120025790). Job ini
+  #   mengharapkan file-file itu sudah ada di repo; tanpa mereka, build
+  #   gagal — itu sengaja, bukan untuk diakali di sini.
+  # ---------------------------------------------------------------------------
+  build-msi:
+    name: Build MSI
+    runs-on: windows-latest
+    permissions:
+      # contents: write — job ini membuat/memperbarui GitHub Release
+      # (softprops/action-gh-release); job lain tetap contents: read.
+      contents: write
+    if: github.event_name == 'workflow_dispatch' || (startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-'))
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Tentukan versi MSI
+        id: version
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          if ($env:EVENT_NAME -eq 'workflow_dispatch') {
+            $version = $env:INPUT_VERSION
+          } else {
+            if ($env:REF_NAME -notmatch '^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$') {
+              throw "Tag '$env:REF_NAME' bukan vX.Y.Z stabil (diharapkan v<major>.<minor>.<patch>, tanpa akhiran prerelease)"
+            }
+            $version = "$($Matches[1]).$($Matches[2]).$($Matches[3])"
+          }
+          if ($version -notmatch '^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$') {
+            throw "Versi '$version' tidak cocok dengan SemVer X.Y.Z (tanpa leading zero, tanpa akhiran prerelease)"
+          }
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "version=$version"
+          Write-Host "Versi MSI: $version"
+
+      - name: Publish Service
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: dotnet publish src/WorkPulse.Service -c Release -r win-x64 --self-contained -o installer/WorkPulse/publish/service /p:Version=$env:VERSION /p:AssemblyVersion=$env:VERSION /p:FileVersion=$env:VERSION
+
+      - name: Publish Agent
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: dotnet publish src/WorkPulse.Agent -c Release -r win-x64 --self-contained -o installer/WorkPulse/publish/agent /p:Version=$env:VERSION /p:AssemblyVersion=$env:VERSION /p:FileVersion=$env:VERSION
+
+      # Build MSI — Heat (WixToolset.Heat, HarvestDirectory di .wixproj)
+      # jalan otomatis di dalam langkah ini; tidak ada langkah heat
+      # terpisah dan tidak perlu tool `wix` global.
+      - name: Build MSI
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: dotnet build installer/WorkPulse/WorkPulse.wixproj -c Release -p:WorkPulseVersion=$env:VERSION -p:PublishServiceDir="$env:GITHUB_WORKSPACE\installer\WorkPulse\publish\service" -p:PublishAgentDir="$env:GITHUB_WORKSPACE\installer\WorkPulse\publish\agent"
+
+      - name: Siapkan artifact MSI
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          $msi = Get-ChildItem installer/WorkPulse/bin/Release -Recurse -Filter *.msi -File |
+            Select-Object -First 1
+          if (-not $msi) { throw 'Tidak ada .msi hasil build di installer/WorkPulse/bin/Release' }
+          New-Item -ItemType Directory -Force -Path msi-artifact | Out-Null
+          $dest = "msi-artifact/WorkPulse-$env:VERSION-x64.msi"
+          Copy-Item $msi.FullName $dest
+          Get-Item $dest | Format-Table Name, Length
+
+      - name: Upload MSI
+        uses: actions/upload-artifact@v7
+        with:
+          name: WorkPulse-${{ steps.version.outputs.version }}-x64.msi
+          path: msi-artifact/WorkPulse-${{ steps.version.outputs.version }}-x64.msi
+          retention-days: 90
+
+      - name: Hitung checksum SHA-256 MSI
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          $msiPath = "msi-artifact/WorkPulse-$env:VERSION-x64.msi"
+          $hash = (Get-FileHash $msiPath -Algorithm SHA256).Hash.ToLower()
+          "$hash  WorkPulse-$env:VERSION-x64.msi" | Out-File -FilePath "msi-artifact/WorkPulse-$env:VERSION-x64.msi.sha256" -Encoding ascii -NoNewline
+          Get-Content "msi-artifact/WorkPulse-$env:VERSION-x64.msi.sha256"
+
+      # Lampirkan MSI + checksum ke GitHub Release tag ini (hanya saat
+      # dipicu tag v*; dispatch manual hanya menguji build, bukan rilis).
+      # Satu publisher per rilis: hanya job ini yang menyentuh Release.
+      - name: Buat GitHub Release + lampirkan MSI
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
+        with:
+          files: |
+            msi-artifact/WorkPulse-${{ steps.version.outputs.version }}-x64.msi
+            msi-artifact/WorkPulse-${{ steps.version.outputs.version }}-x64.msi.sha256
+          fail_on_unmatched_files: true
+          generate_release_notes: true

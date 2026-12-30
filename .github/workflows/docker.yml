@@ -1,0 +1,67 @@
+# Publish image server WorkPulse ke GHCR (blocker 1, rilis v1.0.0).
+#
+# Trigger: push tag v* (mis. v1.0.0) — jalur rilis SemVer; tag lama
+# (pra-rilis) sudah dipensiunkan. Tag image diambil dari tag rilis (v1.0.0 -> 1.0.0);
+# tag `latest` hanya untuk rilis stabil, bukan prerelease
+# (mis. v1.0.0-rc.1).
+#
+# Keamanan: semua action di-pin ke commit SHA penuh (komentar # berisi
+# versinya — Dependabot membaca komentar itu dan membuka PR saat ada
+# rilis baru). Tag action yang mengambang bisa dipindah paksa
+# (insiden Trivy, Maret 2026); SHA tidak bisa. Permissions seminimal
+# mungkin: contents: read + packages: write hanya di job ini.
+#
+# Image hasil: ghcr.io/maynardooo/workpulse-server:1.0.0 — persis yang
+# ditarik docker-compose.yml (template kantor) di root repo.
+# Versi yang sedang jalan ditanam ke image lewat build-arg
+# WORKPULSE_IMAGE_VERSION (dipakai endpoint Check-for-updates server).
+name: docker
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  publish-server-image:
+    name: Publish server image
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Login ke GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Tag image dari tag rilis
+        id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ghcr.io/maynardooo/workpulse-server
+          tags: |
+            type=semver,pattern={{version}}
+            type=raw,value=latest,enable=${{ !contains(github.ref, '-') }}
+
+      - name: Build dan push
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: server
+          file: server/Dockerfile
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            WORKPULSE_IMAGE_VERSION=${{ steps.meta.outputs.version }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
