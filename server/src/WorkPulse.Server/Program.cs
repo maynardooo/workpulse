@@ -337,6 +337,13 @@ public static class AppBuilder
         app.MapGet("/login/first-login", () =>
             app.Services.GetRequiredService<LoginEndpoints>().HandleFirstLogin());
 
+        // POST /login/setup: publik, tanpa sesi — buat akun admin pertama
+        // (hanya bila belum ada akun sama sekali; bila sudah ada → 409).
+        app.MapPost("/login/setup", async (
+            HttpRequest request,
+            LoginEndpoints endpoints,
+            CancellationToken ct) => await endpoints.HandleSetupAsync(request, ct));
+
         // Logout admin: cabut sesi di sisi server (H-D2). Dijaga CSRF oleh
         // middleware — butuh cookie sesi + header X-CSRF-Token.
         app.MapPost("/logout", (HttpRequest request) =>

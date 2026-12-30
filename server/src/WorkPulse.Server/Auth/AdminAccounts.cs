@@ -113,6 +113,11 @@ public sealed class AdminAccountService
 
     private readonly SqliteStorage _storage;
 
+    /// <summary>Kunci setup akun pertama: dua request setup yang datang
+    /// bersamaan tidak boleh membuat dua akun — salah satunya harus kalah
+    /// dengan 409 (service ini singleton, jadi kunci instance cukup).</summary>
+    private readonly object _setupLock = new();
+
     public AdminAccountService(SqliteStorage storage)
     {
         _storage = storage ?? throw new ArgumentNullException(nameof(storage));
@@ -184,6 +189,31 @@ public sealed class AdminAccountService
         var account = new AdminAccount(normalized, PasswordHasher.Hash(password), now, now);
         _storage.UpsertAdminAccount(account);
         return account;
+    }
+
+    /// <summary>
+    /// Buat akun admin PERTAMA lewat setup instalasi baru (POST /login/setup):
+    /// hanya berhasil bila belum ada akun SAMA SEKALI — bila sudah ada,
+    /// lempar InvalidOperationException (endpoint memetakannya ke 409).
+    /// Akun dibuat sebagai Admin utama dengan FirstLogin=false, jadi tidak
+    /// kena enforcement ganti-kata-sandi. Nama dinormalisasi seperti akun lain
+    /// (huruf kecil, dipangkas); kata sandi divalidasi dengan aturan yang sama.
+    /// Kunci dipakai agar dua request setup yang datang bersamaan tidak
+    /// membuat dua akun (salah satunya harus kalah dengan 409).
+    /// </summary>
+    public AdminAccount CreateFirstMainAdmin(string username, string password)
+    {
+        lock (_setupLock)
+        {
+            if (_storage.ListAdminAccounts().Count > 0)
+            {
+                throw new InvalidOperationException("Akun admin sudah ada.");
+            }
+
+            var account = CreateAccount(username, password);
+            SetMainAdmin(account.Username);
+            return _storage.GetAdminAccount(account.Username)!;
+        }
     }
 
     /// <summary>

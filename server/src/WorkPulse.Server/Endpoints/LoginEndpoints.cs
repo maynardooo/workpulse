@@ -22,6 +22,12 @@ public sealed record AdminCookieOptions(bool Secure = false);
 ///   ber-salt PBKDF2). Tanpa username → jalur legacy hash env; bila legacy
 ///   sudah dimatikan lewat migrasi → coba akun DB "admin" (Settings, supaya
 ///   halaman login password-only tetap jalan sesudah ganti kata sandi).
+/// - POST /login/setup (publik, tanpa sesi — instalasi baru): buat akun
+///   admin PERTAMA {username, password}; hanya berhasil bila belum ada akun
+///   sama sekali (bila sudah ada → 409). Akun jadi Admin utama,
+///   FirstLogin=false, dan sesi langsung dibuat — respons sama seperti
+///   POST /login sehingga UI langsung ke dashboard. Setup terjadi sekali
+///   saja: sesudah akun dibuat, endpoint ini selalu 409.
 /// - GET /csrf → token CSRF milik sesi saat ini (butuh cookie sesi valid).
 /// - POST /logout → cabut sesi (cookie tidak lagi berlaku) + hapus cookie.
 /// - GET /login/first-login → publik: { needs_setup: true } bila server
@@ -146,7 +152,15 @@ public sealed class LoginEndpoints
 
         _auth.ResetFailures(ip);
         _logger.LogInformation("Login admin berhasil dari {Ip} (akun: {Username})", ip, sessionUsername ?? "(legacy)");
-        var token = _auth.CreateSession(sessionUsername);
+        return CreateSessionResponse(sessionUsername, requiresPasswordChange);
+    }
+
+    /// <summary>Bangun respons login sukses (200 + cookie sesi + csrfToken):
+    /// dipakai POST /login dan POST /login/setup — bentuknya sama persis
+    /// supaya UI langsung ke dashboard sesudah setup.</summary>
+    private IResult CreateSessionResponse(string? username, bool requiresPasswordChange)
+    {
+        var token = _auth.CreateSession(username);
         // Token CSRF sesi: dashboard mengirimnya di header X-CSRF-Token
         // pada POST state-changing (kontrak H-D2).
         _auth.TryGetCsrfToken(token, out var csrfToken);
@@ -161,8 +175,82 @@ public sealed class LoginEndpoints
             // lewat HTTP. Aktifkan hanya bila TLS sudah berjalan.
             Secure = _cookieOptions.Secure,
         };
-        return Results.Json(new { ok = true, csrfToken, username = sessionUsername, requires_password_change = requiresPasswordChange }, statusCode: 200)
+        return Results.Json(new { ok = true, csrfToken, username, requires_password_change = requiresPasswordChange }, statusCode: 200)
             .AddCookie(AdminAuthService.CookieName, token, options);
+    }
+
+    private static string? GetString(JsonElement root, string property)
+    {
+        return root.TryGetProperty(property, out var prop) && prop.ValueKind == JsonValueKind.String
+            ? prop.GetString()
+            : null;
+    }
+
+    /// <summary>
+    /// POST /login/setup (PUBLIK, tanpa sesi — instalasi baru): buat akun
+    /// admin PERTAMA. Hanya berhasil bila belum ada akun admin sama sekali;
+    /// bila sudah ada, 409 { error, code: "WP-AUTH-011" } — setup terjadi
+    /// SEKALI saja, dan satu-satunya jalan form setup muncul lagi adalah DB
+    /// dihapus total (install baru dari nol). Username/password divalidasi
+    /// dengan aturan yang sama seperti ganti-kata-sandi (ArgumentException →
+    /// 400 { error, code: "WP-AUTH-011" }). Akun dibuat sebagai Admin utama
+    /// dengan FirstLogin=false, lalu sesi langsung dibuat — respons sama
+    /// seperti POST /login sehingga UI langsung ke dashboard. Tidak ada
+    /// rate limit lockout di sini (tidak ada kredensial yang ditebak:
+    /// sukses hanya sekali, sesudahnya 409; input tidak valid divalidasi
+    /// murah); percobaan yang ditolak dicatat warning.
+    /// </summary>
+    public async Task<IResult> HandleSetupAsync(HttpRequest request, CancellationToken cancellationToken)
+    {
+        string body;
+        using (var reader = new StreamReader(request.Body))
+        {
+            body = await reader.ReadToEndAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        JsonDocument doc;
+        try
+        {
+            doc = JsonDocument.Parse(body);
+        }
+        catch (JsonException ex)
+        {
+            _logger.LogWarning(ex, "POST /login/setup: body JSON tidak valid");
+            return Results.Json(new { error = "Body harus berupa JSON yang valid.", code = "WP-AUTH-011" }, statusCode: 400);
+        }
+
+        using (doc)
+        {
+            var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+            {
+                return Results.Json(new { error = "Body JSON harus berupa object.", code = "WP-AUTH-011" }, statusCode: 400);
+            }
+
+            var username = GetString(root, "username");
+            var password = GetString(root, "password");
+            if (string.IsNullOrWhiteSpace(username) || string.IsNullOrWhiteSpace(password))
+            {
+                return Results.Json(new { error = "Field 'username' dan 'password' wajib diisi.", code = "WP-AUTH-011" }, statusCode: 400);
+            }
+
+            try
+            {
+                var account = _accounts.CreateFirstMainAdmin(username, password);
+                _logger.LogInformation("Setup admin pertama berhasil (akun '{Username}' jadi Admin utama)", account.Username);
+                return CreateSessionResponse(account.Username, requiresPasswordChange: false);
+            }
+            catch (ArgumentException ex)
+            {
+                return Results.Json(new { error = ex.Message, code = "WP-AUTH-011" }, statusCode: 400);
+            }
+            catch (InvalidOperationException ex)
+            {
+                // Sudah ada akun admin: setup sekali saja.
+                _logger.LogWarning("POST /login/setup ditolak: {Message}", ex.Message);
+                return Results.Json(new { error = ex.Message, code = "WP-AUTH-011" }, statusCode: 409);
+            }
+        }
     }
 
     /// <summary>

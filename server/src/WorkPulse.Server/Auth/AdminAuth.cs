@@ -270,7 +270,8 @@ public sealed class AdminAuthService
 /// <summary>
 /// Middleware auth admin untuk SEMUA route + file statis, kecuali:
 /// - /health (health check tetap terbuka),
-/// - GET /login, POST /login, dan GET /login.html (halaman login),
+/// - GET /login, POST /login, POST /login/setup (buat akun admin pertama),
+///   dan GET /login.html (halaman login),
 /// - endpoint client yang punya auth Bearer-nya sendiri via TokenStore
 ///   (POST /ingest/..., POST /live/..., GET /clients/{id}/config,
 ///   GET /client/updates/manifest, GET /client/updates/package/...) — ini
@@ -294,14 +295,14 @@ public sealed class AdminAuthService
 /// header X-CSRF-Token yang cocok dengan token sesi (H-D2) — hilang/salah
 /// → 403 JSON. POST /ingest dan POST /live tidak kena CSRF: mereka memakai
 /// auth Bearer, bukan cookie.
-/// Sesi akun DB yang masih FirstLogin=true (Tugas C, seed Admin utama)
-/// HANYA boleh: POST /login, GET /login/first-login, GET /login.html +
-/// aset login (sudah publik), POST /admin/account/change-password,
-/// POST /logout, GET /csrf — sisanya → 403 JSON WP-AUTH-012 sampai kata
-/// sandi default diganti. Sesi legacy (tanpa username) tidak kena aturan
-/// ini; bila AdminAccountService tidak disuntikkan (null), enforcement
-/// ini dilewati supaya tes yang membangun middleware langsung tanpa
-/// service itu tidak rusak.
+/// Sesi akun DB yang masih FirstLogin=true (kata sandi direset lewat
+/// ADMIN_RESET_PASSWORD) HANYA boleh: POST /login, GET /login/first-login,
+/// GET /login.html + aset login (sudah publik), POST
+/// /admin/account/change-password, POST /logout, GET /csrf — sisanya → 403
+/// JSON WP-AUTH-012 sampai kata sandi direset itu diganti. Sesi legacy
+/// (tanpa username) tidak kena aturan ini; bila AdminAccountService tidak
+/// disuntikkan (null), enforcement ini dilewati supaya tes yang membangun
+/// middleware langsung tanpa service itu tidak rusak.
 /// </summary>
 public sealed class AdminAuthMiddleware
 {
@@ -497,12 +498,20 @@ public sealed class AdminAuthMiddleware
             return true;
         }
 
-        // GET /login/first-login (Tugas C): publik, tanpa sesi — halaman
-        // login belum login; handler sendiri yang memutuskan apakah
-        // kredensial awal boleh dikembalikan (Admin utama + FirstLogin;
-        // kata sandi awal yang berlaku).
+        // GET /login/first-login: publik, tanpa sesi — halaman login
+        // belum login; handler hanya menjawab { needs_setup } (tidak ada
+        // kredensial awal lagi).
         if (path.Equals("/login/first-login", StringComparison.OrdinalIgnoreCase)
             && HttpMethods.IsGet(method))
+        {
+            return true;
+        }
+
+        // POST /login/setup: publik, tanpa sesi — instalasi baru membuat
+        // akun admin pertama di sini; handler sendiri menolak (409) bila
+        // sudah ada akun.
+        if (path.Equals("/login/setup", StringComparison.OrdinalIgnoreCase)
+            && HttpMethods.IsPost(method))
         {
             return true;
         }
