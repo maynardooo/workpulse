@@ -395,13 +395,12 @@ body.login-page::after{content:"";position:fixed;left:0;right:0;bottom:-160px;he
 </style>
 
 <style>
-/* Login pertama — tambahan saja. Kotak info HANYA dirender bila backend
-   menandai instalasi baru / kata sandi awal belum diganti lewat
-   GET /login/first-login -> {first_login:true, username, password}.
-   Tanpa tanda itu (endpoint belum ada / first_login:false) halaman ini
-   persis login final: tidak ada kotak, tidak ada perubahan layout.
-   Kata sandi awal TIDAK ditulis di file ini; nilainya datang dari server
-   hanya pada keadaan first-login, dan berhenti dikirim setelah diganti. */
+/* Setup akun admin pertama (placeholder — diganti form desain Ziko).
+   Form HANYA dirender bila backend menandai server belum punya akun
+   admin sama sekali lewat GET /login/first-login -> {needs_setup:true}.
+   Tanpa tanda itu halaman ini persis login final: tidak ada form setup,
+   tidak ada perubahan layout. Form setup memakai gaya .field/.fl-fill
+   yang sama dengan login, supaya tampilannya konsisten sementara. */
 .first-login{
   background:#EEF1FF;border:1px solid #C9D2F5;border-left:4px solid var(--ember);
   border-radius:12px;padding:16px 18px;margin:0 0 24px;color:#161d42;
@@ -413,13 +412,6 @@ body.login-page::after{content:"";position:fixed;left:0;right:0;bottom:-160px;he
 }
 .first-login h3{margin:0 0 6px;font-size:15px;font-weight:800;letter-spacing:-.01em}
 .first-login p{margin:0 0 12px!important;font-size:13px!important;line-height:19px!important;color:#3d4778!important}
-.fl-rows{display:grid;grid-template-columns:auto 1fr auto;gap:6px 14px;align-items:center;
-  background:#fff;border:1px solid #E1E6F7;border-radius:8px;padding:12px 14px;margin:0 0 12px}
-.fl-rows dt{font-size:12px;font-weight:600;color:#5a648f}
-.fl-rows dd{margin:0;font-size:15px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:.01em;word-break:break-all}
-.fl-copy{border:none;background:#EEF1FF;color:#3d5bff;font:inherit;font-size:12px;font-weight:700;
-  padding:6px 12px;border-radius:999px;cursor:pointer;min-height:32px}
-.fl-copy:hover{background:#E1E6F7}
 .fl-fill{width:100%;height:44px;border:1.5px solid var(--ember);background:transparent;color:#c24e1d;
   font:inherit;font-size:14px;font-weight:800;border-radius:8px;cursor:pointer}
 .fl-fill:hover{background:rgba(255,122,69,.10)}
@@ -438,8 +430,6 @@ body.login-page.fl-active .card p.teks-desktop{margin-bottom:20px}
   body.login-page.fl-active .first-login{padding:14px 16px;margin-bottom:16px}
   body.login-page.fl-active .first-login .fl-badge{margin-bottom:8px}
   body.login-page.fl-active .first-login p{margin-bottom:10px!important}
-  body.login-page.fl-active .fl-rows{gap:4px 12px;padding:8px 12px;margin-bottom:10px}
-  body.login-page.fl-active .fl-copy{min-height:40px;padding:6px 14px}
   body.login-page.fl-active .fl-fill{height:46px;border-radius:12px}
   body.login-page.fl-active .first-login .fl-note{margin-top:10px!important}
   body.login-page.fl-active .field{margin-bottom:10px}
@@ -607,63 +597,110 @@ form.addEventListener("submit", async function (e) {
 <script src="/perbaikan-inspect.js"></script>
 <script>document.querySelector(".btn-next")?.addEventListener("click",()=>setTimeout(()=>document.querySelector("input[type=password]")?.focus({preventScroll:true}),750))</script><script>document.getElementById("tahap-next").checked=false</script>
 <script>
-/* Login pertama: tanya backend apakah instalasi ini masih memakai akun
-   awal. Kontrak yang dibutuhkan dari backend (Piko):
-     GET /login/first-login  (publik, tanpa sesi — halaman login belum login)
-       -> { "first_login": true, "username": "admin", "password": "<awal>" }
-          hanya saat server baru / kata sandi awal belum diganti;
-       -> { "first_login": false }  setelah kata sandi diganti, selamanya.
-   Endpoint belum ada / jawaban tidak sesuai = tidak ada kotak, login
-   final apa adanya. Nilai akun awal tidak pernah ditulis di file ini. */
+/* Setup akun admin pertama (placeholder — diganti form desain Ziko):
+   tanya backend apakah server ini belum punya akun admin sama sekali.
+   Kontrak backend:
+     GET /login/first-login  (publik, tanpa sesi)
+       -> { "needs_setup": true }   bila belum ada akun admin;
+       -> { "needs_setup": false }  sesudah akun dibuat, selamanya.
+   Bila needs_setup true: sembunyikan form login, tampilkan form setup
+   (nama pengguna + kata sandi + konfirmasi) yang POST ke /login/setup;
+   sukses (200 + cookie sesi) -> transisi keluar lalu ke dashboard.
+   Bila 409 (akun sudah dibuat, mis. di tab lain): kembali ke form login.
+   Bila 400: tampilkan pesan validasi di form setup.
+   Endpoint belum ada / jawaban tidak sesuai = login final apa adanya.
+   Gating ada di server (needs_setup), bukan penanda kunjungan pertama
+   di frontend: setup hanya muncul bila DB belum punya akun. */
 (function () {
   fetch("/login/first-login", { headers: { "Accept": "application/json" } })
     .then(function (r) { return r.ok ? r.json() : null; })
     .then(function (data) {
-      if (!data || data.first_login !== true) return;
-      if (typeof data.username !== "string" || !data.username) return;
-      if (typeof data.password !== "string" || !data.password) return;
+      if (!data || data.needs_setup !== true) return;
       var slot = document.getElementById("first-login-slot");
-      if (!slot) return;
+      var form = document.getElementById("login-form");
+      if (!slot || !form) return;
+      form.style.display = "none";
       var box = document.createElement("section");
       box.className = "first-login";
       box.id = "first-login";
-      box.setAttribute("aria-label", "Akun Admin utama awal");
+      box.setAttribute("aria-label", "Buat akun admin");
       var badge = document.createElement("span");
-      badge.className = "fl-badge"; badge.textContent = "Login pertama";
+      badge.className = "fl-badge"; badge.textContent = "Instalasi baru";
       var h = document.createElement("h3");
-      h.textContent = "Akun Admin utama awal";
+      h.textContent = "Buat akun admin";
       var intro = document.createElement("p");
-      intro.textContent = "Server baru siap dipakai. Masuk dengan akun awal ini, lalu segera ganti kata sandinya.";
-      var dl = document.createElement("dl");
-      dl.className = "fl-rows";
-      function row(label, value) {
-        var dt = document.createElement("dt"); dt.textContent = label;
-        var dd = document.createElement("dd"); dd.textContent = value;
-        var btn = document.createElement("button");
-        btn.type = "button"; btn.className = "fl-copy"; btn.textContent = "Salin";
-        btn.addEventListener("click", function () {
-          if (navigator.clipboard) navigator.clipboard.writeText(value);
-          btn.textContent = "Tersalin";
-          setTimeout(function () { btn.textContent = "Salin"; }, 1400);
-        });
-        dl.appendChild(dt); dl.appendChild(dd); dl.appendChild(btn);
+      intro.textContent = "Server baru siap dipakai. Buat akun admin pertama — akun ini menjadi Admin utama.";
+      box.appendChild(badge); box.appendChild(h); box.appendChild(intro);
+      function field(labelText, id, type, auto) {
+        var label = document.createElement("label");
+        label.className = "f"; label.setAttribute("for", id); label.textContent = labelText;
+        var wrap = document.createElement("div");
+        wrap.className = "field";
+        var input = document.createElement("input");
+        input.id = id; input.type = type; input.required = true;
+        input.setAttribute("autocomplete", auto);
+        wrap.appendChild(input);
+        box.appendChild(label); box.appendChild(wrap);
+        return input;
       }
-      row("Nama pengguna", data.username);
-      row("Kata sandi", data.password);
-      var fill = document.createElement("button");
-      fill.type = "button"; fill.className = "fl-fill"; fill.textContent = "Isi otomatis";
-      fill.addEventListener("click", function () {
-        document.getElementById("username").value = data.username;
-        document.getElementById("password").value = data.password;
-        document.getElementById("submit-btn").focus();
-      });
+      var userInput = field("Nama pengguna", "setup-username", "text", "username");
+      var passInput = field("Kata sandi", "setup-password", "password", "new-password");
+      var pass2Input = field("Ulangi kata sandi", "setup-password2", "password", "new-password");
+      var error = document.createElement("p");
+      error.className = "error"; error.id = "setup-error"; error.setAttribute("role", "alert");
+      box.appendChild(error);
+      var submit = document.createElement("button");
+      submit.type = "button"; submit.className = "fl-fill"; submit.textContent = "Buat akun admin";
+      box.appendChild(submit);
       var note = document.createElement("p");
       note.className = "fl-note";
-      note.textContent = "Info ini hanya tampil sekali. Setelah kata sandi diganti, info ini tidak ditampilkan lagi.";
-      box.appendChild(badge); box.appendChild(h); box.appendChild(intro);
-      box.appendChild(dl); box.appendChild(fill); box.appendChild(note);
+      note.textContent = "Form ini hanya tampil sekali. Setelah akun dibuat, halaman ini menampilkan form login biasa.";
+      box.appendChild(note);
       slot.appendChild(box);
       document.body.classList.add("fl-active");
+      function showSetupError(msg) {
+        error.textContent = msg; error.classList.add("show");
+      }
+      submit.addEventListener("click", function () {
+        error.classList.remove("show");
+        var username = userInput.value.trim();
+        var password = passInput.value;
+        if (!username || !password) { showSetupError("Isi nama pengguna dan kata sandi."); return; }
+        if (password !== pass2Input.value) { showSetupError("Kata sandi tidak sama. Ulangi dengan benar."); return; }
+        submit.disabled = true; submit.textContent = "Membuat akun…";
+        fetch("/login/setup", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ username: username, password: password })
+        }).then(function (r) {
+          if (r.ok) {
+            var reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+            if (!reduceMotion) {
+              try { sessionStorage.setItem("wp-from-login", "1"); } catch (ignored) { /* tanpa flag: masuk biasa */ }
+              document.body.classList.add("leaving");
+              setTimeout(function () { window.location.href = "/"; }, 650);
+            } else {
+              window.location.href = "/";
+            }
+            return;
+          }
+          if (r.status === 409) {
+            // Akun sudah dibuat (mis. di tab lain): kembali ke login biasa.
+            slot.removeChild(box);
+            form.style.display = "";
+            document.body.classList.remove("fl-active");
+            return;
+          }
+          return r.json().catch(function () { return {}; }).then(function (d) {
+            showSetupError((d && d.error) || "Tidak bisa membuat akun. Coba lagi.");
+          });
+        }).catch(function () {
+          showSetupError("Server tidak terjangkau. Periksa koneksi lalu coba lagi.");
+        }).finally(function () {
+          submit.disabled = false; submit.textContent = "Buat akun admin";
+        });
+      });
+      userInput.focus();
     })
     .catch(function () { /* backend belum menandai: login final apa adanya */ });
 })();
