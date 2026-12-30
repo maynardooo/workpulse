@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  WorkPulse — Package utama MSI v2 (WiX 5.0.2).
+
+  UpgradeCode di bawah ini adalah identitas permanen produk. JANGAN PERNAH
+  DIUBAH: mengubahnya membuat Windows Installer menganggap MSI berikutnya
+  sebagai produk yang berbeda, sehingga upgrade MSI-ke-MSI berhenti bekerja
+  dan instalasi lama tidak terhapus otomatis.
+  UpgradeCode: 325BCCD2-92C8-492B-9A4D-168FE9DDC837
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="WorkPulse"
+           Manufacturer="Adalbert Mayhard Tiwa"
+           Version="$(var.WorkPulseVersion)"
+           UpgradeCode="325BCCD2-92C8-492B-9A4D-168FE9DDC837"
+           Scope="perMachine">
+
+    <!-- Cabinet di-embed ke dalam MSI (EmbedCab="yes"). WAJIB — tanpa ini
+         WiX menambahkan MediaTemplate default dengan EmbedCab="no":
+         cabinet jadi file EKSTERNAL cab1.cab di samping MSI, tidak ikut
+         terunggah sebagai artifact CI, dan MSI hasil build tidak berisi
+         file sama sekali (artefak 1.0.42 hanya 120 KB, 0× cabinet —
+         run 52130717464). Dengan EmbedCab="yes", Media.Cabinet menjadi
+         "#cab1.cab" dan MSI berdiri sendiri (puluhan MB). -->
+    <MediaTemplate EmbedCab="yes" />
+
+    <!-- Upgrade mayor: instalasi versi baru menggantikan versi lama.
+         Downgrade (instal versi lebih lama di atas versi lebih baru) ditolak. -->
+    <MajorUpgrade DowngradeErrorMessage="Versi WorkPulse yang lebih baru sudah terinstal." />
+
+    <Feature Id="WorkPulseFeature" Title="WorkPulse" Level="1">
+      <!-- Komponen hand-authored: Service (Service.wxs), Agent (Agent.wxs),
+           config (Config.wxs). -->
+      <ComponentRef Id="ServiceComponent" />
+      <ComponentRef Id="AgentComponent" />
+      <ComponentRef Id="ConfigComponent" />
+      <ComponentRef Id="ProgramDataFolderComponent" />
+      <!-- File hasil publish, di-generate tiap build oleh Heat via MSBuild
+           (HarvestDirectory di .wixproj — lihat README.md). -->
+      <ComponentGroupRef Id="ServiceFiles" />
+      <ComponentGroupRef Id="AgentFiles" />
+    </Feature>
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="WorkPulse">
+        <Directory Id="AgentFolder" Name="Agent" />
+      </Directory>
+    </StandardDirectory>
+
+  </Package>
+</Wix>

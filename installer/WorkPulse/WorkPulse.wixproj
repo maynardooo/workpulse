@@ -1,0 +1,82 @@
+<Project Sdk="WixToolset.Sdk/5.0.2">
+
+  <!--
+    WorkPulse Installer — proyek WiX (WiX 5.0.2, dipin di SDK di atas).
+    JANGAN tambahkan proyek ini ke workpulse.sln: WiX tidak bisa build di
+    Linux dan akan merusak CI Linux. MSI hanya dibangun di CI Windows
+    (job build-msi) atau manual di Windows. Lihat README.md di folder ini.
+  -->
+
+  <PropertyGroup>
+    <OutputType>Package</OutputType>
+
+    <!-- Platform paket MSI: x64. WAJIB — tanpa ini SDK default ke x86
+         (wix.targets: bila InstallerPlatform kosong dan Platform kosong/
+         Win32/AnyCPU, jadinya x86) sehingga semua komponen dianggap 32-bit
+         dan ICE80/WIX0204 menolaknya di bawah ProgramFiles64Folder
+         (run 52127071214, 846 baris). Dengan x64, semua komponen
+         (hand-authored + hasil Heat) otomatis 64-bit — tidak perlu
+         atribut Win64 (sudah dihapus di WiX v4) atau Bitness
+         per-komponen. Package/@Platform juga tidak ada di WiX v4/v5;
+         platform hanya ditentukan di sini (atau -arch x64). -->
+    <InstallerPlatform>x64</InstallerPlatform>
+
+    <!-- Versi produk MSI: 1.0.<nomor-deploy>. Diisi CI dengan
+         -p:WorkPulseVersion=1.0.N ; default lokal 1.0.0. -->
+    <WorkPulseVersion Condition="'$(WorkPulseVersion)' == ''">1.0.0</WorkPulseVersion>
+
+    <!-- Direktori hasil publish self-contained win-x64 (diisi CI).
+         Default: subfolder publish/ di direktori proyek ini. -->
+    <PublishServiceDir Condition="'$(PublishServiceDir)' == ''">$(MSBuildProjectDirectory)\publish\service</PublishServiceDir>
+    <PublishAgentDir Condition="'$(PublishAgentDir)' == ''">$(MSBuildProjectDirectory)\publish\agent</PublishAgentDir>
+
+    <!-- Teruskan ketiga properti ke preprocessor WiX agar file .wxs
+         melihatnya sebagai $(var.WorkPulseVersion),
+         $(var.PublishServiceDir), dan $(var.PublishAgentDir). -->
+    <DefineConstants>WorkPulseVersion=$(WorkPulseVersion);PublishServiceDir=$(PublishServiceDir);PublishAgentDir=$(PublishAgentDir)</DefineConstants>
+  </PropertyGroup>
+
+  <!--
+    Harvesting file publish dengan Heat (WixToolset.Heat, dipin 5.0.2
+    sama seperti SDK).
+
+    PENTING: di WiX v4/v5 TIDAK ADA subcommand `wix heat` — perintah itu
+    gagal di CI dengan WIX0118 ("Additional argument 'heat' was
+    unexpected", run 52120025790). Heat di v4/v5 hanya tersedia sebagai
+    task MSBuild lewat paket ini + item HarvestDirectory di bawah; file
+    .wxs hasil generate dibuat saat `dotnet build` (di obj/, tidak
+    di-commit) — jadi TIDAK ADA langkah heat terpisah di CI.
+
+    - PreprocessorVariable: Source file hasil generate memakai
+      $(var.PublishServiceDir) / $(var.PublishAgentDir), sama seperti
+      komponen hand-authored di Service.wxs / Agent.wxs.
+    - SuppressRootDirectory=true: WAJIB — tanpa ini heat membuat
+      subdirektori bernama "service"/"agent" di bawah INSTALLFOLDER /
+      AgentFolder, padahal file publish harus langsung di folder itu.
+    - Transforms: heat-exclude-exe.xsl menghapus komponen exe dari
+      output heat, karena kedua exe adalah KeyPath komponen
+      hand-authored (Service.wxs / Agent.wxs).
+  -->
+  <ItemGroup>
+    <HarvestDirectory Include="$(PublishServiceDir)">
+      <ComponentGroupName>ServiceFiles</ComponentGroupName>
+      <DirectoryRefId>INSTALLFOLDER</DirectoryRefId>
+      <PreprocessorVariable>PublishServiceDir</PreprocessorVariable>
+      <SuppressRootDirectory>true</SuppressRootDirectory>
+      <Transforms>heat-exclude-exe.xsl</Transforms>
+    </HarvestDirectory>
+
+    <HarvestDirectory Include="$(PublishAgentDir)">
+      <ComponentGroupName>AgentFiles</ComponentGroupName>
+      <DirectoryRefId>AgentFolder</DirectoryRefId>
+      <PreprocessorVariable>PublishAgentDir</PreprocessorVariable>
+      <SuppressRootDirectory>true</SuppressRootDirectory>
+      <Transforms>heat-exclude-exe.xsl</Transforms>
+    </HarvestDirectory>
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="WixToolset.Heat" Version="5.0.2" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  WorkPulse — komponen Service (hand-authored).
+
+  WorkPulseService.exe adalah KeyPath komponen ini dan TIDAK boleh muncul
+  di output heat — transform heat-exclude-exe.xsl menghapus
+  komponen exe dari ServiceFiles.wxs supaya file ini tidak terdaftar dua
+  kali (duplikat KeyPath = error build / instalasi).
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Fragment>
+    <DirectoryRef Id="INSTALLFOLDER">
+      <Component Id="ServiceComponent" Guid="*">
+        <File Id="WorkPulseServiceExe"
+              KeyPath="yes"
+              Source="$(var.PublishServiceDir)\WorkPulseService.exe" />
+
+        <ServiceInstall Id="WorkPulseServiceInstall"
+                        Name="WorkPulseService"
+                        DisplayName="WorkPulse Service"
+                        Description="WorkPulse Service — memantau aktivitas PC dan melaporkannya ke server WorkPulse."
+                        Type="ownProcess"
+                        Start="auto"
+                        Account="LocalSystem"
+                        ErrorControl="normal" />
+
+        <ServiceControl Id="WorkPulseServiceControl"
+                        Name="WorkPulseService"
+                        Start="install"
+                        Stop="both"
+                        Remove="uninstall"
+                        Wait="yes" />
+      </Component>
+    </DirectoryRef>
+  </Fragment>
+</Wix>

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  WorkPulse — komponen Agent (hand-authored).
+
+  WorkPulseAgent.exe adalah KeyPath komponen ini dan TIDAK boleh muncul
+  di output heat — transform heat-exclude-exe.xsl menghapus komponen exe
+  dari AgentFiles.wxs supaya file ini tidak terdaftar dua kali
+  (duplikat KeyPath = error build / instalasi).
+
+  Komponen ini sempat hilang dari authoring awal (transform sudah
+  menghapus exe dari output heat, tapi tidak ada komponen yang
+  memasangnya) — tanpa file ini MSI terinstall tanpa WorkPulseAgent.exe.
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Fragment>
+    <DirectoryRef Id="AgentFolder">
+      <Component Id="AgentComponent" Guid="*">
+        <File Id="WorkPulseAgentExe"
+              KeyPath="yes"
+              Source="$(var.PublishAgentDir)\WorkPulseAgent.exe" />
+      </Component>
+    </DirectoryRef>
+  </Fragment>
+</Wix>

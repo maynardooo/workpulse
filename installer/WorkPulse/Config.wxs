@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  WorkPulse — config + folder data (hand-authored).
+
+  appsettings.json: Permanent + NeverOverwrite — KEDUA atribut itu milik
+  elemen Component, BUKAN File (di WiX v4/v5 File tidak mengenal keduanya;
+  menaruhnya di File gagal build dengan WIX0004, run 52120745287). File
+  ini setelah enroll berisi identitas PC (Uploader.ClientId /
+  ServerBaseUrl / TokenFile): bila MSI menimpanya saat upgrade, uploader
+  mati sampai enroll ulang; bila MSI menghapusnya saat uninstall, instal
+  ulang = enroll ulang. Jadi identitas PC bertahan melewati upgrade DAN
+  uninstall; penghapusan total hanya manual. Konsekuensi yang disengaja:
+  folder C:\Program Files\WorkPulse\ mungkin tersisa berisi satu file
+  appsettings.json setelah uninstall — itu bukan "uninstall tidak bersih".
+
+  Folder C:\ProgramData\WorkPulse: komponen ini hanya membuat foldernya
+  (CreateFolder, tanpa file) — keypath-nya adalah direktori, jadi
+  komponen ini TIDAK BOLEH memakai Guid="*" (WIX0230, run 52120745287);
+  GUID eksplisit di bawah ini permanen, jangan diubah.
+  GUID: 84BB9923-B000-4D60-9D9F-8A70BC475194
+
+  Folder C:\ProgramData\WorkPulse: komponen ini hanya membuat foldernya.
+  RemoveFolder di bawah HANYA menghapus folder bila kosong (perilaku
+  Windows Installer) — data di dalamnya (JSONL, token DPAPI, cursor
+  upload) TIDAK PERNAH dihapus MSI. Uninstall tidak boleh memusnahkan
+  histori PC.
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Fragment>
+    <DirectoryRef Id="INSTALLFOLDER">
+      <Component Id="ConfigComponent" Guid="*" Permanent="yes" NeverOverwrite="yes">
+        <File Id="AppSettingsJson"
+              KeyPath="yes"
+              Source="$(var.PublishServiceDir)\appsettings.json" />
+      </Component>
+    </DirectoryRef>
+
+    <StandardDirectory Id="CommonAppDataFolder">
+      <Directory Id="ProgramDataWorkPulseFolder" Name="WorkPulse">
+        <Component Id="ProgramDataFolderComponent" Guid="84BB9923-B000-4D60-9D9F-8A70BC475194">
+          <CreateFolder />
+          <!-- Hapus folder saat uninstall HANYA bila kosong; data bertahan. -->
+          <RemoveFolder Id="RemoveProgramDataWorkPulseFolder" On="uninstall" />
+        </Component>
+      </Directory>
+    </StandardDirectory>
+  </Fragment>
+</Wix>
