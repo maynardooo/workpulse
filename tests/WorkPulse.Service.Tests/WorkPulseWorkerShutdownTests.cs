@@ -143,10 +143,17 @@ public sealed class WorkPulseWorkerShutdownTests
 #pragma warning disable CA1416 // ShutdownEventLogFallback Windows-only; test ini hanya memakai jalur platform-agnostic.
         var fallback = new ShutdownEventLogFallback(writer, NullLogger<ShutdownEventLogFallback>.Instance);
 #pragma warning restore CA1416
+        // Seam OS-event: matikan SystemEvents + fallback Event Log selama
+        // tes ini. Di runner Windows keduanya bisa menyela jendela 300 ms
+        // (event power mengubah state machine; entri shutdown di Event Log
+        // image menulis marker) dan membuat hasil tes tidak deterministik.
+        // Satu-satunya tes di kelas ini yang menjalankan ExecuteAsync adalah
+        // StopAsync_ClosesOpenIntervalWithoutShutdownMarker.
         var worker = new WorkPulseWorker(
             new StubSessionTracker(), new StubLauncher(), new StubWatchdog(), new StubPipeServer(),
             machine, fallback, new JsonlTailReader(),
-            Options.Create(new ServiceOptions()), NullLogger<WorkPulseWorker>.Instance);
+            Options.Create(new ServiceOptions { DisableOsEventSourcesForTests = true }),
+            NullLogger<WorkPulseWorker>.Instance);
         return (worker, machine);
     }
 

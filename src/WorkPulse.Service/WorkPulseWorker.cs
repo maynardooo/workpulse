@@ -121,7 +121,9 @@ public sealed class WorkPulseWorker : BackgroundService
         // subscription worked on 23 Dec). Power events are best-effort: if the
         // subscription fails, the Service must still start — sleep/wake then
         // degrades to lock/unlock + Event Log fallback instead of crashing.
-        if (OperatingSystem.IsWindows())
+        // Seam tes (ServiceOptions.DisableOsEventSourcesForTests): tes yang
+        // harus deterministik terhadap event OS melewati langganan ini.
+        if (OperatingSystem.IsWindows() && !_options.DisableOsEventSourcesForTests)
         {
             try
             {
@@ -148,7 +150,9 @@ public sealed class WorkPulseWorker : BackgroundService
             // Dipanggil sekali saat Service start, sebelum loop utama.
             // Windows-only (ShutdownEventLogFallback pakai EventLogReader);
             // di Linux fallback tidak jalan (FindLastShutdownEventTime return null).
-            if (OperatingSystem.IsWindows())
+            // Seam tes yang sama: lewati fallback Event Log (menulis marker
+            // shutdown langsung ke writer dari entri Event Log mesin).
+            if (OperatingSystem.IsWindows() && !_options.DisableOsEventSourcesForTests)
             {
                 try
                 {

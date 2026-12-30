@@ -54,4 +54,15 @@ public sealed class ServiceOptions
     /// Folder data produksi untuk JSONL state transition (v2).
     /// </summary>
     public string DataDirectory { get; set; } = @"C:\ProgramData\WorkPulse\Data\";
+
+    /// <summary>
+    /// Seam tes (internal, tidak bisa diisi dari konfigurasi): bila true,
+    /// worker tidak berlangganan SystemEvents (power/session ending) dan
+    /// tidak menjalankan fallback Event Log saat start. Default false —
+    /// perilaku produksi tidak berubah. Dipakai tes yang harus deterministik
+    /// terhadap event OS (StopAsync_ClosesOpenInterval): di runner Windows,
+    /// event power atau entri shutdown di Event Log image bisa mengubah
+    /// state machine / menulis marker selama jendela tes.
+    /// </summary>
+    internal bool DisableOsEventSourcesForTests { get; set; }
 }
