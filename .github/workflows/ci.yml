@@ -16,6 +16,10 @@ on:
         description: 'Versi MSI yang dibangun (SemVer X.Y.Z, contoh 1.0.0)'
         required: true
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 env:
   DOTNET_VERSION: '10.0.x'
   SOLUTION_FILE: 'workpulse.sln'
