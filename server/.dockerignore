@@ -1,0 +1,10 @@
+bin/
+obj/
+publish/
+.vs/
+.idea/
+.git/
+.gitignore
+.editorconfig
+*.md
+tests/

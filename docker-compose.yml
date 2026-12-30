@@ -1,0 +1,66 @@
+# WorkPulse Server — template install baru (kantor, v1.0.0)
+# Letakkan file ini di folder install server kantor, bersama file .env.
+# JANGAN sertakan file .env di Git — .env berisi kata sandi/hash, hanya di mesin server.
+#
+# CARA PAKAI (ringkas):
+#   1. Buat folder data + tokens di mesin server (./data, ./tokens).
+#   2. Buat .env berisi:
+#        WORKPULSE_ADMIN_PASSWORD_HASH=<sha256 hex 64 karakter dari kata sandi admin>
+#        ADMIN_INITIAL_PASSWORD=<kata sandi awal kustom, opsional>
+#          (opsional -- bila tidak di-set, dipakai kata sandi awal default
+#          yang ditetapkan di kode server, lihat konstanta DefaultInitialPassword)
+#      (ADMIN_INITIAL_PASSWORD dipakai seed akun Admin utama saat install pertama;
+#       sesudah login pertama dan ganti kata sandi, nilainya tidak dipakai lagi.)
+#      Untuk reset kata sandi Admin utama yang lupa: isi ADMIN_RESET_PASSWORD=<baru>
+#      di .env lalu restart container; HAPUS baris itu sesudah reset berhasil.
+#   3. docker compose pull && docker compose up -d
+#   4. Buka http://<IP-server>:5199/ — login pertama menampilkan kotak LOGIN
+#      PERTAMA (username admin + kata sandi awal), wajib ganti kata sandi.
+#
+# JARINGAN: network_mode host — WAJIB untuk discovery LAN. Network bridge
+# Docker TIDAK meneruskan UDP broadcast ke container, jadi listener discovery
+# (port 5198) tidak akan pernah menerima pengumuman client kalau pakai bridge.
+# Dengan host mode, `ports:` diabaikan; server mengikat port langsung di host:
+# HTTP di 5199 (ASPNETCORE_URLS di bawah) + UDP discovery di 5198.
+# Cek sebelum up: `ss -ltn | grep 5199` dan `ss -uln | grep 5198` harus kosong.
+#
+# IMAGE: ditarik dari ghcr.io (dipublish saat rilis v1.0.0). Server kantor
+# TIDAK membangun image sendiri dan TIDAK perlu repo — cukup file ini + .env.
+# Image bersifat publik, jadi `docker compose pull` tidak butuh login.
+# Sesudah pull pertama, pin image ke digest agar install berikutnya memakai
+# image yang persis sama: ganti `:1.0.0` dengan
+# `@sha256:<digest>` (lihat `docker image inspect`).
+#
+# ZONA WAKTU: container mengikuti zona waktu host lewat mount
+# /etc/localtime + /etc/timezone di bawah. Tanpa mount ini container berjalan
+# UTC dan ServerTime memakai zona lokal yang salah. JANGAN hardcode zona di
+# sini (mis. TZ=Asia/Jakarta); host yang menentukan — server memakai
+# zona lokal mesinnya, dan override dari dashboard
+# tetap bisa mengubahnya tanpa restart.
+#
+# Data: ./data di-host dipetakan ke /data di container (JSONL per client +
+# SQLite read-model). Token: ./tokens/tokens.json (hanya hash; di-mount
+# read-write agar rotasi token bisa menulis). Buat tokens/tokens.json SEBELUM
+# docker compose up (lihat Tutorial instalasi server di docs/).
+
+services:
+  workpulse-server:
+    image: ghcr.io/maynardooo/workpulse-server:1.0.0
+    container_name: workpulse-server
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      - ASPNETCORE_URLS=http://+:5199
+      - WORKPULSE_DATA_ROOT=/data
+      - WORKPULSE_TOKENS_FILE=/app/tokens/tokens.json
+      - WORKPULSE_DISCOVERY_PORT=5198
+      - WORKPULSE_DISCOVERY_ENABLED=true
+      - WORKPULSE_ADMIN_PASSWORD_HASH=${WORKPULSE_ADMIN_PASSWORD_HASH}
+      - ADMIN_INITIAL_PASSWORD=${ADMIN_INITIAL_PASSWORD:-}
+      - ADMIN_RESET_PASSWORD=${ADMIN_RESET_PASSWORD:-}
+    volumes:
+      - ./data:/data
+      - ./tokens:/app/tokens
+      # Zona waktu container mengikuti host (jangan hardcode TZ).
+      - /etc/localtime:/etc/localtime:ro
+      - /etc/timezone:/etc/timezone:ro
