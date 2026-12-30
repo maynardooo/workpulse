@@ -15,11 +15,12 @@ AppBuilder.ConfigureServices(builder, dataRoot, tokensFile);
 
 var app = builder.Build();
 
-// Seed + reset Admin utama (Tugas C): fresh install membuat akun "admin"
-// dari ADMIN_INITIAL_PASSWORD, reset dari ADMIN_RESET_PASSWORD, lalu
+// Reset Admin utama (Tugas C): reset dari ADMIN_RESET_PASSWORD, lalu
 // pastikan selalu ada satu Admin utama. Sesudah Build (butuh DI) dan
 // sebelum Run. Kata sandi TIDAK PERNAH masuk log — lihat helper.
-AppBuilder.SeedMainAdminOnStartup(app);
+// Tidak ada lagi seed akun "admin": akun admin pertama dibuat lewat
+// POST /login/setup (form setup di web) saat instalasi baru.
+AppBuilder.EnsureMainAdminOnStartup(app);
 
 // Jaring pengaman global (T3) — PALING AWAL supaya menangkap exception
 // dari middleware/endpoint mana pun.
@@ -70,9 +71,9 @@ public static class AppBuilder
 {
     public static void ConfigureServices(WebApplicationBuilder builder, string dataRoot, string tokensFile)
     {
-        // FAIL-CLOSED: dibuat EAGER (bukan factory lazy) supaya server menolak
-        // start saat WORKPULSE_ADMIN_PASSWORD_HASH kosong/tidak valid — bukan
-        // baru gagal saat request pertama masuk.
+        // AdminAuthService sebagai singleton. Hash legacy di env bersifat
+        // opsional — tanpa hash, login legacy tidak tersedia dan server
+        // tetap start (lihat AdminAuthService).
         builder.Services.AddSingleton(new AdminAuthService());
 
         // H-D2: flag Secure cookie sesi — default MATI. Hanya true bila
@@ -175,25 +176,18 @@ public static class AppBuilder
     }
 
     /// <summary>
-    /// Seed + reset Admin utama saat startup (Tugas C), dipanggil sekali
+    /// Reset + pastikan Admin utama saat startup (Tugas C), dipanggil sekali
     /// dari Program.cs sesudah Build, sebelum Run — dan dipakai tes startup
-    /// tanpa menjalankan server. Urutan: (1) seed bila belum ada akun
-    /// (kata sandi dari ADMIN_INITIAL_PASSWORD bila diset, bila tidak kata
-    /// sandi awal default); (2) reset bila ADMIN_RESET_PASSWORD
-    /// diset dan Admin utama ada; (3) EnsureMainAdmin menunjuk akun "admin"
+    /// tanpa menjalankan server. Urutan: (1) reset bila ADMIN_RESET_PASSWORD
+    /// diset dan Admin utama ada; (2) EnsureMainAdmin menunjuk akun "admin"
     /// bila ada dan belum ada Admin utama; bila tidak ada akun "admin",
     /// tidak menunjuk siapa pun (akun lain tidak pernah diangkat diam-diam).
     /// Kata sandi TIDAK PERNAH masuk log — hanya statusnya.
     /// </summary>
-    public static void SeedMainAdminOnStartup(WebApplication app)
+    public static void EnsureMainAdminOnStartup(WebApplication app)
     {
         var accounts = app.Services.GetRequiredService<AdminAccountService>();
         var logger = app.Logger;
-        var initial = Environment.GetEnvironmentVariable(AdminAccountService.InitialPasswordEnvVar);
-        if (accounts.SeedMainAdminIfNeeded(initial) is not null)
-        {
-            logger.LogInformation("Seed Admin utama dibuat (akun 'admin', wajib ganti kata sandi saat login pertama)");
-        }
 
         var reset = Environment.GetEnvironmentVariable(AdminAccountService.ResetPasswordEnvVar);
         if (!string.IsNullOrWhiteSpace(reset) && accounts.GetMainAdmin() is not null)
@@ -337,8 +331,9 @@ public static class AppBuilder
             LoginEndpoints endpoints,
             CancellationToken ct) => await endpoints.HandleLoginAsync(request, ct));
 
-        // GET /login/first-login (Tugas C): publik, tanpa sesi — halaman
-        // login membaca kredensial awal dari sini saat login pertama.
+        // GET /login/first-login: publik, tanpa sesi — halaman login
+        // membaca dari sini apakah server belum punya akun admin
+        // ({ needs_setup: true } = tampilkan form setup akun pertama).
         app.MapGet("/login/first-login", () =>
             app.Services.GetRequiredService<LoginEndpoints>().HandleFirstLogin());
 

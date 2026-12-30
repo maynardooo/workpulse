@@ -243,9 +243,10 @@ public class MainAdminTests
         var s = NewService();
         try
         {
-            var seeded = s.Accounts.SeedMainAdminIfNeeded("KataSandiAwal123");
-            Assert.NotNull(seeded);
-            Assert.True(seeded!.FirstLogin);
+            s.Accounts.CreateAccount("admin", "KataSandiAwal123");
+            s.Accounts.SetMainAdmin("admin");
+            s.Accounts.ResetMainAdminPassword("KataSandiAwal123");
+            Assert.True(s.Accounts.GetAccount("admin")!.FirstLogin);
             s.Accounts.ChangeAccountPassword("admin", "KataSandiAwal123", "KataSandiBaru123");
             Assert.False(s.Accounts.GetAccount("admin")!.FirstLogin);
         }
@@ -261,7 +262,10 @@ public class MainAdminTests
         var s = NewService();
         try
         {
-            s.Accounts.SeedMainAdminIfNeeded("KataSandiAwal123");
+            s.Accounts.CreateAccount("admin", "KataSandiAwal123");
+            s.Accounts.SetMainAdmin("admin");
+            s.Accounts.ResetMainAdminPassword("KataSandiAwal123");
+            Assert.True(s.Accounts.GetAccount("admin")!.FirstLogin);
             s.Accounts.ResetAccountPassword("admin", "KataSandiReset123");
             Assert.False(s.Accounts.GetAccount("admin")!.FirstLogin);
             Assert.True(PasswordHasher.Verify("KataSandiReset123", s.Accounts.GetAccount("admin")!.PasswordHash));
@@ -278,7 +282,8 @@ public class MainAdminTests
         var s = NewService();
         try
         {
-            s.Accounts.SeedMainAdminIfNeeded("KataSandiAwal123");
+            s.Accounts.CreateAccount("admin", "KataSandiAwal123");
+            s.Accounts.SetMainAdmin("admin");
             var migrated = s.Accounts.MigrateLegacyPassword("admin", "KataSandiMigrasi123");
             Assert.True(migrated.IsMainAdmin);
             Assert.False(migrated.FirstLogin);
@@ -315,7 +320,8 @@ public class MainAdminTests
         var s = NewService();
         try
         {
-            s.Accounts.SeedMainAdminIfNeeded("KataSandiAwal123");
+            s.Accounts.CreateAccount("admin", "KataSandiAwal123");
+            s.Accounts.SetMainAdmin("admin");
             Assert.Equal("admin", s.Accounts.GetMainAdmin()?.Username);
             var migrated = s.Accounts.MigrateLegacyPassword("operator1", "KataSandiMigrasi123");
             Assert.False(migrated.IsMainAdmin);

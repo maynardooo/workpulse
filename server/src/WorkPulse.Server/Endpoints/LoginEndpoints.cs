@@ -24,9 +24,11 @@ public sealed record AdminCookieOptions(bool Secure = false);
 ///   halaman login password-only tetap jalan sesudah ganti kata sandi).
 /// - GET /csrf → token CSRF milik sesi saat ini (butuh cookie sesi valid).
 /// - POST /logout → cabut sesi (cookie tidak lagi berlaku) + hapus cookie.
-/// - GET /login/first-login → publik (Tugas C): kredensial awal hanya bila
-///   Admin utama masih FirstLogin (kata sandi awal yang berlaku: env bila
-///   diset, bila tidak kata sandi awal default).
+/// - GET /login/first-login → publik: { needs_setup: true } bila server
+///   belum punya akun admin sama sekali (instalasi baru — tampilkan form
+///   setup akun admin pertama), { needs_setup: false } bila sudah ada.
+///   Tidak ada lagi kata sandi awal yang dikembalikan: akun admin pertama
+///   dibuat lewat POST /login/setup.
 /// - POST /login akun DB yang FirstLogin=true → respons membawa
 ///   requires_password_change: true (enforcement di AdminAuthMiddleware).
 /// Login berhasil/gagal, logout, dan IP terkunci dicatat (audit log, M-S6).
@@ -165,36 +167,18 @@ public sealed class LoginEndpoints
 
     /// <summary>
     /// GET /login/first-login (PUBLIK, tanpa sesi — halaman login belum
-    /// login): kembalikan kredensial awal hanya bila Admin utama ada DAN
-    /// FirstLogin=true; kata sandi yang dikembalikan adalah kata sandi awal
-    /// yang berlaku (env bila diset, bila tidak kata sandi awal default).
-    /// Selain itu { first_login: false } tanpa kredensial.
-    /// Kembalikan BOTH `password` dan `initial_password` dengan nilai yang
-    /// sama: frontend live (login.html) membaca
-    /// `data.password`, sedangkan spesifikasi tugas menyebut
-    /// `initial_password` — mengembalikan keduanya memenuhi keduanya.
-    /// Kata sandi awal yang berlaku dibaca tiap request (bukan disuntik
-    /// lewat opsi): nilainya hanya relevan saat first-login dan tidak
-    /// boleh di-cache di memori server; tes mengatur env var di sekitar
-    /// request. Kata sandi TIDAK PERNAH masuk log di sini.
+    /// login): penanda apakah server ini belum punya akun admin sama sekali
+    /// ({ needs_setup: true }) atau sudah ({ needs_setup: false }).
+    /// Frontend memakai ini untuk memutuskan menampilkan form setup akun
+    /// admin pertama atau form login biasa. Tidak ada lagi kata sandi awal
+    /// yang dikembalikan — akun admin pertama dibuat lewat POST /login/setup.
+    /// Setup terjadi sekali saja: sesudah akun dibuat, endpoint ini
+    /// selalu menjawab needs_setup=false (kecuali DB dihapus total).
     /// </summary>
     public IResult HandleFirstLogin()
     {
-        var main = _accounts.GetMainAdmin();
-        if (main is null || !main.FirstLogin)
-        {
-            return Results.Ok(new { first_login = false });
-        }
-
-        var initial = AdminAccountService.EffectiveInitialPassword();
-
-        return Results.Ok(new
-        {
-            first_login = true,
-            username = main.Username,
-            password = initial,
-            initial_password = initial,
-        });
+        var needsSetup = _accounts.ListAccounts().Count == 0;
+        return Results.Ok(new { needs_setup = needsSetup });
     }
 
     /// <summary>

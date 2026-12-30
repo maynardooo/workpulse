@@ -10,7 +10,8 @@ namespace WorkPulse.Server.Auth;
 /// IsMainAdmin: hanya satu akun yang menjadi Admin utama (Tugas B) —
 /// hanya dia yang boleh menunjuk Admin utama lain, dan dia tidak bisa
 /// dihapus sebelum menunjuk pengganti. FirstLogin: true hanya untuk akun
-/// seed (Tugas C) sampai kata sandinya diganti.
+/// yang kata sandinya direset lewat env (ADMIN_RESET_PASSWORD) sampai
+/// kata sandi itu diganti.
 /// </summary>
 public sealed record AdminAccount(string Username, string PasswordHash, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, bool IsMainAdmin = false, bool FirstLogin = false);
 
@@ -101,24 +102,6 @@ public sealed class AdminAccountService
 {
     /// <summary>Kunci productivity_settings: login legacy dimatikan ("1").</summary>
     public const string LegacyDisabledKey = "admin.legacy_disabled";
-
-    /// <summary>Env var kata sandi awal untuk seed Admin utama (Tugas C).
-    /// Opsional: bila tidak diset atau kosong, dipakai
-    /// <see cref="DefaultInitialPassword"/>.</summary>
-    public const string InitialPasswordEnvVar = "ADMIN_INITIAL_PASSWORD";
-
-    /// <summary>Kata sandi awal default Admin utama: dipakai bila env var
-    /// tidak diset. Ditampilkan di
-    /// halaman login saat first login dan wajib diganti sesudahnya.</summary>
-    public const string DefaultInitialPassword = "banuawuhu";
-
-    /// <summary>Kata sandi awal yang berlaku: env var bila diset dan tidak
-    /// kosong, bila tidak kata sandi awal default.</summary>
-    public static string EffectiveInitialPassword()
-    {
-        var env = Environment.GetEnvironmentVariable(InitialPasswordEnvVar);
-        return string.IsNullOrWhiteSpace(env) ? DefaultInitialPassword : env;
-    }
 
     /// <summary>Env var reset kata sandi Admin utama (Tugas C).</summary>
     public const string ResetPasswordEnvVar = "ADMIN_RESET_PASSWORD";
@@ -348,8 +331,8 @@ public sealed class AdminAccountService
     /// <summary>
     /// Pastikan ada Admin utama (Tugas B/C, dipakai startup): bila sudah
     /// ada, kembalikan dia; bila belum ada dan ada akun "admin", tunjuk
-    /// "admin" jadi Admin utama (akun seed fresh install-lah yang menjadi
-    /// Admin utama); bila belum ada dan tidak
+    /// "admin" jadi Admin utama (akun "admin" — yang dibuat lewat setup —
+    /// yang menjadi Admin utama); bila belum ada dan tidak
     /// ada akun "admin", kembalikan null — akun lain TIDAK PERNAH diangkat
     /// jadi Admin utama secara diam-diam. Null juga bila belum ada akun.
     /// </summary>
@@ -372,38 +355,11 @@ public sealed class AdminAccountService
     }
 
     /// <summary>
-    /// Seed Admin utama untuk fresh install (Tugas C): bila belum ada akun
-    /// SAMA SEKALI, buat akun "admin" dengan kata sandi awal yang berlaku
-    /// (parameter bila tidak kosong, bila tidak kata sandi awal default),
-    /// hash PBKDF2, IsMainAdmin=true, FirstLogin=true. Kembalikan akun yang
-    /// dibuat, atau null bila tidak seed (sudah ada akun). Idempotent.
-    /// TIDAK menonaktifkan login legacy — migrasi legacy tetap lewat jalur
-    /// yang sudah ada. Kata sandi awal divalidasi panjangnya seperti kata
-    /// sandi lain (terlalu pendek → ArgumentException, startup gagal
-    /// lantang daripada membuat Admin utama dengan kata sandi lemah).
-    /// </summary>
-    public AdminAccount? SeedMainAdminIfNeeded(string? initialPassword)
-    {
-        if (_storage.ListAdminAccounts().Count > 0)
-        {
-            return null;
-        }
-
-        var password = string.IsNullOrWhiteSpace(initialPassword) ? DefaultInitialPassword : initialPassword;
-        ValidatePassword(password);
-        var now = DateTimeOffset.UtcNow;
-        var account = new AdminAccount("admin", PasswordHasher.Hash(password), now, now, IsMainAdmin: true, FirstLogin: true);
-        _storage.UpsertAdminAccount(account);
-        return account;
-    }
-
-    /// <summary>
     /// Migrasi dari login legacy (dipakai sesi tanpa username): buat/timpa
     /// akun DB dengan kata sandi baru, lalu matikan login legacy.
     /// Kata sandi env lama TIDAK disimpan di mana pun di sini. Akun BARU
     /// hasil migrasi menjadi Admin utama bila belum ada Admin utama di
-    /// database (migrasi dari legacy: akun seed "admin" adalah Admin
-    /// utama); akun yang sudah ada mempertahankan flag Admin utama-nya.
+    /// database; akun yang sudah ada mempertahankan flag Admin utama-nya.
     /// </summary>
     public AdminAccount MigrateLegacyPassword(string username, string newPassword)
     {
