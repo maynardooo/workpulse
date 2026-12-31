@@ -220,8 +220,18 @@ public sealed class WorkPulseWorkerTests
             tracker, launcher, watchdog, new FakePipeServer(), machine, fallback, new JsonlTailReader(),
             // Isolasi OS: tanpa ini tes berlangganan SystemEvents asli dan
             // membaca Event Log runner Windows (hasil bergantung lingkungan).
-            Options.Create(serviceOptions ?? new ServiceOptions { DisableOsEventSourcesForTests = true }), logger ?? NullLogger<WorkPulseWorker>.Instance);
+            Options.Create(ForceOsIsolation(serviceOptions)), logger ?? NullLogger<WorkPulseWorker>.Instance);
         return (worker, machine);
+    }
+
+    // Isolasi OS tidak boleh hilang hanya karena pemanggil mengisi options:
+    // tanpa ini tes berikutnya yang StartAsync menghidupkan lagi langganan
+    // SystemEvents + pembacaan Event Log runner (flaky lingkungan).
+    private static ServiceOptions ForceOsIsolation(ServiceOptions? options)
+    {
+        var result = options ?? new ServiceOptions();
+        result.DisableOsEventSourcesForTests = true;
+        return result;
     }
 
     private static async Task<bool> WaitUntilAsync(Func<bool> condition, TimeSpan timeout)

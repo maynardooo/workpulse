@@ -40,6 +40,15 @@ public sealed class TestFixture : IAsyncLifetime
     public string TestAdminPassword { get; } = $"test-admin-{Guid.NewGuid():N}";
     public string TestAdminPasswordHash { get; private set; } = string.Empty;
 
+    /// <summary>Jam tetap fixture untuk PairingStore: kode pairing berganti
+    /// tiap jendela 30 detik jam nyata, jadi issue->verify yang menyeberang
+    /// batas jendela membuat tes merah acak. Dengan jam tetap kode tidak
+    /// pernah berganti di tengah tes.</summary>
+    public DateTimeOffset PairingNow { get; } = DateTimeOffset.UtcNow;
+
+    private WebApplication? _app;
+    private readonly Dictionary<string, string?> _envBefore = new();
+
     public HttpClient HttpClient { get; private set; } = null!;
     public HttpClient AnonymousHttpClient { get; private set; } = null!;
 
@@ -59,9 +68,14 @@ public sealed class TestFixture : IAsyncLifetime
         Directory.CreateDirectory(DataRoot);
         File.WriteAllText(TokensFile, $"{{\"{TestClientId}\": \"{TestTokenHash}\"}}");
 
-        Environment.SetEnvironmentVariable("WORKPULSE_DATA_ROOT", DataRoot);
-        Environment.SetEnvironmentVariable("WORKPULSE_TOKENS_FILE", TokensFile);
-        Environment.SetEnvironmentVariable(AdminAuthService.EnvVarName, TestAdminPasswordHash);
+        SetEnv("WORKPULSE_DATA_ROOT", DataRoot);
+        SetEnv("WORKPULSE_TOKENS_FILE", TokensFile);
+        SetEnv(AdminAuthService.EnvVarName, TestAdminPasswordHash);
+        // Jangan ikat UDP discovery 5198 / jalankan sweep retensi di tes:
+        // fixture pertama yang jalan merebut port itu dan pengumuman LAN
+        // asli bisa masuk DB fixture (hasil bergantung urutan class).
+        SetEnv("WORKPULSE_DISCOVERY_ENABLED", "false");
+        SetEnv("WORKPULSE_RETENTION_ENABLED", "false");
 
         // Build WebApplication secara manual untuk menghindari masalah WebApplicationFactory
         // dengan top-level statements dan konfigurasi yang tidak dilempar dengan benar.
@@ -69,7 +83,11 @@ public sealed class TestFixture : IAsyncLifetime
         builder.Configuration["WorkPulse:DataRoot"] = DataRoot;
         builder.Configuration["WorkPulse:TokensFile"] = TokensFile;
         AppBuilder.ConfigureServices(builder, DataRoot, TokensFile);
+        // Registrasi terakhir menang untuk resolusi tunggal: PairingStore
+        // memakai jam tetap fixture, bukan TimeProvider.System.
+        builder.Services.AddSingleton<TimeProvider>(new FixedTimeProvider(PairingNow));
         var app = builder.Build();
+        _app = app;
         // Urutan sama seperti Program.cs: exception handler dulu, lalu
         // header keamanan + anti-cache, lalu auth, lalu file statis,
         // lalu endpoint.
@@ -111,11 +129,31 @@ public sealed class TestFixture : IAsyncLifetime
         HttpClient.DefaultRequestHeaders.Add("X-CSRF-Token", TestCsrfToken);
     }
 
-    public Task DisposeAsync()
+    private void SetEnv(string name, string value)
     {
-        try { Directory.Delete(DataRoot, true); } catch { }
+        _envBefore.TryAdd(name, Environment.GetEnvironmentVariable(name));
+        Environment.SetEnvironmentVariable(name, value);
+    }
+
+    public async Task DisposeAsync()
+    {
         HttpClient?.Dispose();
         AnonymousHttpClient?.Dispose();
-        return Task.CompletedTask;
+        if (_app is not null)
+        {
+            // Stop + dispose app: tanpa ini hosted service dan file DB
+            // fixture bocor (terkunci di Windows) dan menumpuk per class.
+            try { await _app.StopAsync(); } catch { }
+            try { await _app.DisposeAsync(); } catch { }
+            _app = null;
+        }
+        foreach (var (name, value) in _envBefore)
+            Environment.SetEnvironmentVariable(name, value);
+        try { Directory.Delete(DataRoot, true); } catch { }
+    }
+
+    private sealed class FixedTimeProvider(DateTimeOffset now) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => now;
     }
 }

@@ -48,8 +48,8 @@ public class PairingEndpointsTests : IClassFixture<TestFixture>
             Str(doc.RootElement, "client_id"));
         Assert.Matches(@"^\d{6}$", Str(doc.RootElement, "code"));
         var expires = DateTimeOffset.Parse(Str(doc.RootElement, "expires_at"));
-        Assert.True(expires > DateTimeOffset.UtcNow.AddMinutes(4));
-        Assert.True(expires <= DateTimeOffset.UtcNow.AddMinutes(5).AddSeconds(5));
+        // Jam pairing fixture tetap: kedaluwarsa tepat 5 menit dari jam itu.
+        Assert.Equal(_fixture.PairingNow.AddMinutes(5), expires);
         var secondsLeft = doc.RootElement.GetProperty("seconds_left").GetInt32();
         Assert.InRange(secondsLeft, 0, 30);
     }

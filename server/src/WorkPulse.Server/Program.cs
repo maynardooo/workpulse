@@ -102,7 +102,10 @@ public static class AppBuilder
         builder.Services.AddSingleton<AdminAccountService>(sp =>
             new AdminAccountService(sp.GetRequiredService<SqliteStorage>()));
         builder.Services.AddSingleton<AdminEndpoints>();
-        builder.Services.AddSingleton<PairingStore>();
+        builder.Services.AddSingleton(TimeProvider.System);
+        builder.Services.AddSingleton<PairingStore>(sp =>
+            new PairingStore(sp.GetRequiredService<TimeProvider>(),
+                sp.GetService<ILogger<PairingStore>>()));
         builder.Services.AddSingleton<PairingVerifyRateLimiter>();
         builder.Services.AddSingleton<PairingVerifyRateLimiter>();
         builder.Services.AddSingleton<PairingNameStore>(sp =>
