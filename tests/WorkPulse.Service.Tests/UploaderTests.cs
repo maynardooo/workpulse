@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Text;
 using Microsoft.Extensions.Logging;
@@ -38,9 +39,9 @@ public sealed class UploaderTests : IDisposable
         return dir;
     }
 
-    private static string TodayString() => DateOnly.FromDateTime(DateTime.Now).ToString("yyyy-MM-dd");
+    private static string TodayString() => DateOnly.FromDateTime(DateTime.Now).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
-    private static string YesterdayString() => DateOnly.FromDateTime(DateTime.Now).AddDays(-1).ToString("yyyy-MM-dd");
+    private static string YesterdayString() => DateOnly.FromDateTime(DateTime.Now).AddDays(-1).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
     private static string Line(string start, string end, int dur, string state, string app, string title)
         => $"{{\"start\":\"{start}\",\"end\":\"{end}\",\"dur\":{dur},\"state\":\"{state}\",\"app\":\"{app}\",\"title\":\"{title}\"}}";

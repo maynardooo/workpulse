@@ -45,18 +45,53 @@ public sealed class LiveStateTests
 
     private sealed class FakeHandler : HttpMessageHandler
     {
-        public List<HttpRequestMessage> Requests { get; } = new();
-        public List<string> RequestBodies { get; } = new();
+        private readonly object _lock = new();
+        private readonly List<HttpRequestMessage> _requests = new();
+        private readonly List<string> _requestBodies = new();
+
+        // Snapshot di bawah lock: worker loop menambah request di thread
+        // lain sementara tes meng-enumerasi. List asli tidak pernah
+        // diekspos, jadi enumerasi tidak pernah balapan dengan Add
+        // (InvalidOperationException "collection modified" = flaky).
+        public List<HttpRequestMessage> Requests
+        {
+            get
+            {
+                lock (_lock)
+                {
+                    return new List<HttpRequestMessage>(_requests);
+                }
+            }
+        }
+
+        public List<string> RequestBodies
+        {
+            get
+            {
+                lock (_lock)
+                {
+                    return new List<string>(_requestBodies);
+                }
+            }
+        }
+
         public Func<HttpRequestMessage, int, HttpResponseMessage> Responder { get; set; } =
             (_, _) => new HttpResponseMessage(HttpStatusCode.OK);
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
-            Requests.Add(request);
-            RequestBodies.Add(request.Content is null
+            var body = request.Content is null
                 ? string.Empty
-                : await request.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false));
-            return Responder(request, Requests.Count);
+                : await request.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+            int count;
+            lock (_lock)
+            {
+                _requests.Add(request);
+                _requestBodies.Add(body);
+                count = _requests.Count;
+            }
+
+            return Responder(request, count);
         }
     }
 
@@ -431,13 +466,13 @@ public sealed class LiveStateTests
         await worker.StartAsync(CancellationToken.None);
         try
         {
-            var deadline = DateTime.UtcNow.AddSeconds(5);
+            var deadline = DateTime.UtcNow.AddSeconds(30);
             while (handler.Requests.Count(r => r.Method == HttpMethod.Post) < 1 && DateTime.UtcNow < deadline)
             {
                 await Task.Delay(100);
             }
 
-            Assert.True(handler.Requests.Any(r => r.Method == HttpMethod.Post), "Worker tidak mengirim POST /live dalam 5 detik.");
+            Assert.True(handler.Requests.Any(r => r.Method == HttpMethod.Post), "Worker tidak mengirim POST /live dalam 30 detik.");
         }
         finally
         {

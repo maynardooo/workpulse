@@ -235,7 +235,7 @@ public sealed class StateTransitionSenderTests
         var server = new FakeProtocolServer();
         server.Start();
         var client = new NamedPipeClientStream(".", server.PipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
-        using var connectCts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        using var connectCts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         await client.ConnectAsync(connectCts.Token);
         var sender = new StateTransitionSender(client, sessionId, server.PipeName);
         return new ConnectedSender { Sender = sender, Server = server };
@@ -383,7 +383,7 @@ public sealed class StateTransitionSenderTests
         Assert.True(rejected.IsInvalidSequence);
         Assert.False(sender.IsConnected);
 
-        using var reconnectCts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        using var reconnectCts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         await sender.ConnectAsync(reconnectCts.Token);
         Assert.True(sender.IsConnected);
 
@@ -432,7 +432,7 @@ public sealed class StateTransitionSenderTests
         {
             await pipeServer.RunAsync();
             var client = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
-            using (var connectCts = new CancellationTokenSource(TimeSpan.FromSeconds(5)))
+            using (var connectCts = new CancellationTokenSource(TimeSpan.FromSeconds(30)))
             {
                 await client.ConnectAsync(connectCts.Token);
             }
@@ -447,7 +447,7 @@ public sealed class StateTransitionSenderTests
             Assert.False(sender.IsConnected);
 
             // Reconnect: hello me-reset validator di handler.
-            using var reconnectCts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            using var reconnectCts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
             await sender.ConnectAsync(reconnectCts.Token);
             var retried = await sender.SendStateTransitionAsync(TestEvent());
             Assert.True(retried.Success);

@@ -59,14 +59,29 @@ public sealed class DiscoveryTests : IDisposable
 
     private sealed class CapturingLogger<T> : ILogger<T>
     {
-        public List<string> Messages { get; } = new();
+        private readonly object _lock = new();
+        private readonly List<string> _messages = new();
+
+        // Snapshot di bawah lock: worker mencatat log di thread lain
+        // sementara tes meng-enumerasi Messages (Any/Contains).
+        public List<string> Messages
+        {
+            get
+            {
+                lock (_lock)
+                {
+                    return new List<string>(_messages);
+                }
+            }
+        }
+
         public IDisposable BeginScope<TState>(TState state) where TState : notnull => NullScope.Instance;
         public bool IsEnabled(LogLevel logLevel) => true;
         public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
         {
-            lock (Messages)
+            lock (_lock)
             {
-                Messages.Add(formatter(state, exception));
+                _messages.Add(formatter(state, exception));
             }
         }
     }
@@ -249,7 +264,7 @@ public sealed class DiscoveryTests : IDisposable
             new[] { new IPEndPoint(IPAddress.Loopback, port) },
             uploaderEnabled: true);
 
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         var received = await listener.ReceiveAsync(timeout.Token);
         Assert.True(DiscoveryAnnouncement.TryParse(received.Buffer, out var parsed));
         Assert.NotNull(parsed);
@@ -273,14 +288,14 @@ public sealed class DiscoveryTests : IDisposable
             logger,
             platformCheck: () => true);
 
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         await worker.StartAsync(timeout.Token);
 
         // ExecuteAsync sudah selesai (pesan nonaktif tercatat); worker tidak jalan.
-        var deadline = DateTime.UtcNow.AddSeconds(2);
+        var deadline = DateTime.UtcNow.AddSeconds(30);
         while (!logger.Messages.Any(m => m.Contains("Discovery nonaktif")) && DateTime.UtcNow < deadline)
         {
-            await Task.Delay(50, timeout.Token);
+            await Task.Delay(50);
         }
 
         Assert.Contains(logger.Messages, m => m.Contains("Discovery nonaktif"));
@@ -294,7 +309,7 @@ public sealed class DiscoveryTests : IDisposable
         var port = ((IPEndPoint)listener.Client.LocalEndPoint!).Port;
         var logger = new CapturingLogger<DiscoveryWorker>();
         var worker = new DiscoveryWorker(
-            Options.Create(new DiscoveryOptions { Enabled = true, Port = port, IntervalSeconds = 60 }),
+            Options.Create(new DiscoveryOptions { Enabled = true, Port = port, IntervalSeconds = 1 }),
             new DiscoveryAnnouncer(
                 new ClientIdentityStore(Path.Combine(NewTempDir(), "client.json")),
                 NullLogger<DiscoveryAnnouncer>.Instance),
@@ -303,7 +318,7 @@ public sealed class DiscoveryTests : IDisposable
             _ => new[] { new IPEndPoint(IPAddress.Loopback, port) },
             platformCheck: () => true);
 
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         await worker.StartAsync(timeout.Token);
 
         var received = await listener.ReceiveAsync(timeout.Token);

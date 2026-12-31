@@ -18,6 +18,12 @@ dari nomor pra-rilis 1.0.44–1.0.48.
 
 ### Diperbaiki
 
+- Tes flaky distabilkan: snapshot ber-lock untuk handler/logger tes
+  (LiveState, Discovery), interval discovery tes 1 detik, pembacaan
+  exe Agent tahan transient saat penukaran file, batas waktu polling
+  pipe berbasis waktu, dan timeout async tes 5 → 30 detik. Tanggal
+  uploader kini selalu InvariantCulture (nama berkas, URL ingest,
+  kunci cursor) agar tidak bergeser di kultur kalender non-Gregorian.
 - Bug trial bersih rc1: nama PC hasil pairing kini tampil di dashboard
   (sebelumnya "PC belum bernama"); kartu Jam PC kini terisi dari
   `/clients/agents` dengan ambang default 60 detik (sebelumnya semua

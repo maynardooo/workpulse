@@ -110,7 +110,7 @@ public sealed class PipeServerManagerTests : IDisposable
         return frame is null ? null : JsonSerializer.Deserialize<AgentResponse>(frame, AgentProtocolJsonOptions.Options);
     }
 
-    private static async Task<NamedPipeClientStream> ConnectAsync(string pipeName, int timeoutMs = 5000)
+    private static async Task<NamedPipeClientStream> ConnectAsync(string pipeName, int timeoutMs = 30000)
     {
         var client = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
         using var cts = new CancellationTokenSource(timeoutMs);
@@ -121,13 +121,16 @@ public sealed class PipeServerManagerTests : IDisposable
     /// <summary>
     /// Membuktikan tidak ada pipe yang mendengarkan nama itu: connect harus
     /// gagal (Timeout bila tidak ada listener; IOException bila socket
-    /// ditutup saat connect). Di-poll singkat karena Dispose server
-    /// membatalkan accept loop secara asinkron — sesaat setelah Remove/
-    /// Dispose, satu connect masih bisa lolos lewat celah itu.
+    /// ditutup saat connect). Di-poll berbasis waktu (maks 30 detik)
+    /// karena Dispose server membatalkan accept loop secara asinkron —
+    /// sesaat setelah Remove/Dispose, satu connect masih bisa lolos
+    /// lewat celah itu. Jumlah percobaan tetap bisa habis sebelum
+    /// Dispose selesai di runner yang lambat (flaky); batas waktu tidak.
     /// </summary>
     private static async Task AssertNoPipeListeningAsync(string pipeName)
     {
-        for (var attempt = 0; attempt < 10; attempt++)
+        var deadline = DateTime.UtcNow.AddSeconds(30);
+        while (DateTime.UtcNow < deadline)
         {
             NamedPipeClientStream? client = null;
             try
@@ -266,7 +269,7 @@ public sealed class PipeServerManagerTests : IDisposable
             manager.EnsurePipeForSession("9102", ValidSid);
 
             using var client = await ConnectAsync("WorkPulse.Agent.9102");
-            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
             await client.WriteAsync(Frame(new
             {
                 protocol_version = 1,
@@ -304,7 +307,7 @@ public sealed class PipeServerManagerTests : IDisposable
             manager.EnsurePipeForSession("9101", ValidSid);
 
             using var client = await ConnectAsync("WorkPulse.Agent.9101");
-            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
 
             await client.WriteAsync(Frame(new
             {

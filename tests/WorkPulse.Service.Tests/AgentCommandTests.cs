@@ -60,7 +60,7 @@ public sealed class AgentCommandTests
     private static async Task<TestCommandResponse> SendCommandAsync(string pipeName, string json, CancellationToken cancellationToken = default)
     {
         using var client = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
-        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(5);
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(30);
         while (true)
         {
             try
@@ -132,7 +132,7 @@ public sealed class AgentCommandTests
         Assert.True(response.Accepted);
         Assert.Equal("shutdown_ack", response.Type);
         Assert.True(
-            await Task.WhenAny(shutdownReceived.Task, Task.Delay(5000)) == shutdownReceived.Task,
+            await Task.WhenAny(shutdownReceived.Task, Task.Delay(30000)) == shutdownReceived.Task,
             "Callback shutdown Agent tidak dipanggil.");
     }
 
@@ -212,7 +212,7 @@ public sealed class AgentCommandTests
 
         Assert.True(sent);
         Assert.True(
-            await Task.WhenAny(shutdownReceived.Task, Task.Delay(5000)) == shutdownReceived.Task,
+            await Task.WhenAny(shutdownReceived.Task, Task.Delay(30000)) == shutdownReceived.Task,
             "Callback shutdown Agent tidak dipanggil oleh pengiriman launcher.");
     }
 

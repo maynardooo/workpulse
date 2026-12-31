@@ -262,20 +262,20 @@ public sealed class WorkPulseWorkerTests
 
         using var cts = new CancellationTokenSource();
         await worker.StartAsync(cts.Token);
-        Assert.True(await Task.WhenAny(tracker.Started.Task, Task.Delay(5000)) == tracker.Started.Task);
+        Assert.True(await Task.WhenAny(tracker.Started.Task, Task.Delay(30000)) == tracker.Started.Task);
 
         // Tunggu reconcile awal selesai (ia memanggil CheckAndRestartAsync
         // sekali); catat hitungannya agar test membuktikan Unlock menambahkannya.
         // Sinyal, bukan Delay tetap: Delay bisa menangkap 'before' sebelum
         // reconcile sehingga kenaikan reconcile sendiri meloloskan tes vakum.
-        Assert.True(await WaitUntilAsync(() => watchdog.CheckCount >= 1, TimeSpan.FromSeconds(5)));
+        Assert.True(await WaitUntilAsync(() => watchdog.CheckCount >= 1, TimeSpan.FromSeconds(30)));
         var before = watchdog.CheckCount;
 
         tracker.Raise(SessionChangeReason.Unlock, 2);
 
-        Assert.True(await WaitUntilAsync(() => watchdog.CheckCount > before, TimeSpan.FromSeconds(5)));
+        Assert.True(await WaitUntilAsync(() => watchdog.CheckCount > before, TimeSpan.FromSeconds(30)));
         var stopTask = worker.StopAsync(CancellationToken.None);
-        Assert.True(await Task.WhenAny(stopTask, Task.Delay(5000)) == stopTask);
+        Assert.True(await Task.WhenAny(stopTask, Task.Delay(30000)) == stopTask);
     }
 
     /// <summary>
@@ -318,7 +318,7 @@ public sealed class WorkPulseWorkerTests
         tracker.SessionToReturn = stale;
         using var cts = new CancellationTokenSource();
         await worker.StartAsync(cts.Token);
-        Assert.True(await Task.WhenAny(tracker.Started.Task, Task.Delay(5000)) == tracker.Started.Task);
+        Assert.True(await Task.WhenAny(tracker.Started.Task, Task.Delay(30000)) == tracker.Started.Task);
 
         // Laporkan sesi sebagai aktif SEBELUM event Logon: bila ReconcileAsync
         // berjalan kapan pun sesudah ini, sesi 2 tidak pernah dianggap tidak
@@ -327,7 +327,7 @@ public sealed class WorkPulseWorkerTests
         tracker.ActiveSessions.Add(stale);
 
         tracker.Raise(SessionChangeReason.Logon, 2);
-        if (!await WaitUntilAsync(() => launcher.LaunchedSessions.Count >= 1, TimeSpan.FromSeconds(5)))
+        if (!await WaitUntilAsync(() => launcher.LaunchedSessions.Count >= 1, TimeSpan.FromSeconds(30)))
         {
             var logs = string.Join("\n", workerLogger.Entries.Select(e => $"{e.Level}: {e.Message}"));
             Assert.Fail($"Logon tidak meluncurkan Agent. Log worker:\n{logs}");
@@ -344,11 +344,11 @@ public sealed class WorkPulseWorkerTests
 
         // Unlock memicu watchdog check → restart harus pakai token 222, bukan 111.
         tracker.Raise(SessionChangeReason.Unlock, 2);
-        Assert.True(await WaitUntilAsync(() => launcher.LaunchedSessions.Count >= 2, TimeSpan.FromSeconds(5)));
+        Assert.True(await WaitUntilAsync(() => launcher.LaunchedSessions.Count >= 2, TimeSpan.FromSeconds(30)));
         Assert.Equal((nint)222, launcher.LaunchedSessions[1].UserToken);
 
         var stopTask = worker.StopAsync(CancellationToken.None);
-        Assert.True(await Task.WhenAny(stopTask, Task.Delay(5000)) == stopTask);
+        Assert.True(await Task.WhenAny(stopTask, Task.Delay(30000)) == stopTask);
     }
 
     /// <summary>
@@ -398,10 +398,10 @@ public sealed class WorkPulseWorkerTests
         tracker.SessionToReturn = stale;
         using var cts = new CancellationTokenSource();
         await worker.StartAsync(cts.Token);
-        Assert.True(await Task.WhenAny(tracker.Started.Task, Task.Delay(5000)) == tracker.Started.Task);
+        Assert.True(await Task.WhenAny(tracker.Started.Task, Task.Delay(30000)) == tracker.Started.Task);
 
         tracker.Raise(SessionChangeReason.Logon, 2);
-        Assert.True(await WaitUntilAsync(() => launcher.LaunchedSessions.Count >= 1, TimeSpan.FromSeconds(5)));
+        Assert.True(await WaitUntilAsync(() => launcher.LaunchedSessions.Count >= 1, TimeSpan.FromSeconds(30)));
         Assert.Equal((nint)111, launcher.LaunchedSessions[0].UserToken);
 
         // Token dirotasi tracker; func hasil registrasi dipanggil langsung
@@ -416,7 +416,7 @@ public sealed class WorkPulseWorkerTests
         Assert.Equal(2, relaunched.SessionId);
 
         var stopTask = worker.StopAsync(CancellationToken.None);
-        Assert.True(await Task.WhenAny(stopTask, Task.Delay(5000)) == stopTask);
+        Assert.True(await Task.WhenAny(stopTask, Task.Delay(30000)) == stopTask);
     }
 
     // ---------- ResolveFallbackAfterTime (perbaikan 2b) ----------

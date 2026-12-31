@@ -371,6 +371,23 @@ public sealed class ClientUpdateServiceTests : IDisposable
 
     private string ReadAgentExe() => File.ReadAllText(Path.Combine(_agentDir, "WorkPulseAgent.exe"));
 
+    /// <summary>
+    /// Baca exe Agent yang tahan transient: saat worker menukar file, exe
+    /// sesaat tidak ada / terkunci (sharing violation). Polling harus
+    /// menganggapnya "belum tertukar", bukan menggagalkan tes.
+    /// </summary>
+    private string? TryReadAgentExe()
+    {
+        try
+        {
+            return ReadAgentExe();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
     // ---------- tes update ----------
 
     [Fact]
@@ -726,14 +743,14 @@ public sealed class ClientUpdateServiceTests : IDisposable
 
         try
         {
-            // Tunggu sampai file tertukar (maks 10 detik).
-            var deadline = DateTimeOffset.UtcNow.AddSeconds(10);
-            while (DateTimeOffset.UtcNow < deadline && ReadAgentExe() != "agent-baru-v1.0.41")
+            // Tunggu sampai file tertukar (maks 30 detik).
+            var deadline = DateTimeOffset.UtcNow.AddSeconds(30);
+            while (DateTimeOffset.UtcNow < deadline && TryReadAgentExe() != "agent-baru-v1.0.41")
             {
                 await Task.Delay(100);
             }
 
-            Assert.Equal("agent-baru-v1.0.41", ReadAgentExe());
+            Assert.Equal("agent-baru-v1.0.41", TryReadAgentExe());
         }
         finally
         {

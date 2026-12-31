@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 
 namespace WorkPulse.Service.Uploader;
@@ -16,7 +17,7 @@ public sealed record UploadCursor(Dictionary<string, DateCursor> Offsets)
     public static UploadCursor Empty() => new(new Dictionary<string, DateCursor>());
 
     public DateCursor ForDate(DateOnly date)
-        => Offsets.TryGetValue(date.ToString("yyyy-MM-dd"), out var cursor)
+        => Offsets.TryGetValue(date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), out var cursor)
             ? cursor
             : new DateCursor(0, null);
 
@@ -24,7 +25,7 @@ public sealed record UploadCursor(Dictionary<string, DateCursor> Offsets)
     {
         var copy = new Dictionary<string, DateCursor>(Offsets)
         {
-            [date.ToString("yyyy-MM-dd")] = cursor,
+            [date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)] = cursor,
         };
         return this with { Offsets = copy };
     }
@@ -32,7 +33,7 @@ public sealed record UploadCursor(Dictionary<string, DateCursor> Offsets)
     /// <summary>Buang entri tanggal yang berkasnya sudah tidak ada.</summary>
     public UploadCursor PruneTo(IEnumerable<DateOnly> existingDates)
     {
-        var keep = new HashSet<string>(existingDates.Select(d => d.ToString("yyyy-MM-dd")));
+        var keep = new HashSet<string>(existingDates.Select(d => d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)));
         var copy = Offsets.Where(kv => keep.Contains(kv.Key))
             .ToDictionary(kv => kv.Key, kv => kv.Value);
         return this with { Offsets = copy };
