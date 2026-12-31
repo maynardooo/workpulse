@@ -4,6 +4,10 @@ version: 2
 # itu keputusan sadar tersendiri, bukan PR Dependabot rutin. Karena itu
 # update mayor untuk keduanya di-ignore di bawah; minor/patch tetap datang
 # (terkelompok). Hapus aturan ignore-nya saat migrasi .NET diputuskan.
+# Sama untuk Serilog: paket-paketnya (Serilog, Serilog.Sinks.*,
+# Serilog.Extensions.Hosting, Serilog.Settings.Configuration) harus naik
+# mayor bersama-sama sebagai satu migrasi logging yang disadari — PR mayor
+# satuan per paket hanya saling memblokir. Minor/patch tetap datang.
 # Cooldown 7 hari: versi yang baru terbit dibiarkan matang dulu sebelum
 # Dependabot membuka PR (hanya update versi rutin, bukan perbaikan keamanan).
 updates:
@@ -28,6 +32,10 @@ updates:
       - dependency-name: "Microsoft.*"
         update-types: ["version-update:semver-major"]
       - dependency-name: "System.*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "Serilog"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "Serilog.*"
         update-types: ["version-update:semver-major"]
     groups:
       nuget:
