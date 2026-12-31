@@ -252,12 +252,12 @@ public sealed class WorkPulseWorkerShutdownTests
         var start = new DateTimeOffset(2026, 12, 27, 10, 0, 0, TimeSpan.FromHours(7));
         var (worker, machine) = CreateWorkerWithMachine(writer, start);
 
-        // Buka interval ActiveApp seperti Agent yang sedang melapor.
-        machine.ApplyAgentEvent(start.AddMinutes(2), ComputerState.ActiveApp, "chrome.exe", "Google Chrome");
-
         using var cts = new CancellationTokenSource();
         await worker.StartAsync(cts.Token);
         await Task.Delay(300, CancellationToken.None);
+        // Buka interval ActiveApp sesudah StartBootLoginScreen worker,
+        // supaya urutannya deterministik (tidak balapan dengan startup).
+        machine.ApplyAgentEvent(start.AddMinutes(2), ComputerState.ActiveApp, "chrome.exe", "Google Chrome");
         cts.Cancel();
         await worker.StopAsync(CancellationToken.None);
 
