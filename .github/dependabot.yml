@@ -8,6 +8,10 @@ version: 2
 # Serilog.Extensions.Hosting, Serilog.Settings.Configuration) harus naik
 # mayor bersama-sama sebagai satu migrasi logging yang disadari — PR mayor
 # satuan per paket hanya saling memblokir. Minor/patch tetap datang.
+# Sama untuk tooling test (coverlet.*, xunit.runner.*,
+# Microsoft.NET.Test.Sdk): lompatan mayornya (mis. xunit v2 -> v3)
+# adalah migrasi test yang disadari dan terkoordinasi, bukan PR satuan.
+# Minor/patch tetap datang.
 # Cooldown 7 hari: versi yang baru terbit dibiarkan matang dulu sebelum
 # Dependabot membuka PR (hanya update versi rutin, bukan perbaikan keamanan).
 updates:
@@ -37,6 +41,12 @@ updates:
         update-types: ["version-update:semver-major"]
       - dependency-name: "Serilog.*"
         update-types: ["version-update:semver-major"]
+      - dependency-name: "coverlet.*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "xunit.runner.*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "Microsoft.NET.Test.Sdk"
+        update-types: ["version-update:semver-major"]
     groups:
       nuget:
         update-types: [minor, patch]
@@ -51,6 +61,12 @@ updates:
       - dependency-name: "Microsoft.*"
         update-types: ["version-update:semver-major"]
       - dependency-name: "System.*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "coverlet.*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "xunit.runner.*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "Microsoft.NET.Test.Sdk"
         update-types: ["version-update:semver-major"]
     groups:
       nuget-server:
