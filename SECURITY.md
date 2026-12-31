@@ -5,7 +5,7 @@
 | Versi | Didukung |
 |---|---|
 | 1.0.x | Ya |
-| < 1.0.0 (pra-rilis 1.0.44–1.0.48) | Tidak — perbarui ke 1.0.0 |
+| < 1.0.0 | Tidak — perbarui ke 1.0.0 |
 
 ## Melaporkan kerentanan
 

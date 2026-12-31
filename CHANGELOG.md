@@ -10,7 +10,7 @@ dan proyek ini mengikuti [Semantic Versioning](https://semver.org/lang/id/).
 Isi di bawah ini adalah calon rilis publik pertama, **1.0.0** —
 belum diterbitkan. Prerelease terakhir adalah `v1.0.0-rc.2`;
 tanggal dan tautan perbandingan diisi saat tag `v1.0.0` dibuat.
-Penomoran direset dari nomor pra-rilis 1.0.44–1.0.48. Label login
+Label login
 "Username"/"Password" di bawah baru masuk `main` sesudah rc2, jadi
 belum ada di image rc2.
 

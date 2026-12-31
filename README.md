@@ -51,11 +51,6 @@ Panduan lengkap: [Tutorial: instalasi server](docs/tutorials/install-server.md).
 
 Panduan lengkap: [Tutorial: instalasi client pertama](docs/tutorials/install-client.md).
 
-> **Migrasi dari pra-rilis 1.0.44–1.0.48:** instalasi pra-rilis harus
-> di-uninstall dulu sebelum memasang MSI 1.0.0 (Windows Installer
-> menolak "downgrade" numerik 1.0.44 → 1.0.0). Sesudah itu, update
-> berikutnya berjalan lewat server seperti biasa.
-
 ## Dokumentasi
 
 Dokumentasi lengkap ada di situs docs (GitHub Pages):
