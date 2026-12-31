@@ -145,13 +145,18 @@ public sealed class ClientUpdateServiceTests : IDisposable
     {
         private readonly Dictionary<int, (AgentProcessInfo Info, SessionInfo Session)> _tracked = new();
         private readonly Dictionary<int, DateTimeOffset> _heartbeats = new();
+        private readonly Dictionary<int, int> _heartbeatReads = new();
         private readonly object _lock = new();
 
         public bool IsRunning => _tracked.Count > 0;
 
         /// <summary>
-        /// Bila true, RegisterAsync menjadwalkan heartbeat ~1 detik kemudian
-        /// (simulasi Agent baru terhubung ke pipe + mengirim heartbeat).
+        /// Bila true, heartbeat pertama sesudah benih registrasi tampak pada
+        /// pembacaan berikutnya (simulasi Agent baru mengirim heartbeat).
+        /// Deterministik tanpa waktu nyata: versi lama memakai Task.Delay(50)
+        /// yang balapan dengan penangkapan benih di WaitForHeartbeatsAsync —
+        /// bila thread produksi tertunda >50 ms, benih sudah nilai masa depan
+        /// dan verifikasi timeout; bila Task.Run tertunda, timeout juga.
         /// </summary>
         public bool SimulateHeartbeatOnRegister { get; set; } = true;
 
@@ -165,23 +170,8 @@ public sealed class ClientUpdateServiceTests : IDisposable
                 _tracked[processInfo.ProcessId] = (processInfo, sessionInfo);
                 // Benih heartbeat = waktu registrasi, seperti AgentWatchdog (H-C1).
                 _heartbeats[processInfo.ProcessId] = DateTimeOffset.UtcNow;
+                _heartbeatReads[processInfo.ProcessId] = 0;
                 RegisteredPids.Add(processInfo.ProcessId);
-            }
-
-            if (SimulateHeartbeatOnRegister)
-            {
-                var pid = processInfo.ProcessId;
-                _ = Task.Run(async () =>
-                {
-                    await Task.Delay(50).ConfigureAwait(false);
-                    lock (_lock)
-                    {
-                        if (_tracked.ContainsKey(pid))
-                        {
-                            _heartbeats[pid] = DateTimeOffset.UtcNow + TimeSpan.FromSeconds(1);
-                        }
-                    }
-                });
             }
 
             return Task.CompletedTask;
@@ -229,7 +219,14 @@ public sealed class ClientUpdateServiceTests : IDisposable
         {
             lock (_lock)
             {
-                return _heartbeats.TryGetValue(processId, out var last) ? last : null;
+                if (!_heartbeats.TryGetValue(processId, out var last)) return null;
+                // Pembacaan pertama = benih registrasi; berikutnya heartbeat
+                // sungguhan (benih + 1 detik) bila simulasi aktif.
+                var reads = _heartbeatReads.GetValueOrDefault(processId);
+                _heartbeatReads[processId] = reads + 1;
+                return SimulateHeartbeatOnRegister && reads >= 1
+                    ? last + TimeSpan.FromSeconds(1)
+                    : last;
             }
         }
     }
