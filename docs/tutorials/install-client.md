@@ -52,12 +52,6 @@ Yang terpasang:
 - Service langsung jalan, tapi uploader belum aktif — PC belum
   terdaftar di server sampai langkah enrollment di bawah.
 
-> **Migrasi dari pra-rilis 1.0.44–1.0.48:** uninstall dulu versi
-> pra-rilisnya, lalu instal MSI 1.0.0. Windows Installer menolak
-> "downgrade" numerik (1.0.0 < 1.0.44), jadi upgrade langsung tidak
-> bisa. Identitas PC di `C:\ProgramData\WorkPulse\` tidak ikut
-> terhapus saat uninstall.
-
 ## Langkah 3 — Terbitkan kode pairing (di dashboard)
 
 1. Buka dashboard server, masuk ke **Pengaturan**.

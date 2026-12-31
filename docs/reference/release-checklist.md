@@ -89,15 +89,6 @@ dashboard ([Panduan: update Agent lewat upload](../how-to/update-agent.md)):
       Agent X.Y.Z (atau "tidak diperlukan" bila sudah X.Y.Z), bukan
       penolakan.
 
-## Migrasi client pra-rilis 1.0.44–1.0.48
-
-Client pra-rilis 1.0.44–1.0.48 pindah ke 1.0.0 lewat **satu install MSI
-manual**, bukan lewat update server. Alasannya: `MajorUpgrade` MSI
-menolak downgrade numerik (1.0.0 < 1.0.44 dari sudut Windows
-Installer) — jadi uninstall dulu versi pra-rilisnya, lalu install MSI
-1.0.0. Sesudah itu client 1.0.0 mendapat update Agent berikutnya
-lewat server seperti biasa.
-
 ## Pengaturan repo (sekali, saat repo baru dibuat)
 
 - [ ] CodeQL aktif.

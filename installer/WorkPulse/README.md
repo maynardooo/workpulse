@@ -101,12 +101,6 @@ bertahan melewati upgrade; data hanya hilang saat uninstall murni.
 - **Upgrade MSI-ke-MSI** (mis. 1.0.0 → 1.0.1): instal MSI baru di atas
   yang lama; identitas PC (`appsettings.json`, token DPAPI, JSONL,
   cursor) bertahan.
-- **Migrasi dari pra-rilis 1.0.44–1.0.48 ke 1.0.0:** uninstall dulu
-  versi pra-rilisnya, lalu instal MSI 1.0.0. Windows Installer menolak
-  "downgrade" numerik (1.0.0 < 1.0.44), jadi upgrade langsung tidak
-  bisa. Sesudah 1.0.0 terpasang, update berikutnya berjalan lewat
-  server seperti biasa.
-
 ## Catatan heat
 
 - Daftar file publish (`ServiceFiles` / `AgentFiles`) di-generate Heat
