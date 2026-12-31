@@ -7,24 +7,12 @@ dan proyek ini mengikuti [Semantic Versioning](https://semver.org/lang/id/).
 
 ## [Unreleased]
 
-Isi di bawah ini adalah rilis publik pertama, **1.0.0**. Tanggal dan
-tautan perbandingan diisi saat tag `v1.0.0` dibuat. Penomoran direset
-dari nomor pra-rilis 1.0.44–1.0.48.
-
-### Diubah
-
-- Label login dan penyiapan awal kini "Username" dan "Password";
-  placeholder "Kosongkan untuk admin" dihapus.
-
-### Diperbaiki
-
-- Bug trial bersih rc1: nama PC hasil pairing kini tampil di dashboard
-  (sebelumnya "PC belum bernama"); kartu Jam PC kini terisi dari
-  `/clients/agents` dengan ambang default 60 detik (sebelumnya semua
-  "Belum diketahui" dan ambang tampil 5 menit); template
-  `docker-compose.yml` tidak lagi me-mount `/etc/timezone` yang tidak
-  ada di semua host; uninstall MSI menghapus bersih
-  `C:\ProgramData\WorkPulse` beserta isinya (upgrade tetap aman).
+Isi di bawah ini adalah calon rilis publik pertama, **1.0.0** —
+belum diterbitkan. Prerelease terakhir adalah `v1.0.0-rc.2`;
+tanggal dan tautan perbandingan diisi saat tag `v1.0.0` dibuat.
+Penomoran direset dari nomor pra-rilis 1.0.44–1.0.48. Label login
+"Username"/"Password" di bawah baru masuk `main` sesudah rc2, jadi
+belum ada di image rc2.
 
 ### Ditambahkan
 
@@ -67,7 +55,7 @@ dari nomor pra-rilis 1.0.44–1.0.48.
   dan rebuild SQLite read-model dari JSONL saat startup (tahan
   terhadap baris data yang rusak).
 - Dashboard web langsung dari server (`/`): Dashboard live, Laporan,
-  PC & Agent, dan Settings; polling 2 detik.
+  PC & Agent, dan Pengaturan; polling 2 detik.
 - Autentikasi admin: sesi cookie HttpOnly 7 hari, rate limit login
   (5 gagal per IP per 15 menit), CSRF di semua POST pengubah state,
   header keamanan, dan anti-cache sesudah logout.
@@ -77,9 +65,6 @@ dari nomor pra-rilis 1.0.44–1.0.48.
 - Admin utama: satu akun Admin utama; transfer peran, reset kata
   sandi akun lain, dan penghapusan akun dibatasi untuk Admin utama;
   set-main wajib konfirmasi kata sandi Admin utama.
-- Login pertama: instalasi baru membuat akun `admin` sebagai Admin
-  utama saat start pertama; admin wajib mengganti kata sandi awal
-  saat login pertama.
 - Pendaftaran PC baru via kode pairing 6 digit (dengan rate limit
   per-IP) atau via token dari dashboard; token client hanya disimpan
   sebagai hash SHA-256, dapat dirotasi dan dicabut tanpa restart.
@@ -87,7 +72,7 @@ dari nomor pra-rilis 1.0.44–1.0.48.
   jejak audit).
 - Zona waktu server: deteksi zona lokal otomatis + override dari
   dashboard (tanpa restart); container mengikuti zona waktu host
-  lewat mount `/etc/localtime` + `/etc/timezone`.
+  lewat mount `/etc/localtime`.
 - Selisih jam per PC: server menerima dan menampilkan offset jam
   tiap PC beserta penanda bila melewati ambang.
 - Daftar pengecualian privasi: aplikasi/situs yang tidak dicatat
@@ -100,9 +85,10 @@ dari nomor pra-rilis 1.0.44–1.0.48.
   integritas SQLite), rollback server berbasis tag image, dan
   HEALTHCHECK container.
 - Upload update Agent lewat dashboard (Agent saja): Unggah →
-  Verifikasi (SHA-256) → Update Now; paket lama dipertahankan untuk
-  rollback. Verifikasi gagal menampilkan
-  "SHA 256 Gagal, keamanan file diragukan" dan Update Now tetap mati.
+  Verifikasi (SHA-256) → Update Now; paket lama tetap tersimpan di
+  server (lihat batasan rollback di bawah). Verifikasi gagal
+  menampilkan "SHA 256 Gagal, keamanan file diragukan" dan
+  Update Now tetap mati.
 - Check-for-updates server via GHCR (di Pengaturan, terpisah dari cek
   Agent): server meminta token anonim lalu daftar tag, membandingkan
   tag stabil tertinggi dengan versi yang sedang jalan; bila ghcr.io
@@ -111,7 +97,7 @@ dari nomor pra-rilis 1.0.44–1.0.48.
 **Dashboard & Laporan**
 
 - Tema visual final (gelap, satu layar 1920x1080, font Inter lokal):
-  Dashboard, Laporan, Detail PC, PC & Agent, Settings, dan halaman
+  Dashboard, Laporan, Detail PC, PC & Agent, Pengaturan, dan halaman
   login — termasuk tampilan satu kolom untuk HP.
 - Laporan harian: daftar aktivitas harian per PC, status "Banyak
   tidak aktif" (ambang 2 jam / 30%), kategori Produktif/Tidak
@@ -125,13 +111,17 @@ dari nomor pra-rilis 1.0.44–1.0.48.
 **Instalasi**
 
 - Client: installer MSI (WiX 5) — Service + Agent self-contained
-  .NET 10, upgrade MSI-ke-MSI, identitas PC bertahan melewati
-  upgrade dan uninstall.
+  .NET 10, upgrade MSI-ke-MSI; identitas PC bertahan melewati
+  upgrade, sedangkan uninstall menghapus bersih
+  `C:\ProgramData\WorkPulse` beserta isinya.
 - Server: satu file `docker-compose.yml` (image dari
   GitHub Container Registry, `network_mode: host` untuk discovery
   LAN; `.env` sepenuhnya opsional).
 
 ### Diubah
+
+- Label login dan penyiapan awal kini "Username" dan "Password";
+  placeholder "Kosongkan untuk admin" dihapus.
 
 **Instalasi server ala Immich**
 
@@ -152,6 +142,14 @@ dari nomor pra-rilis 1.0.44–1.0.48.
 - Tag image `:1.0.0` dipakai apa adanya — tanpa pin digest manual.
 
 ### Diperbaiki
+
+- Bug trial bersih rc1: nama PC hasil pairing kini tampil di dashboard
+  (sebelumnya "PC belum bernama"); kartu Jam PC kini terisi dari
+  `/clients/agents` dengan ambang default 60 detik (sebelumnya semua
+  "Belum diketahui" dan ambang tampil 5 menit); template
+  `docker-compose.yml` tidak lagi me-mount `/etc/timezone` yang tidak
+  ada di semua host; uninstall MSI menghapus bersih
+  `C:\ProgramData\WorkPulse` beserta isinya (upgrade tetap aman).
 
 - Akurasi pencatatan: 7 temuan (transisi pertama bertimestamp basi,
   kebocoran handle proses, lock screen, deteksi layar kunci, pipe
@@ -175,3 +173,10 @@ dari nomor pra-rilis 1.0.44–1.0.48.
 - MSI dan binari belum ditandatangani (code signing).
 - Ekstensi browser tidak termasuk dalam rilis ini (tidak dipakai dan
   kodenya dihapus dari repo).
+- Rollback manual Agent lewat server/manifest belum bisa menurunkan
+  versi PC yang sudah ter-update: server hanya menawarkan manifest
+  yang lebih baru dari versi PC dan client menolak versi yang tidak
+  lebih baru. Yang bekerja adalah rollback otomatis updater (Agent
+  baru gagal start/heartbeat) dan rollback manual per PC; untuk
+  menarik Agent bermasalah, terbitkan paket perbaikan berversi lebih
+  tinggi.

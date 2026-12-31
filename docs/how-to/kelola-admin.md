@@ -10,10 +10,15 @@ nav_order: 3
 Semua pengelolaan akun admin ada di dashboard → **Pengaturan** →
 kartu **Akun Admin**.
 
+Untuk login, isi **Username** persis seperti saat akun dibuat
+(jangan dikosongkan) dan **Password**-nya.
+
 ## Aturan peran
 
 - Ada satu **Admin utama**, ditampilkan paling atas di kartu Akun Admin.
-- Akun `admin` dari instalasi baru adalah Admin utama.
+- Akun yang dibuat pada form setup pertama (**Buat akun admin
+  pertama**) adalah Admin utama, apa pun username-nya — username
+  dipilih sendiri saat setup, bukan selalu `admin`.
 - **Hanya Admin utama** yang boleh:
   - Menunjuk Admin utama yang baru ("Jadikan admin utama") — wajib
     konfirmasi dengan kata sandi Admin utama sendiri.
@@ -34,8 +39,9 @@ kartu **Akun Admin**.
 
 ## Buat akun admin baru
 
-1. Buka Pengaturan → Akun Admin → **Tambah akun**.
-2. Isi nama pengguna dan kata sandi.
+1. Buka Pengaturan → Akun Admin.
+2. Isi **Nama pengguna admin baru** dan **Kata sandi admin baru**,
+   lalu klik **Tambah akun admin**.
 3. Akun baru adalah admin biasa — bukan Admin utama.
 
 ## Reset kata sandi akun lain (Admin utama saja)
