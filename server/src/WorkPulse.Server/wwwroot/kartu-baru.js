@@ -1,5 +1,6 @@
 "use strict";
-/* Kartu baru: Zona waktu server, Jam PC, Update Agent. Tambahan saja. */
+/* Kartu baru: Zona waktu server, Jam PC. Update Agent + Check for
+   updates server ada di update-ui.js. Tambahan saja. */
 (function(){
 const $=id=>document.getElementById(id);
 const fmtWaktu=d=>new Intl.DateTimeFormat("id-ID",{weekday:"long",day:"numeric",month:"long",year:"numeric",hour:"2-digit",minute:"2-digit",second:"2-digit",hour12:false}).format(d).replace(/\./g,":");
@@ -31,20 +32,6 @@ if(tzSel){
     $("tzMsg").textContent="Menyimpan…";
     try{const d=await postJSON("/admin/timezone",{zone_id:tzSel.value||null});show(d);$("tzMsg").textContent="Tersimpan.";}
     catch(e){$("tzMsg").textContent="Gagal menyimpan: "+e.message;}
-  });
-}
-
-/* Update Agent (PC & Agent) */
-const btnReload=$("btnReloadManifest");
-if(btnReload){
-  btnReload.addEventListener("click",async()=>{
-    $("updateMsg").textContent="Memuat ulang…";
-    try{
-      const d=await postJSON("/admin/updates/reload",{});
-      const v=d.offered_version||d.version||d.latest_version||d.manifest_version||"";
-      $("updateOffered").textContent=v?("Versi ditawarkan: "+v):"Manifest dimuat ulang.";
-      $("updateMsg").textContent="Berhasil dimuat ulang.";
-    }catch(e){$("updateMsg").textContent="Gagal: "+e.message;}
   });
 }
 

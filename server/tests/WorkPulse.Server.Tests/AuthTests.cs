@@ -133,6 +133,17 @@ public class AuthTests : IClassFixture<TestFixture>
     }
 
     [Fact]
+    public async Task Favicon_GetWithoutCookie_PassesThroughMiddleware()
+    {
+        // Favicon pulse dimuat halaman login sebelum sesi ada: GET
+        // /favicon.svg harus lewat middleware (404 di wwwroot test,
+        // bukan 302/401). WAJIB NoRedirectClient seperti test aset lain.
+        using var client = NoRedirectClient();
+        var resp = await client.GetAsync("/favicon.svg");
+        Assert.Equal(HttpStatusCode.NotFound, resp.StatusCode);
+    }
+
+    [Fact]
     public async Task LoginMapAsset1600_GetWithoutCookie_PassesThroughMiddleware()
     {
         // CATATAN 4c: 1600 tetap dibuka (masih dirujuk halaman lama/cache).
