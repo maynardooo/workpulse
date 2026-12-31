@@ -68,7 +68,7 @@ public class AgentUpdateUploadTests : IClassFixture<TestFixture>
         {
             ["schema"] = 1, ["product"] = "WorkPulse.Agent", ["kind"] = kind,
             ["version"] = version, ["sequence"] = sequence,
-            ["min_service_version"] = version,
+            ["min_service_version"] = "1.0.0",
             ["issued_at"] = now.ToString("yyyy-MM-ddTHH:mm:ssZ"),
             ["expires_at"] = now.AddDays(180).ToString("yyyy-MM-ddTHH:mm:ssZ"),
             ["key_id"] = "test-key",
