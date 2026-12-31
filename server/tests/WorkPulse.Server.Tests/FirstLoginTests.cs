@@ -178,6 +178,7 @@ public class FirstLoginTests
         await fixture.InitializeAsync();
         try
         {
+            new AdminAccountService(fixture.SqliteStorage).DisableLegacyLogin();
             using var anon = new HttpClient { BaseAddress = fixture.AnonymousHttpClient.BaseAddress };
             var resp = await anon.GetAsync("/login/first-login");
             Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
