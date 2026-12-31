@@ -9,8 +9,7 @@ nav_order: 7
 
 ## Default: ikut zona host
 
-Container mengikuti zona waktu host lewat mount `/etc/localtime` +
-`/etc/timezone` di `docker-compose.yml`. Jangan hardcode zona di
+Container mengikuti zona waktu host lewat mount `/etc/localtime` di `docker-compose.yml`. Jangan hardcode zona di
 compose (mis. `TZ=...`); host yang menentukan — server kantor memakai
 zona lokal mesinnya.
 

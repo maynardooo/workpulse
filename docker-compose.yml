@@ -26,7 +26,9 @@
 # Tag :1.0.0 dipakai apa adanya (tanpa pin digest manual).
 #
 # ZONA WAKTU: container mengikuti zona waktu host lewat mount
-# /etc/localtime + /etc/timezone di bawah. Tanpa mount ini container berjalan
+# /etc/localtime di bawah. JANGAN mount /etc/timezone: file itu tidak
+# ada di semua distro host (mis. joey) dan container gagal start.
+# Tanpa mount localtime ini container berjalan
 # UTC dan ServerTime memakai zona lokal yang salah. JANGAN hardcode zona di
 # sini (mis. TZ=Asia/Jakarta); host yang menentukan — server memakai
 # zona lokal mesinnya, dan override dari dashboard
@@ -65,4 +67,3 @@ services:
       - ./tokens:/app/tokens
       # Zona waktu container mengikuti host (jangan hardcode TZ).
       - /etc/localtime:/etc/localtime:ro
-      - /etc/timezone:/etc/timezone:ro

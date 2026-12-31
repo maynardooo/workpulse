@@ -11,6 +11,16 @@ Isi di bawah ini adalah rilis publik pertama, **1.0.0**. Tanggal dan
 tautan perbandingan diisi saat tag `v1.0.0` dibuat. Penomoran direset
 dari nomor pra-rilis 1.0.44–1.0.48.
 
+### Diperbaiki
+
+- Bug trial bersih rc1: nama PC hasil pairing kini tampil di dashboard
+  (sebelumnya "PC belum bernama"); kartu Jam PC kini terisi dari
+  `/clients/agents` dengan ambang default 60 detik (sebelumnya semua
+  "Belum diketahui" dan ambang tampil 5 menit); template
+  `docker-compose.yml` tidak lagi me-mount `/etc/timezone` yang tidak
+  ada di semua host; uninstall MSI menghapus bersih
+  `C:\ProgramData\WorkPulse` beserta isinya (upgrade tetap aman).
+
 ### Ditambahkan
 
 **Client Windows (Service + Agent)**

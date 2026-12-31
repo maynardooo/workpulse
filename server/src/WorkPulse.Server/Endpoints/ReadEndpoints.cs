@@ -32,7 +32,9 @@ public sealed record AgentInfo(
     string? LastSeen,
     string? LastDataAt,
     string DataGap,
-    bool UpdateAvailable);
+    bool UpdateAvailable,
+    ClockOffset? Clock = null,
+    int ClockThresholdSeconds = ClockThreshold.DefaultSeconds);
 
 /// <summary>
 /// Endpoint baca untuk dashboard: health, clients, latest, timeline.
@@ -56,6 +58,7 @@ public sealed class ReadEndpoints
     private readonly LiveStateStore? _liveStateStore;
     private readonly UpdateManifestStore? _updateManifestStore;
     private readonly IServerTime _serverTime;
+    private readonly PairingNameStore? _pairingNames;
 
     public ReadEndpoints(SqliteStorage sqliteStorage, JsonlStorage jsonlStorage, TokenStore tokenStore)
         : this(sqliteStorage, jsonlStorage, tokenStore, null)
@@ -70,7 +73,7 @@ public sealed class ReadEndpoints
     /// discovery saja (live dianggap tidak ada). Tanpa UpdateManifestStore,
     /// `update_available` selalu false.
     /// </summary>
-    public ReadEndpoints(SqliteStorage sqliteStorage, JsonlStorage jsonlStorage, TokenStore tokenStore, LiveStateStore? liveStateStore, UpdateManifestStore? updateManifestStore = null, IServerTime? serverTime = null)
+    public ReadEndpoints(SqliteStorage sqliteStorage, JsonlStorage jsonlStorage, TokenStore tokenStore, LiveStateStore? liveStateStore, UpdateManifestStore? updateManifestStore = null, IServerTime? serverTime = null, PairingNameStore? pairingNames = null)
     {
         _sqliteStorage = sqliteStorage;
         _jsonlStorage = jsonlStorage;
@@ -78,6 +81,7 @@ public sealed class ReadEndpoints
         _liveStateStore = liveStateStore;
         _updateManifestStore = updateManifestStore;
         _serverTime = serverTime ?? new ServerTime(null);
+        _pairingNames = pairingNames;
     }
 
     public IResult Health() => Results.Ok(new { status = "ok" });
@@ -87,7 +91,7 @@ public sealed class ReadEndpoints
         var clients = _sqliteStorage.GetClientsWithLastSeen();
         var discovered = _sqliteStorage.GetDiscoveredClients()
             .ToDictionary(r => r.ClientId, r => r.LastSeen, StringComparer.Ordinal);
-        var displayNames = _sqliteStorage.GetDisplayNames();
+        var displayNames = GetEffectiveDisplayNames();
         var agentVersions = _sqliteStorage.GetAgentVersions();
         var clockOffsets = _sqliteStorage.GetClockOffsets();
         var result = clients.Select(c =>
@@ -176,7 +180,36 @@ public sealed class ReadEndpoints
         last_data_at = row.LastDataAt,
         data_gap = row.DataGap,
         update_available = row.UpdateAvailable,
+        clock_offset_seconds = row.Clock?.OffsetSeconds,
+        clock_last_client_time = row.Clock?.ClientTime.ToString("O"),
+        clock_server_time = row.Clock?.ServerTime.ToString("O"),
+        clock_threshold_seconds = row.Clock?.ThresholdSeconds ?? row.ClockThresholdSeconds,
+        clock_exceeds_threshold = row.Clock?.ExceedsThreshold,
+        clock_sync_status = row.Clock?.SyncStatus,
     };
+
+    /// <summary>
+    /// Nama tampil efektif: alias manual (client_display_names) menang;
+    /// bila belum pernah di-rename, nama pairing (pairing-names.json)
+    /// dipakai — PC yang pairing sebagai "PC-01" harus tampil "PC-01",
+    /// bukan "PC belum bernama" (bug trial bersih rc1).
+    /// </summary>
+    private Dictionary<string, string> GetEffectiveDisplayNames()
+    {
+        var names = _sqliteStorage.GetDisplayNames();
+        if (_pairingNames is not null)
+        {
+            foreach (var (pcName, clientId) in _pairingNames.ListNames())
+            {
+                if (!names.ContainsKey(clientId))
+                {
+                    names[clientId] = pcName;
+                }
+            }
+        }
+
+        return names;
+    }
 
     /// <summary>
     /// Bangun semua baris PC &amp; Agent dari 3 sinyal + versi tersimpan.
@@ -188,8 +221,11 @@ public sealed class ReadEndpoints
             .ToDictionary(c => c.ClientId, c => c.LastSeen, StringComparer.Ordinal);
         var discovered = _sqliteStorage.GetDiscoveredClients()
             .ToDictionary(r => r.ClientId, r => r, StringComparer.Ordinal);
-        var displayNames = _sqliteStorage.GetDisplayNames();
+        var displayNames = GetEffectiveDisplayNames();
         var agentVersions = _sqliteStorage.GetAgentVersions();
+        var clockOffsets = _sqliteStorage.GetClockOffsets();
+        var clockThreshold = ClockThreshold.ParseOrDefault(
+            _sqliteStorage.GetProductivitySetting(ClockThreshold.SettingKey));
 
         var ids = new HashSet<string>(StringComparer.Ordinal);
         foreach (var id in uploads.Keys)
@@ -234,7 +270,9 @@ public sealed class ReadEndpoints
                 disc?.Item2,
                 disc?.Item3,
                 now,
-                _updateManifestStore?.Manifest?.Version));
+                _updateManifestStore?.Manifest?.Version,
+                clockOffsets.TryGetValue(id, out var co) ? co : null,
+                clockThreshold));
         }
 
         // Yang paling baru melapor di atas.
@@ -262,7 +300,9 @@ public sealed class ReadEndpoints
         string? hostname,
         string? lanIp,
         DateTimeOffset now,
-        string? latestAgentVersion = null)
+        string? latestAgentVersion = null,
+        ClockOffset? clock = null,
+        int clockThresholdSeconds = ClockThreshold.DefaultSeconds)
     {
         var health = ClientHealthEvaluator.Evaluate(signals, now);
 
@@ -322,7 +362,9 @@ public sealed class ReadEndpoints
             // versi yang ditampilkan dikenal dan lebih lama dari manifest.
             latestAgentVersion is not null
                 && agentVersion != "tidak diketahui"
-                && UpdateManifestStore.IsNewerThan(latestAgentVersion, agentVersion));
+                && UpdateManifestStore.IsNewerThan(latestAgentVersion, agentVersion),
+            clock,
+            clockThresholdSeconds);
     }
 
     private static DateTimeOffset? MaxTime(params DateTimeOffset?[] times)
@@ -347,7 +389,7 @@ public sealed class ReadEndpoints
     {
         var uploads = _sqliteStorage.GetClientsWithLastSeen()
             .ToDictionary(c => c.ClientId, c => c.LastSeen, StringComparer.Ordinal);
-        var displayNames = _sqliteStorage.GetDisplayNames();
+        var displayNames = GetEffectiveDisplayNames();
         var rows = _sqliteStorage.GetDiscoveredClients();
         var result = rows.Select(r =>
         {

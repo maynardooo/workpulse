@@ -19,14 +19,32 @@
   GUID eksplisit di bawah ini permanen, jangan diubah.
   GUID: 84BB9923-B000-4D60-9D9F-8A70BC475194
 
-  Folder C:\ProgramData\WorkPulse: komponen ini hanya membuat foldernya.
-  RemoveFolder di bawah HANYA menghapus folder bila kosong (perilaku
-  Windows Installer) — data di dalamnya (JSONL, token DPAPI, cursor
-  upload) TIDAK PERNAH dihapus MSI. Uninstall tidak boleh memusnahkan
-  histori PC.
+  Folder C:\ProgramData\WorkPulse: uninstall MURNI menghapus folder ini
+  beserta seluruh isinya (JSONL, token DPAPI, cursor upload, paket
+  update) lewat util:RemoveFolderEx — keputusan pemilik untuk rilis
+  stable: uninstall harus bersih total, tanpa sisa manual.
+  PERLINDUNGAN UPGRADE: kondisi NOT UPGRADINGPRODUCTCODE wajib ada.
+  MajorUpgrade menjalankan uninstall versi lama; tanpa kondisi itu
+  upgrade MSI-ke-MSI ikut memusnahkan data + token dan PC harus
+  pairing ulang. Dengan kondisi itu data hanya hilang saat pengguna
+  benar-benar meng-uninstall.
+  RemoveFolderEx butuh path di property SEBELUM CostInitialize, jadi
+  path ditulis ke registry saat install (Remember Property pattern)
+  dan dibaca lagi lewat RegistrySearch saat uninstall.
 -->
-<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
   <Fragment>
+    <!-- Path folder data untuk RemoveFolderEx: dibaca dari registry
+         (ditulis komponen ProgramDataFolderComponent saat install). -->
+    <Property Id="WORKPULSEDATAFOLDER">
+      <RegistrySearch Id="WorkPulseDataFolderSearch"
+                      Root="HKLM"
+                      Key="Software\WorkPulse"
+                      Name="DataFolder"
+                      Type="raw" />
+    </Property>
+
     <DirectoryRef Id="INSTALLFOLDER">
       <Component Id="ConfigComponent" Guid="*" Permanent="yes" NeverOverwrite="yes">
         <File Id="AppSettingsJson"
@@ -39,7 +57,18 @@
       <Directory Id="ProgramDataWorkPulseFolder" Name="WorkPulse">
         <Component Id="ProgramDataFolderComponent" Guid="84BB9923-B000-4D60-9D9F-8A70BC475194">
           <CreateFolder />
-          <!-- Hapus folder saat uninstall HANYA bila kosong; data bertahan. -->
+          <!-- Ingat path folder data untuk uninstall berikutnya. -->
+          <RegistryValue Root="HKLM"
+                         Key="Software\WorkPulse"
+                         Name="DataFolder"
+                         Type="string"
+                         Value="[ProgramDataWorkPulseFolder]" />
+          <!-- Uninstall murni: hapus folder + seluruh isinya.
+               NOT UPGRADINGPRODUCTCODE: upgrade tidak ikut menghapus. -->
+          <util:RemoveFolderEx Id="RemoveProgramDataWorkPulseFolderEx"
+                               On="uninstall"
+                               Property="WORKPULSEDATAFOLDER"
+                               Condition="NOT UPGRADINGPRODUCTCODE" />
           <RemoveFolder Id="RemoveProgramDataWorkPulseFolder" On="uninstall" />
         </Component>
       </Directory>

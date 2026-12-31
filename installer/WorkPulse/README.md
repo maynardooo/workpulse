@@ -90,7 +90,11 @@ Service terdaftar sebagai `WorkPulseService` (start otomatis, LocalSystem).
 Uninstall: Service di-stop + dihapus, semua file di
 `C:\Program Files\WorkPulse\` dihapus **kecuali** `appsettings.json`
 (Permanent — disengaja, lihat `Config.wxs`), dan
-`C:\ProgramData\WorkPulse\` **tidak pernah** dihapus MSI.
+`C:\ProgramData\WorkPulse\` dihapus **beserta seluruh isinya**
+(JSONL, token, cursor, paket update) — uninstall bersih total.
+Pengecualian: **upgrade** MSI-ke-MSI tidak menghapus folder data
+(kondisi `NOT UPGRADINGPRODUCTCODE`), jadi identitas PC dan histori
+bertahan melewati upgrade; data hanya hilang saat uninstall murni.
 
 ## Upgrade dan migrasi
 

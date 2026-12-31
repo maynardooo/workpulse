@@ -77,6 +77,8 @@
 
   <ItemGroup>
     <PackageReference Include="WixToolset.Heat" Version="5.0.2" />
+    <!-- Util: RemoveFolderEx untuk hapus bersih ProgramData saat uninstall. -->
+    <PackageReference Include="WixToolset.Util.wixext" Version="5.0.2" />
   </ItemGroup>
 
 </Project>

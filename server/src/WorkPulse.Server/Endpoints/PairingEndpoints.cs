@@ -226,6 +226,10 @@ public sealed class PairingEndpoints
                     try
                     {
                         _names.Register(pcName, clientId);
+                        // Nama pairing = nama tampil awal di dashboard.
+                        // Tanpa ini PC tampil "PC belum bernama" walau
+                        // pairing memakai nama (bug trial bersih rc1).
+                        _sqlite.SetDisplayName(clientId.ToString("D"), pcName);
                     }
                     catch (IOException ex)
                     {

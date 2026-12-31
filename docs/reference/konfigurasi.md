@@ -41,7 +41,7 @@ Template `docker-compose.yml` di root repo:
   diabaikan; server mengikat port langsung di host: HTTP 5199 +
   UDP discovery 5198.
 - Volume: `./data:/data`, `./tokens:/app/tokens`,
-  `/etc/localtime` + `/etc/timezone` (read-only, zona waktu ikut host).
+  `/etc/localtime` (read-only, zona waktu ikut host).
 - `restart: unless-stopped`.
 
 ## Client (appsettings.json)
