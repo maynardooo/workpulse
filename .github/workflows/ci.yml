@@ -16,6 +16,9 @@ on:
         description: 'Versi MSI yang dibangun (SemVer X.Y.Z, contoh 1.0.0)'
         required: true
 
+# Default-deny: token tanpa izin di level workflow; tiap job menyatakan izin minimalnya sendiri.
+permissions: {}
+
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -34,10 +37,10 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup .NET
-        uses: actions/setup-dotnet@v6
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: ${{ env.DOTNET_VERSION }}
 
@@ -54,7 +57,7 @@ jobs:
         run: dotnet test ${{ env.SOLUTION_FILE }} --configuration Release --no-build --logger "trx;LogFileName=test-results.trx" --collect:"XPlat Code Coverage"
 
       - name: Upload test results
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: test-results
@@ -69,10 +72,10 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup .NET
-        uses: actions/setup-dotnet@v6
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: ${{ env.DOTNET_VERSION }}
 
@@ -89,7 +92,7 @@ jobs:
         run: dotnet test ${{ env.SERVER_SOLUTION_FILE }} --configuration Release --no-build --logger "trx;LogFileName=test-results-server.trx" --collect:"XPlat Code Coverage"
 
       - name: Upload test results
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: test-results-server
@@ -105,10 +108,10 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup .NET
-        uses: actions/setup-dotnet@v6
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: ${{ env.DOTNET_VERSION }}
 
@@ -137,11 +140,13 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Unduh gitleaks v8.30.1
         run: |
-          curl -sSL -o /tmp/gitleaks.tar.gz "https://github.com/zricethezav/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz"
+          curl --fail --proto '=https' --tlsv1.2 -sSL -o /tmp/gitleaks.tar.gz "https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz"
+          # SHA-256 resmi asset linux_x64 v8.30.1; gagal = berhenti sebelum ekstrak.
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  /tmp/gitleaks.tar.gz" | sha256sum --check --strict -
           tar -xzf /tmp/gitleaks.tar.gz -C /tmp gitleaks
           /tmp/gitleaks version
 
@@ -186,17 +191,20 @@ jobs:
     name: Build MSI
     runs-on: windows-latest
     permissions:
-      # contents: write — job ini membuat/memperbarui GitHub Release
-      # (softprops/action-gh-release); job lain tetap contents: read.
+      # contents: write
+      # attestations + id-token: provenance/SBOM MSI (actions/attest).
       contents: write
+      # attestations + id-token: provenance/SBOM MSI (actions/attest).
+      attestations: write
+      id-token: write
     if: github.event_name == 'workflow_dispatch' || (startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-'))
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup .NET
-        uses: actions/setup-dotnet@v6
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: ${{ env.DOTNET_VERSION }}
 
@@ -251,11 +259,35 @@ jobs:
           Copy-Item $msi.FullName $dest
           Get-Item $dest | Format-Table Name, Length
 
+      - name: Generate SBOM MSI (SPDX JSON)
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          path: installer/WorkPulse/publish
+          format: spdx-json
+          output-file: msi-artifact/WorkPulse-sbom.spdx.json
+          upload-artifact: false
+          upload-release-assets: false
+
+      - name: Attest provenance MSI
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: 'msi-artifact/*.msi'
+          create-storage-record: false
+
+      - name: Attest SBOM MSI
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: 'msi-artifact/*.msi'
+          sbom-path: msi-artifact/WorkPulse-sbom.spdx.json
+          create-storage-record: false
+
       - name: Upload MSI
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: WorkPulse-${{ steps.version.outputs.version }}-x64.msi
-          path: msi-artifact/WorkPulse-${{ steps.version.outputs.version }}-x64.msi
+          path: |
+            msi-artifact/WorkPulse-${{ steps.version.outputs.version }}-x64.msi
+            msi-artifact/WorkPulse-sbom.spdx.json
           retention-days: 90
 
       - name: Hitung checksum SHA-256 MSI
@@ -277,5 +309,6 @@ jobs:
           files: |
             msi-artifact/WorkPulse-${{ steps.version.outputs.version }}-x64.msi
             msi-artifact/WorkPulse-${{ steps.version.outputs.version }}-x64.msi.sha256
+            msi-artifact/WorkPulse-sbom.spdx.json
           fail_on_unmatched_files: true
           generate_release_notes: true
