@@ -11,6 +11,11 @@ Isi di bawah ini adalah rilis publik pertama, **1.0.0**. Tanggal dan
 tautan perbandingan diisi saat tag `v1.0.0` dibuat. Penomoran direset
 dari nomor pra-rilis 1.0.44–1.0.48.
 
+### Diubah
+
+- Label login dan penyiapan awal kini "Username" dan "Password";
+  placeholder "Kosongkan untuk admin" dihapus.
+
 ### Diperbaiki
 
 - Bug trial bersih rc1: nama PC hasil pairing kini tampil di dashboard
