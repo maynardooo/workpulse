@@ -21,7 +21,7 @@ public sealed class SessionTrackerTests
 #pragma warning disable CA1416
 
     private static SessionTracker CreateTracker()
-        => new(NullLogger<SessionTracker>.Instance, createWindow: false);
+        => new(NullLogger<SessionTracker>.Instance, createWindow: false, enumerateSessions: false);
 
     private static SessionInfo TestSession(int sessionId, SessionState state = SessionState.Active)
         => SessionInfo.Create(

@@ -16,6 +16,7 @@ public sealed class SessionTracker : ISessionTracker
 {
     private readonly ILogger<SessionTracker> _logger;
     private readonly SessionWindow? _window;
+    private readonly bool _enumerateSessions;
     private readonly ConcurrentDictionary<int, SessionInfo> _sessions = new();
     private readonly object _lock = new();
     private bool _isRunning;
@@ -36,10 +37,14 @@ public sealed class SessionTracker : ISessionTracker
     /// ASLI ini bisa diuji di viculus. Perilaku produksi (ctor publik) tidak
     /// berubah: jendela selalu dibuat.
     /// </summary>
-    internal SessionTracker(ILogger<SessionTracker> logger, bool createWindow)
+    internal SessionTracker(ILogger<SessionTracker> logger, bool createWindow,
+        bool enumerateSessions = true)
     {
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         _window = createWindow ? new SessionWindow(OnSessionChangeCallback) : null;
+        // Seam tes: enumerasi WTS asli membuat isi cache bergantung sesi/
+        // privilege mesin runner; tes cache menyuntik sesi sendiri.
+        _enumerateSessions = enumerateSessions;
     }
 
     public async Task StartAsync(CancellationToken cancellationToken = default)
@@ -47,7 +52,8 @@ public sealed class SessionTracker : ISessionTracker
         if (_disposed) throw new ObjectDisposedException(nameof(SessionTracker));
         if (_isRunning) return;
         _logger.LogInformation("Starting session tracker");
-        await EnumerateAndCacheSessionsAsync(cancellationToken);
+        if (_enumerateSessions)
+            await EnumerateAndCacheSessionsAsync(cancellationToken);
         _isRunning = true;
         _logger.LogInformation("Session tracker started");
     }
@@ -86,7 +92,8 @@ public sealed class SessionTracker : ISessionTracker
 
     public async Task<IReadOnlyList<SessionInfo>> GetActiveConsoleSessionsAsync(CancellationToken cancellationToken = default)
     {
-        await EnumerateAndCacheSessionsAsync(cancellationToken).ConfigureAwait(false);
+        if (_enumerateSessions)
+            await EnumerateAndCacheSessionsAsync(cancellationToken).ConfigureAwait(false);
         var result = new List<SessionInfo>();
         lock (_lock)
         {
