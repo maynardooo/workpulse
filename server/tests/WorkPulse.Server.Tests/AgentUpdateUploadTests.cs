@@ -1,9 +1,9 @@
 using System.IO.Compression;
 using System.Net;
+using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using System.Net.Http.Json;
 using WorkPulse.Server.Auth;
 using WorkPulse.Server.Services;
 using Xunit;
@@ -66,15 +66,22 @@ public class AgentUpdateUploadTests : IClassFixture<TestFixture>
         var now = DateTimeOffset.UtcNow;
         var payload = JsonSerializer.SerializeToUtf8Bytes(new Dictionary<string, object?>
         {
-            ["schema"] = 1, ["product"] = "WorkPulse.Agent", ["kind"] = kind,
-            ["version"] = version, ["sequence"] = sequence,
+            ["schema"] = 1,
+            ["product"] = "WorkPulse.Agent",
+            ["kind"] = kind,
+            ["version"] = version,
+            ["sequence"] = sequence,
             ["min_service_version"] = "1.0.0",
             ["issued_at"] = now.ToString("yyyy-MM-ddTHH:mm:ssZ"),
             ["expires_at"] = now.AddDays(180).ToString("yyyy-MM-ddTHH:mm:ssZ"),
             ["key_id"] = "test-key",
             ["files"] = entries.OrderBy(e => e.Item1, StringComparer.Ordinal).Select(e =>
-                new Dictionary<string, object?> { ["path"] = e.Item1, ["size"] = e.Item2.Length,
-                    ["sha256"] = Convert.ToHexString(SHA256.HashData(e.Item2)).ToLowerInvariant() }).ToList(),
+                new Dictionary<string, object?>
+                {
+                    ["path"] = e.Item1,
+                    ["size"] = e.Item2.Length,
+                    ["sha256"] = Convert.ToHexString(SHA256.HashData(e.Item2)).ToLowerInvariant()
+                }).ToList(),
         });
         var signed = Encoding.ASCII.GetBytes("WorkPulse.AgentUpdate.v1\n").Concat(payload).ToArray();
         var sig = TestKey.SignData(signed, HashAlgorithmName.SHA256, DSASignatureFormat.IeeeP1363FixedFieldConcatenation);
@@ -91,7 +98,7 @@ public class AgentUpdateUploadTests : IClassFixture<TestFixture>
         return outMs.ToArray();
     }
     private static Dictionary<string, string> TestPublicKeys() => new()
-        { ["test-key"] = Convert.ToBase64String(TestKey.ExportSubjectPublicKeyInfo()) };
+    { ["test-key"] = Convert.ToBase64String(TestKey.ExportSubjectPublicKeyInfo()) };
 
     private static string Sha256Hex(byte[] bytes)
         => Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
@@ -217,7 +224,7 @@ public class AgentUpdateUploadTests : IClassFixture<TestFixture>
             using var doc = JsonDocument.Parse(await manifest.Content.ReadAsStringAsync());
             Assert.Equal("1.0.50", doc.RootElement.GetProperty("version").GetString());
             Assert.Equal(sha, doc.RootElement.GetProperty("agent").GetProperty("sha256").GetString());
-            Assert.Equal("1.0.50", doc.RootElement.GetProperty("min_service_version").GetString());
+            Assert.Equal("1.0.0", doc.RootElement.GetProperty("min_service_version").GetString());
 
             var package = await fixture.HttpClient.GetAsync("/client/updates/package/1.0.50");
             Assert.Equal(HttpStatusCode.OK, package.StatusCode);

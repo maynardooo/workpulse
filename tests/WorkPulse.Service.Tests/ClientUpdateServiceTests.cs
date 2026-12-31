@@ -275,15 +275,22 @@ public sealed class ClientUpdateServiceTests : IDisposable
         var now = DateTimeOffset.UtcNow;
         var payload = JsonSerializer.SerializeToUtf8Bytes(new Dictionary<string, object?>
         {
-            ["schema"] = 1, ["product"] = "WorkPulse.Agent", ["kind"] = kind,
-            ["version"] = version, ["sequence"] = sequence,
+            ["schema"] = 1,
+            ["product"] = "WorkPulse.Agent",
+            ["kind"] = kind,
+            ["version"] = version,
+            ["sequence"] = sequence,
             ["min_service_version"] = "1.0.0",
             ["issued_at"] = now.ToString("yyyy-MM-ddTHH:mm:ssZ"),
             ["expires_at"] = now.AddDays(180).ToString("yyyy-MM-ddTHH:mm:ssZ"),
             ["key_id"] = "test-key",
             ["files"] = entries.OrderBy(e => e.Item1, StringComparer.Ordinal).Select(e =>
-                new Dictionary<string, object?> { ["path"] = e.Item1, ["size"] = e.Item2.Length,
-                    ["sha256"] = Convert.ToHexString(SHA256.HashData(e.Item2)).ToLowerInvariant() }).ToList(),
+                new Dictionary<string, object?>
+                {
+                    ["path"] = e.Item1,
+                    ["size"] = e.Item2.Length,
+                    ["sha256"] = Convert.ToHexString(SHA256.HashData(e.Item2)).ToLowerInvariant()
+                }).ToList(),
         });
         var signed = Encoding.ASCII.GetBytes("WorkPulse.AgentUpdate.v1\n").Concat(payload).ToArray();
         var sig = TestKey.SignData(signed, HashAlgorithmName.SHA256, DSASignatureFormat.IeeeP1363FixedFieldConcatenation);
@@ -300,7 +307,7 @@ public sealed class ClientUpdateServiceTests : IDisposable
         return outMs.ToArray();
     }
     private static Dictionary<string, string> TestPublicKeys() => new()
-        { ["test-key"] = Convert.ToBase64String(TestKey.ExportSubjectPublicKeyInfo()) };
+    { ["test-key"] = Convert.ToBase64String(TestKey.ExportSubjectPublicKeyInfo()) };
 
     // ---------- setup ----------
 
