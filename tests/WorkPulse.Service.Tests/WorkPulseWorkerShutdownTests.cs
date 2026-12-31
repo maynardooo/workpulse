@@ -249,7 +249,7 @@ public sealed class WorkPulseWorkerShutdownTests
     public async Task StopAsync_ClosesOpenIntervalWithoutShutdownMarker()
     {
         var writer = new MockJsonLStateWriter();
-        var start = new DateTimeOffset(2026, 12, 27, 10, 0, 0, TimeSpan.FromHours(7));
+        var start = DateTimeOffset.Now.AddMinutes(-10);
         var (worker, machine) = CreateWorkerWithMachine(writer, start);
 
         using var cts = new CancellationTokenSource();
