@@ -15,7 +15,7 @@
          Microsoft.Data.Sqlite saja belum tentu cukup (bundle lama bisa tetap
          ter-pin). Jangan hapus override ini tanpa memeriksa
          `dotnet list package` (include-transitive) sesudahnya. -->
-    <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="3.0.3" />
+    <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="3.0.5" />
   </ItemGroup>
 
   <!-- Fase 5.1: daftar pengecualian default (server/exclusions.default.json)
