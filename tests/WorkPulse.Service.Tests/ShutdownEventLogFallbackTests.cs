@@ -1,6 +1,7 @@
 using System;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging.Abstractions;
+using WorkPulse.Core.Domain;
 using WorkPulse.Service.Session;
 using Xunit;
 
@@ -44,19 +45,39 @@ public sealed class ShutdownEventLogFallbackTests
     }
 
     /// <summary>
-    /// Guard runtime: di Linux, reconcile tidak menulis apa-apa dan tidak throw
-    /// (jalur Event Log dilewati, bukan crash).
+    /// Tanpa event shutdown, reconcile tidak menulis apa-apa dan tidak throw.
+    /// Sumber event diinjeksi: tes tidak boleh membaca Event Log asli mesin
+    /// penjalan tes — di runner Windows isinya bergantung image/VM, sehingga
+    /// tes lama (tanpa guard OS) merah/hijau secara acak antar-run CI.
     /// </summary>
     [Fact]
-    public async Task Reconcile_OnLinux_WritesNothing_AndDoesNotThrow()
+    public async Task Reconcile_NoShutdownEvent_WritesNothing_AndDoesNotThrow()
     {
         var writer = new MockJsonLStateWriter();
-        var fallback = new ShutdownEventLogFallback(writer, NullLogger<ShutdownEventLogFallback>.Instance);
+        var fallback = new ShutdownEventLogFallback(
+            writer, NullLogger<ShutdownEventLogFallback>.Instance, _ => null);
 
         await fallback.ReconcileMissingShutdownMarkerAsync(
             new DateTimeOffset(2026, 12, 25, 0, 0, 0, TimeSpan.FromHours(7)));
 
         Assert.Empty(writer.Transitions);
+    }
+
+    [Fact]
+    public async Task Reconcile_ShutdownEventFound_WritesRecoveredMarker()
+    {
+        var writer = new MockJsonLStateWriter();
+        var shutdownTime = new DateTimeOffset(2026, 12, 25, 23, 30, 0, TimeSpan.FromHours(7));
+        var fallback = new ShutdownEventLogFallback(
+            writer, NullLogger<ShutdownEventLogFallback>.Instance, _ => shutdownTime);
+
+        await fallback.ReconcileMissingShutdownMarkerAsync(
+            new DateTimeOffset(2026, 12, 25, 0, 0, 0, TimeSpan.FromHours(7)));
+
+        var marker = Assert.Single(writer.Transitions);
+        Assert.Equal(ComputerState.Shutdown, marker.State);
+        Assert.Equal(shutdownTime, marker.Start);
+        Assert.Equal(shutdownTime, marker.End);
     }
 }
 
