@@ -494,26 +494,26 @@ body.login-page.setup-done .setup-sukses{display:block}
           <h2>Buat akun admin pertama</h2>
           <p class="setup-sub">Server ini belum punya akun admin. Buat akun Admin utama untuk mulai memakai WorkPulse.</p>
           <form id="setup-form" novalidate>
-            <label class="f" for="setup-username">Nama pengguna</label>
+            <label class="f" for="setup-username">Username</label>
             <div class="field">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6 8-6s8 2 8 6"/></svg>
               <input id="setup-username" class="setup-username" name="username" type="text" autocomplete="username" placeholder="Contoh: admin" aria-describedby="setup-hint-username">
             </div>
             <p class="hint" id="setup-hint-username">3–64 karakter: huruf, angka, titik, strip, atau garis bawah.</p>
-            <label class="f" for="setup-password">Kata sandi</label>
+            <label class="f" for="setup-password">Password</label>
             <div class="field">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
               <input id="setup-password" name="password" type="password" autocomplete="new-password" aria-describedby="setup-hint-password">
               <button class="mata" type="button" data-setup-target="setup-password" aria-pressed="false">Lihat</button>
             </div>
             <p class="hint" id="setup-hint-password">Minimal 8 karakter.</p>
-            <label class="f" for="setup-password2">Ulangi kata sandi</label>
+            <label class="f" for="setup-password2">Ulangi password</label>
             <div class="field">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
               <input id="setup-password2" name="password2" type="password" autocomplete="new-password" aria-describedby="setup-hint-password2">
               <button class="mata" type="button" data-setup-target="setup-password2" aria-pressed="false">Lihat</button>
             </div>
-            <p class="hint" id="setup-hint-password2">Ketik ulang kata sandi yang sama.</p>
+            <p class="hint" id="setup-hint-password2">Ketik ulang password yang sama.</p>
             <button class="btn" type="submit" id="setup-submit">Buat akun dan masuk</button>
             <p class="error" id="setup-error" role="alert"></p>
           </form>
@@ -526,20 +526,20 @@ body.login-page.setup-done .setup-sukses{display:block}
         </div>
       </div>
       <form id="login-form">
-        <label class="f" for="username">Nama pengguna</label>
+        <label class="f" for="username">Username</label>
         <div class="field">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6 8-6s8 2 8 6"/></svg>
-          <input id="username" name="username" type="text" autocomplete="username" placeholder="Kosongkan untuk admin">
+          <input id="username" name="username" type="text" autocomplete="username">
         </div>
-        <label class="f" for="password">Kata sandi</label>
+        <label class="f" for="password">Password</label>
         <div class="field">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
           <input id="password" name="password" type="password" autocomplete="current-password" required>
           <button class="mata" type="button" id="toggle-password" aria-pressed="false">Lihat</button>
         </div>
         <div class="ingat">
-          <label class="ingat-label" for="remember"><input type="checkbox" id="remember" name="remember"><i aria-hidden="true"></i><span class="teks-desktop">Ingat nama pengguna</span><span class="teks-hp">Ingat saya</span></label>
-          <button type="button" class="lupa" id="forgot-btn">Lupa kata sandi?</button>
+          <label class="ingat-label" for="remember"><input type="checkbox" id="remember" name="remember"><i aria-hidden="true"></i><span class="teks-desktop">Ingat username</span><span class="teks-hp">Ingat saya</span></label>
+          <button type="button" class="lupa" id="forgot-btn">Lupa password?</button>
         </div>
         <button class="btn" type="submit" id="submit-btn">Masuk</button>
         <p class="error" id="error" role="alert"></p>
@@ -581,7 +581,7 @@ try {
 /* "Lupa kata sandi?" (desain final): belum ada alur reset kata sandi
    di server — tombol menampilkan pesan hubungi admin. */
 document.getElementById("forgot-btn").addEventListener("click", function () {
-  showError("Untuk mengatur ulang kata sandi, hubungi admin.");
+  showError("Untuk mengatur ulang password, hubungi admin.");
 });
 
 var form = document.getElementById("login-form");
@@ -648,9 +648,9 @@ form.addEventListener("submit", async function (e) {
     if (r.status === 429) {
       showError("Terlalu banyak percobaan gagal. Coba lagi dalam 15 menit.");
     } else if (username) {
-      showError("Nama pengguna atau kata sandi salah. Coba lagi.");
+      showError("Username atau password salah. Coba lagi.");
     } else {
-      showError("Kata sandi salah. Coba lagi.");
+      showError("Password salah. Coba lagi.");
     }
     passwordInput.select();
   } catch (err) {
@@ -711,11 +711,11 @@ form.addEventListener("submit", async function (e) {
     var pw2 = document.getElementById("setup-password2").value;
     var ok = true;
     ok = tandai("setup-username", "setup-hint-username",
-      /^[A-Za-z0-9._-]{3,64}$/.test(u) ? "" : "Nama pengguna harus 3–64 karakter: huruf, angka, titik, strip, atau garis bawah.") && ok;
+      /^[A-Za-z0-9._-]{3,64}$/.test(u) ? "" : "Username harus 3–64 karakter: huruf, angka, titik, strip, atau garis bawah.") && ok;
     ok = tandai("setup-password", "setup-hint-password",
-      pw.length >= 8 ? "" : "Kata sandi minimal 8 karakter.") && ok;
+      pw.length >= 8 ? "" : "Password minimal 8 karakter.") && ok;
     ok = tandai("setup-password2", "setup-hint-password2",
-      pw2 === pw && pw2 !== "" ? "" : "Kata sandi yang diulang tidak sama.") && ok;
+      pw2 === pw && pw2 !== "" ? "" : "Password yang diulang tidak sama.") && ok;
     if (!ok) {
       showSetupError("Periksa lagi isian yang ditandai.");
       var bad = setupForm.querySelector('[aria-invalid="true"]');
