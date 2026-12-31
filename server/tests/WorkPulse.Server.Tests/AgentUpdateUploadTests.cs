@@ -3,6 +3,8 @@ using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Net.Http.Json;
+using WorkPulse.Server.Auth;
 using Xunit;
 
 namespace WorkPulse.Server.Tests;
@@ -65,6 +67,20 @@ public class AgentUpdateUploadTests : IClassFixture<TestFixture>
         return JsonDocument.Parse(await resp.Content.ReadAsStringAsync());
     }
 
+    // Publish/rollback hanya Admin utama: buat akun, jadikan utama lewat
+    // service, login sebagai akun itu.
+    private static async Task<HttpClient> MainAdminClientAsync(TestFixture fixture)
+    {
+        var username = "utama-" + Guid.NewGuid().ToString("N")[..12];
+        var created = await fixture.HttpClient.PostAsJsonAsync("/admin/accounts",
+            new { username, password = "KataSandiUtama123" });
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        new AdminAccountService(fixture.SqliteStorage).SetMainAdmin(username);
+        var (cookie, csrf) = await Phase2TestHelpers.LoginAsync(
+            fixture.AnonymousHttpClient, "KataSandiUtama123", username);
+        return Phase2TestHelpers.AuthedClient(fixture.AnonymousHttpClient.BaseAddress, cookie, csrf);
+    }
+
     private static StringContent VersionBody(string version)
         => new("{\"version\":\"" + version + "\"}", Encoding.UTF8, "application/json");
 
@@ -115,8 +131,13 @@ public class AgentUpdateUploadTests : IClassFixture<TestFixture>
             Assert.Contains("SHA 256 Gagal, keamanan file diragukan", verifyBody);
             Assert.Contains("WP-UPD-008", verifyBody);
 
+            // Sesi legacy tidak boleh publish sama sekali.
+            var legacyPublish = await fixture.HttpClient.PostAsync("/admin/updates/publish", VersionBody("1.0.50"));
+            Assert.Equal(HttpStatusCode.Forbidden, legacyPublish.StatusCode);
+
             // Update Now tetap mati: publish ditolak karena belum terverifikasi.
-            var publish = await fixture.HttpClient.PostAsync("/admin/updates/publish", VersionBody("1.0.50"));
+            using var main = await MainAdminClientAsync(fixture);
+            var publish = await main.PostAsync("/admin/updates/publish", VersionBody("1.0.50"));
             Assert.Equal(HttpStatusCode.BadRequest, publish.StatusCode);
             Assert.Contains("WP-UPD-011", await publish.Content.ReadAsStringAsync());
         }
@@ -139,7 +160,8 @@ public class AgentUpdateUploadTests : IClassFixture<TestFixture>
             var verify = await fixture.HttpClient.PostAsync("/admin/updates/verify", VersionBody("1.0.50"));
             Assert.Equal(HttpStatusCode.OK, verify.StatusCode);
 
-            var publish = await fixture.HttpClient.PostAsync("/admin/updates/publish", VersionBody("1.0.50"));
+            using var main = await MainAdminClientAsync(fixture);
+            var publish = await main.PostAsync("/admin/updates/publish", VersionBody("1.0.50"));
             Assert.Equal(HttpStatusCode.OK, publish.StatusCode);
 
             // Manifest melayani versi baru + paket bisa diunduh client.
@@ -215,17 +237,18 @@ public class AgentUpdateUploadTests : IClassFixture<TestFixture>
         var fixture = await NewFixtureAsync();
         try
         {
+            using var main = await MainAdminClientAsync(fixture);
             foreach (var version in new[] { "1.0.50", "1.0.51" })
             {
                 var zip = BuildZip(("WorkPulseAgent.exe", Encoding.UTF8.GetBytes("fake-agent-" + version)));
                 using var _ = await UploadAsync(fixture.HttpClient, version, Sha256Hex(zip), zip);
                 var verify = await fixture.HttpClient.PostAsync("/admin/updates/verify", VersionBody(version));
                 Assert.Equal(HttpStatusCode.OK, verify.StatusCode);
-                var publish = await fixture.HttpClient.PostAsync("/admin/updates/publish", VersionBody(version));
+                var publish = await main.PostAsync("/admin/updates/publish", VersionBody(version));
                 Assert.Equal(HttpStatusCode.OK, publish.StatusCode);
             }
 
-            var rollback = await fixture.HttpClient.PostAsync("/admin/updates/rollback", VersionBody("1.0.50"));
+            var rollback = await main.PostAsync("/admin/updates/rollback", VersionBody("1.0.50"));
             Assert.Equal(HttpStatusCode.OK, rollback.StatusCode);
 
             var manifest = await fixture.HttpClient.GetAsync("/client/updates/manifest");
@@ -234,7 +257,7 @@ public class AgentUpdateUploadTests : IClassFixture<TestFixture>
             Assert.Equal("1.0.50", doc.RootElement.GetProperty("version").GetString());
 
             // Rollback ke versi yang tidak pernah diterbitkan -> 400.
-            var unknown = await fixture.HttpClient.PostAsync("/admin/updates/rollback", VersionBody("9.9.9"));
+            var unknown = await main.PostAsync("/admin/updates/rollback", VersionBody("9.9.9"));
             Assert.Equal(HttpStatusCode.BadRequest, unknown.StatusCode);
         }
         finally

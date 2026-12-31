@@ -192,7 +192,7 @@ function renderUncategorized() {
   }
   body.innerHTML = list.map((a) =>
     "<tr><td><b class=\"app-name\" title=\"" + esc(a.app) + "\">" + esc(a.app) + "</b></td>"
-    + '<td class="num">' + a.intervals + " kali</td>"
+    + '<td class="num">' + esc(a.intervals) + " kali</td>"
     + '<td class="num"><button class="btn-link" type="button" data-set-app="' + esc(a.app) + '">Atur</button></td></tr>'
   ).join("");
 }

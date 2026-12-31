@@ -31,6 +31,12 @@ public static class PasswordHasher
     public const int HashBytes = 32;
     private const string Prefix = "pbkdf2";
 
+    // Hash dummy format valid untuk menyamakan timing login username tak
+    // dikenal dengan kata sandi salah (anti enumerasi username). Salt dan
+    // hash nol; tidak pernah cocok dengan kata sandi apa pun yang wajar.
+    public static readonly string DummyHash =
+        $"{Prefix}:{Iterations}:{Convert.ToBase64String(new byte[SaltBytes])}:{Convert.ToBase64String(new byte[HashBytes])}";
+
     public static string Hash(string password)
     {
         var salt = RandomNumberGenerator.GetBytes(SaltBytes);
@@ -51,10 +57,11 @@ public static class PasswordHasher
     /// </summary>
     public static bool Verify(string password, string? stored)
     {
-        if (string.IsNullOrEmpty(password) || string.IsNullOrEmpty(stored))
+        if (string.IsNullOrEmpty(stored))
         {
             return false;
         }
+        // Kata sandi kosong tetap dihitung PBKDF2 (timing seragam).
 
         var parts = stored.Split(':');
         if (parts.Length != 4 || parts[0] != Prefix

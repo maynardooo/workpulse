@@ -62,6 +62,8 @@ public sealed class PairingEndpoints
         if (string.IsNullOrWhiteSpace(pcName))
             return BadPairing("Field 'pc_name' wajib diisi.");
         pcName = pcName.Trim();
+        if (pcName.Length > 64)
+            return BadPairing("Nama PC maksimal 64 karakter.");
 
         // Satu enrollment tertunda per nama PC.
         if (_pairing.KodeSekarang(pcName) is not null)
@@ -143,6 +145,8 @@ public sealed class PairingEndpoints
         if (string.IsNullOrWhiteSpace(pcName))
             return BadPairing("Field 'pc_name' wajib diisi.");
         pcName = pcName.Trim();
+        if (pcName.Length > 64)
+            return BadPairing("Nama PC maksimal 64 karakter.");
 
         if (!_pairing.Tutup(pcName))
         {
@@ -195,6 +199,8 @@ public sealed class PairingEndpoints
             return BadPairing("Field 'pc_name' dan 'code' wajib diisi.", reason: "invalid");
         pcName = pcName.Trim();
         code = code.Trim();
+        if (pcName.Length > 64)
+            return BadPairing("Nama PC maksimal 64 karakter.", reason: "invalid");
 
         var hasil = _pairing.Verifikasi(pcName, code);
         switch (hasil.Hasil)

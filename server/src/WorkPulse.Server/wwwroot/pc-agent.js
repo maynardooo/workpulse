@@ -408,7 +408,7 @@ async function refresh() {
   try { await refreshInner(); } finally { pollInFlight = false; }
 }
 async function fetchJSON(path) {
-  const r = await fetch(path, { headers: { Accept: "application/json" } });
+  const r = await fetch(path, { cache: "no-store", headers: { Accept: "application/json" } });
   if (r.status === 401) {
     try { location.href = "/login"; } catch (e) { /* lingkungan tanpa location */ }
     const err = new Error(path + " -> 401");

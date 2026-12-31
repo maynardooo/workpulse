@@ -726,7 +726,7 @@ function neutralizeFormula(v) {
 }
 function laporanCsvCell(v) {
   const s = neutralizeFormula(v === null || v === undefined ? "" : String(v));
-  return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
 }
 /* Unduh CSV Daftar harian: hanya hari terpilih, ringkasan per hari
    (tanpa judul jendela). Dicatat di audit lewat /admin/record-csv. */

@@ -25,6 +25,25 @@ namespace WorkPulse.Service.Tests;
 /// </summary>
 public sealed class ClientUpdateServiceTests : IDisposable
 {
+    [Theory]
+    [InlineData("/client/updates/package/1.0.0", true)]
+    [InlineData("https://evil.example/client/updates/package/1.0.0", false)]
+    [InlineData("//evil.example/client/updates/package/1.0.0", false)]
+    [InlineData("/client/updates/package/../secret", false)]
+    [InlineData("/other/path", false)]
+    [InlineData("", false)]
+    [InlineData(null, false)]
+    public void TryResolvePackageUrl_OnlyRelativeSameOrigin(string? url, bool expected)
+    {
+        var ok = ClientUpdateService.TryResolvePackageUrl(
+            new Uri("http://127.0.0.1:5199"), url, out var resolved);
+        Assert.Equal(expected, ok);
+        if (ok)
+        {
+            Assert.Equal("127.0.0.1", resolved.Host);
+        }
+    }
+
     // ---------- fakes ----------
 
     private sealed class NullScope : IDisposable

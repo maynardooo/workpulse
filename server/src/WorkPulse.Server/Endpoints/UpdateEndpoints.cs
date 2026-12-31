@@ -50,6 +50,7 @@ public sealed class UpdateEndpoints
     private readonly AgentUpdateUploadService _uploadService;
     private readonly GhcrUpdateChecker _updateChecker;
     private readonly AdminAuthService _auth;
+    private readonly AdminAccountService _accounts;
     private readonly SqliteStorage _sqlite;
     private readonly ILogger<UpdateEndpoints> _logger;
 
@@ -59,6 +60,7 @@ public sealed class UpdateEndpoints
         AgentUpdateUploadService uploadService,
         GhcrUpdateChecker updateChecker,
         AdminAuthService auth,
+        AdminAccountService accounts,
         SqliteStorage sqlite,
         ILogger<UpdateEndpoints> logger)
     {
@@ -67,6 +69,7 @@ public sealed class UpdateEndpoints
         _uploadService = uploadService ?? throw new ArgumentNullException(nameof(uploadService));
         _updateChecker = updateChecker ?? throw new ArgumentNullException(nameof(updateChecker));
         _auth = auth ?? throw new ArgumentNullException(nameof(auth));
+        _accounts = accounts ?? throw new ArgumentNullException(nameof(accounts));
         _sqlite = sqlite ?? throw new ArgumentNullException(nameof(sqlite));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
     }
@@ -231,8 +234,27 @@ public sealed class UpdateEndpoints
     /// pasang paket + tulis ulang manifest secara atomik. Paket yang
     /// belum terverifikasi -&gt; 400 (WP-UPD-011).
     /// </summary>
+    // Publish/rollback mengganti kode yang dijalankan semua PC: hanya
+    // Admin utama. Upload/verify/reload tetap semua admin.
+    private bool CallerIsMainAdmin(HttpRequest request)
+    {
+        var token = request.Cookies[AdminAuthService.CookieName];
+        return _auth.TryGetSessionUsername(token, out var username)
+            && !string.IsNullOrEmpty(username)
+            && _accounts.GetMainAdmin() is { } main
+            && string.Equals(main.Username, username, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static IResult NotMainAdmin() => Results.Json(
+        new { error = "Hanya Admin utama yang bisa menerbitkan update Agent.", code = "WP-AUTH-011" },
+        statusCode: 403);
+
     public async Task<IResult> PublishAsync(HttpRequest request, CancellationToken cancellationToken)
     {
+        if (!CallerIsMainAdmin(request))
+        {
+            return NotMainAdmin();
+        }
         var (version, error) = await ReadVersionAsync(request, cancellationToken).ConfigureAwait(false);
         if (error is not null)
         {
@@ -263,6 +285,10 @@ public sealed class UpdateEndpoints
     /// </summary>
     public async Task<IResult> RollbackAsync(HttpRequest request, CancellationToken cancellationToken)
     {
+        if (!CallerIsMainAdmin(request))
+        {
+            return NotMainAdmin();
+        }
         var (version, error) = await ReadVersionAsync(request, cancellationToken).ConfigureAwait(false);
         if (error is not null)
         {

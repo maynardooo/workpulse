@@ -112,6 +112,8 @@ public class SetupTests
         await fixture.InitializeAsync();
         try
         {
+            // Instalasi baru: tidak ada kredensial legacy aktif.
+            new AdminAccountService(fixture.SqliteStorage).DisableLegacyLogin();
             // Sanity: belum ada akun -> needs_setup true.
             using var anon = new HttpClient { BaseAddress = fixture.AnonymousHttpClient.BaseAddress };
             var first = await anon.GetAsync("/login/first-login");
@@ -186,6 +188,7 @@ public class SetupTests
         await fixture.InitializeAsync();
         try
         {
+            new AdminAccountService(fixture.SqliteStorage).DisableLegacyLogin();
             using var anon = new HttpClient { BaseAddress = fixture.AnonymousHttpClient.BaseAddress };
             // Kata sandi terlalu pendek.
             var shortPw = await anon.PostAsJsonAsync("/login/setup", new { username = "admin", password = "pendek" });
@@ -216,6 +219,7 @@ public class SetupTests
         await fixture.InitializeAsync();
         try
         {
+            new AdminAccountService(fixture.SqliteStorage).DisableLegacyLogin();
             using var anon = new HttpClient { BaseAddress = fixture.AnonymousHttpClient.BaseAddress };
             var first = await anon.PostAsJsonAsync("/login/setup", new { username = "admin", password = "KataSandiSetup123" });
             Assert.Equal(HttpStatusCode.OK, first.StatusCode);
@@ -231,3 +235,4 @@ public class SetupTests
         }
     }
 }
+

@@ -50,10 +50,32 @@ public sealed class JsonlStorage : IDisposable
     /// <summary>
     /// Mengembalikan path lengkap berkas JSONL untuk klien dan tanggal tertentu.
     /// </summary>
+    // client_id adalah satu segmen direktori di bawah data root. Nilai
+    // yang mengandung separator, "..", atau path absolut ditolak supaya
+    // ingest/hapus PC tidak bisa menulis/menghapus di luar data root.
+    private string ResolveClientDir(string clientId)
+    {
+        if (string.IsNullOrWhiteSpace(clientId)
+            || clientId.Contains('/') || clientId.Contains('\\')
+            || clientId is "." or "..")
+        {
+            throw new ArgumentException("client_id tidak valid.", nameof(clientId));
+        }
+        var full = Path.GetFullPath(Path.Combine(_dataRoot, clientId));
+        if (!full.StartsWith(_dataRoot + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+        {
+            throw new ArgumentException("client_id tidak valid.", nameof(clientId));
+        }
+        return full;
+    }
+
     public string GetPath(string clientId, string date)
     {
-        var clientDir = Path.Combine(_dataRoot, clientId);
-        return Path.Combine(clientDir, $"activity_{date}.jsonl");
+        if (!DateOnly.TryParseExact(date, "yyyy-MM-dd", out _))
+        {
+            throw new ArgumentException("date harus yyyy-MM-dd.", nameof(date));
+        }
+        return Path.Combine(ResolveClientDir(clientId), $"activity_{date}.jsonl");
     }
 
     /// <summary>
@@ -118,7 +140,7 @@ public sealed class JsonlStorage : IDisposable
     /// </summary>
     public IEnumerable<string> GetAllJsonlPaths(string clientId)
     {
-        var clientDir = Path.Combine(_dataRoot, clientId);
+        var clientDir = ResolveClientDir(clientId);
         if (!Directory.Exists(clientDir))
             return Enumerable.Empty<string>();
 
@@ -134,7 +156,7 @@ public sealed class JsonlStorage : IDisposable
     /// </summary>
     public int DeleteClientJsonl(string clientId)
     {
-        var clientDir = Path.Combine(_dataRoot, clientId);
+        var clientDir = ResolveClientDir(clientId);
         if (!Directory.Exists(clientDir))
             return 0;
 

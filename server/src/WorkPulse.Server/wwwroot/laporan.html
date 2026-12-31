@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
 <title>WorkPulse — Laporan</title>
-<link rel="stylesheet" href="/styles.css?v=20261230-navmini3">
+<link rel="stylesheet" href="/styles.css?v=20261231-sidebar">
 <link rel="stylesheet" href="/font-paksa-inter.css">
 <!--
   Laporan WorkPulse — tema Banua Wuhu , diterapkan dari prototipe laporan.
@@ -215,7 +215,7 @@ body.print-daily .daily-panel tbody tr:not(.sel){display:none!important}}
 <script src="/category.js"></script>
 <script src="/laporan.js?v=20261231-satu-kartu"></script>
 <script src="/panels.js?v=20261230-navmini"></script>
-<script src="/perbaikan-inspect.js"></script>
+<script src="/ui-inspect.js"></script>
 <script>
 (function(){var sel=document.getElementById("lapPcLimit"),body=document.getElementById("lapPcBody");if(!sel||!body)return;function apply(){var n=parseInt(sel.value,10);Array.prototype.forEach.call(body.rows,function(r,i){r.style.display=(!n||i<n)?"":"none";});}var sel2=document.getElementById("lapPcLimitFilter");function sync(e){sel.value=e.target.value;if(sel2)sel2.value=e.target.value;apply();}sel.addEventListener("change",sync);if(sel2)sel2.addEventListener("change",sync);new MutationObserver(apply).observe(body,{childList:true});apply();})();
 </script>

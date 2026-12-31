@@ -112,7 +112,10 @@ public sealed class LoginEndpoints
         {
             var normalized = AdminAccountService.NormalizeUsername(username);
             var account = _accounts.GetAccount(normalized);
-            if (account is null || !PasswordHasher.Verify(password ?? "", account.PasswordHash))
+            // Verifikasi selalu jalan (hash dummy bila akun tidak ada) agar
+            // timing tidak membocorkan keberadaan username.
+            var passwordOk = PasswordHasher.Verify(password ?? "", account?.PasswordHash ?? PasswordHasher.DummyHash);
+            if (account is null || !passwordOk)
             {
                 _auth.RecordFailure(ip);
                 _logger.LogWarning("Login admin gagal dari {Ip} (akun DB)", ip);
@@ -127,7 +130,8 @@ public sealed class LoginEndpoints
             if (_accounts.IsLegacyLoginDisabled())
             {
                 var admin = _accounts.GetAccount("admin");
-                if (admin is null || !PasswordHasher.Verify(password ?? "", admin.PasswordHash))
+                var adminPasswordOk = PasswordHasher.Verify(password ?? "", admin?.PasswordHash ?? PasswordHasher.DummyHash);
+                if (admin is null || !adminPasswordOk)
                 {
                     _auth.RecordFailure(ip);
                     _logger.LogWarning("Login admin gagal dari {Ip} (login legacy sudah dimatikan)", ip);
@@ -234,6 +238,14 @@ public sealed class LoginEndpoints
                 return Results.Json(new { error = "Field 'username' dan 'password' wajib diisi.", code = "WP-AUTH-011" }, statusCode: 400);
             }
 
+            if (LegacyLoginActive())
+            {
+                // Instalasi lama dengan kredensial legacy aktif bukan
+                // instalasi baru: setup publik tidak boleh melewatinya.
+                _logger.LogWarning("POST /login/setup ditolak: login legacy masih aktif");
+                return Results.Json(new { error = "Akun admin sudah dibuat. Silakan masuk.", code = "WP-AUTH-011" }, statusCode: 409);
+            }
+
             try
             {
                 var account = _accounts.CreateFirstMainAdmin(username, password);
@@ -263,9 +275,12 @@ public sealed class LoginEndpoints
     /// Setup terjadi sekali saja: sesudah akun dibuat, endpoint ini
     /// selalu menjawab needs_setup=false (kecuali DB dihapus total).
     /// </summary>
+    private bool LegacyLoginActive() =>
+        _auth.HasLegacyPassword && !_accounts.IsLegacyLoginDisabled();
+
     public IResult HandleFirstLogin()
     {
-        var needsSetup = _accounts.ListAccounts().Count == 0;
+        var needsSetup = _accounts.ListAccounts().Count == 0 && !LegacyLoginActive();
         return Results.Ok(new { needs_setup = needsSetup });
     }
 
