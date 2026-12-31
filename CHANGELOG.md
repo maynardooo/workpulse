@@ -96,6 +96,9 @@ belum ada di image rc2.
 
 **Dashboard & Laporan**
 
+- Logo pulse WorkPulse sebagai favicon semua halaman dashboard
+  dan logo di README.
+
 - Tema visual final (gelap, satu layar 1920x1080, font Inter lokal):
   Dashboard, Laporan, Detail PC, PC & Agent, Pengaturan, dan halaman
   login — termasuk tampilan satu kolom untuk HP.
