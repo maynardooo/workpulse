@@ -12,7 +12,7 @@ FROM build AS publish
 RUN dotnet publish "WorkPulse.Server.csproj" -c Release -o /app/publish
 
 # Runtime stage
-FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
+FROM mcr.microsoft.com/dotnet/aspnet:11.0 AS runtime
 WORKDIR /app
 # Versi image yang sedang jalan, untuk endpoint Check-for-updates server:
 # diisi build-arg WORKPULSE_IMAGE_VERSION oleh workflow Docker
