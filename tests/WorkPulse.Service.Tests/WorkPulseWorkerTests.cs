@@ -196,7 +196,8 @@ public sealed class WorkPulseWorkerTests
         var clock = new FakeClock(DateTimeOffset.UtcNow);
         var machine = new StateMachine(writer, clock, NullLogger<StateMachine>.Instance);
 #pragma warning disable CA1416 // ShutdownEventLogFallback is Windows-only; test ini hanya memakai jalur yang platform-agnostic.
-        var fallback = new ShutdownEventLogFallback(writer, NullLogger<ShutdownEventLogFallback>.Instance);
+        var fallback = new ShutdownEventLogFallback(
+            writer, NullLogger<ShutdownEventLogFallback>.Instance, _ => null);
 #pragma warning restore CA1416
         return (machine, fallback);
     }
@@ -215,7 +216,9 @@ public sealed class WorkPulseWorkerTests
         var (machine, fallback) = CreateStateDeps();
         var worker = new WorkPulseWorker(
             tracker, launcher, watchdog, new FakePipeServer(), machine, fallback, new JsonlTailReader(),
-            Options.Create(serviceOptions ?? new ServiceOptions()), logger ?? NullLogger<WorkPulseWorker>.Instance);
+            // Isolasi OS: tanpa ini tes berlangganan SystemEvents asli dan
+            // membaca Event Log runner Windows (hasil bergantung lingkungan).
+            Options.Create(serviceOptions ?? new ServiceOptions { DisableOsEventSourcesForTests = true }), logger ?? NullLogger<WorkPulseWorker>.Instance);
         return (worker, machine);
     }
 
@@ -249,9 +252,11 @@ public sealed class WorkPulseWorkerTests
         await worker.StartAsync(cts.Token);
         Assert.True(await Task.WhenAny(tracker.Started.Task, Task.Delay(5000)) == tracker.Started.Task);
 
-        // Beri waktu reconcile awal selesai (ia memanggil CheckAndRestartAsync
+        // Tunggu reconcile awal selesai (ia memanggil CheckAndRestartAsync
         // sekali); catat hitungannya agar test membuktikan Unlock menambahkannya.
-        await Task.Delay(500);
+        // Sinyal, bukan Delay tetap: Delay bisa menangkap 'before' sebelum
+        // reconcile sehingga kenaikan reconcile sendiri meloloskan tes vakum.
+        Assert.True(await WaitUntilAsync(() => watchdog.CheckCount >= 1, TimeSpan.FromSeconds(5)));
         var before = watchdog.CheckCount;
 
         tracker.Raise(SessionChangeReason.Unlock, 2);

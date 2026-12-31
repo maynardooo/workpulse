@@ -20,12 +20,25 @@ public sealed class ShutdownEventLogFallback : IDisposable
 {
     private readonly IJsonLStateWriter _writer;
     private readonly ILogger<ShutdownEventLogFallback> _logger;
+    private readonly Func<DateTimeOffset, DateTimeOffset?> _findLastShutdownEventTime;
     private bool _disposed;
 
     public ShutdownEventLogFallback(IJsonLStateWriter writer, ILogger<ShutdownEventLogFallback> logger)
+        : this(writer, logger, null)
+    {
+    }
+
+    // Seam untuk tes: sumber event dapat diganti agar tes tidak membaca
+    // Event Log asli mesin yang menjalankan tes (hasilnya bergantung isi
+    // log runner CI, bukan kode). Produksi selalu memakai jalur Event Log.
+    internal ShutdownEventLogFallback(
+        IJsonLStateWriter writer,
+        ILogger<ShutdownEventLogFallback> logger,
+        Func<DateTimeOffset, DateTimeOffset?>? findLastShutdownEventTime)
     {
         _writer = writer ?? throw new ArgumentNullException(nameof(writer));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+        _findLastShutdownEventTime = findLastShutdownEventTime ?? FindLastShutdownEventTime;
     }
 
     /// <summary>
@@ -41,7 +54,7 @@ public sealed class ShutdownEventLogFallback : IDisposable
         try
         {
             // Cari event shutdown di Windows Event Log setelah terakhir kali JSONL ditulis
-            var shutdownTime = FindLastShutdownEventTime(lastJsonlWriteTime);
+            var shutdownTime = _findLastShutdownEventTime(lastJsonlWriteTime);
             if (shutdownTime is null) return;
 
             // Tulis marker shutdown dengan label recovered
