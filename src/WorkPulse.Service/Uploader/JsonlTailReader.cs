@@ -188,7 +188,7 @@ public sealed class JsonlTailReader
             // tanpa ekstensi "activity_yyyy-MM-dd".
             var name = Path.GetFileNameWithoutExtension(file);
             if (name.Length == "activity_".Length + 10
-                && DateOnly.TryParseExact(name["activity_".Length..], "yyyy-MM-dd", out var date)
+                && DateOnly.TryParseExact(name["activity_".Length..], "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
                 && date > latestDate)
             {
                 latestDate = date;

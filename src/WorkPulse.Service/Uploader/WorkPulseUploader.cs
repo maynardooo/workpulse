@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Text;
 using System.Text.Json;
@@ -135,7 +136,7 @@ public sealed class WorkPulseUploader
     private async Task<(DateCursor NextCursor, int Sent, UploadCycleResult? Failure)> UploadDateAsync(
         Uri baseUri, string token, DateOnly date, DateCursor dateCursor, CancellationToken cancellationToken)
     {
-        var path = Path.Combine(_dataDirectory, $"activity_{date:yyyy-MM-dd}.jsonl");
+        var path = Path.Combine(_dataDirectory, $"activity_{date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}.jsonl");
         var offset = dateCursor.OffsetBytes;
         var lastKey = dateCursor.LastLineKey;
         var sent = 0;
@@ -235,7 +236,7 @@ public sealed class WorkPulseUploader
     private async Task<(bool Ok, UploadCycleResult? Failure)> SendBatchAsync(
         Uri baseUri, string token, DateOnly date, TailLine[] chunk, CancellationToken cancellationToken)
     {
-        var url = new Uri(baseUri, $"ingest/{Uri.EscapeDataString(_options.ClientId)}/activity/{date:yyyy-MM-dd}");
+        var url = new Uri(baseUri, $"ingest/{Uri.EscapeDataString(_options.ClientId)}/activity/{date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}");
         var envelope = BuildEnvelope(chunk);
         using var request = new HttpRequestMessage(HttpMethod.Post, url);
         request.Headers.Authorization =
@@ -344,7 +345,7 @@ public sealed class WorkPulseUploader
         {
             var name = Path.GetFileNameWithoutExtension(file);
             if (name.Length == "activity_".Length + 10
-                && DateOnly.TryParseExact(name["activity_".Length..], "yyyy-MM-dd", out var date)
+                && DateOnly.TryParseExact(name["activity_".Length..], "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
                 && date <= today)
             {
                 dates.Add(date);
