@@ -7,16 +7,15 @@ dan proyek ini mengikuti [Semantic Versioning](https://semver.org/lang/id/).
 
 ## [Unreleased]
 
+## [1.0.0-rc.3] - 2027-01-01
+
 ### Keamanan
 
 - Paket update Agent wajib bertanda tangan ECDSA P-256 (kunci publik terpin di Service + server, kunci privat offline); paket tak bertanda tangan / diubah / diputar ulang ditolak WP-UPD-012. Rollback memakai paket rollback bertanda tangan ber-sequence lebih tinggi.
 
 Isi di bawah ini adalah calon rilis publik pertama, **1.0.0** —
-belum diterbitkan. Prerelease terakhir adalah `v1.0.0-rc.2`;
-tanggal dan tautan perbandingan diisi saat tag `v1.0.0` dibuat.
-Label login
-"Username"/"Password" di bawah baru masuk `main` sesudah rc2, jadi
-belum ada di image rc2.
+belum diterbitkan. Prerelease terakhir adalah `v1.0.0-rc.3`;
+tanggal dan tautan perbandingan 1.0.0 diisi saat tag `v1.0.0` dibuat.
 
 ### Ditambahkan
 
