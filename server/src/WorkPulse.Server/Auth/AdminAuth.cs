@@ -577,6 +577,14 @@ public sealed class AdminAuthMiddleware
             return true;
         }
 
+        // Favicon pulse dipakai semua halaman termasuk login — dimuat
+        // SEBELUM login, jadi path persis ini dibuka, GET saja.
+        if (path.Equals("/favicon.svg", StringComparison.OrdinalIgnoreCase)
+            && HttpMethods.IsGet(method))
+        {
+            return true;
+        }
+
         return false;
     }
 
