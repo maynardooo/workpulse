@@ -97,3 +97,8 @@ dashboard ([Panduan: update Agent lewat upload](../how-to/update-agent.md)):
 - [ ] GitHub Pages: sumber diatur ke **GitHub Actions**.
 - [ ] Workflow permissions seminimal mungkin; `packages: write`
       hanya di job publish Docker.
+
+- [ ] Tandatangani paket Agent offline: `tools/sign-update` dengan kunci
+      privat pemegang kunci (tidak pernah di repo/server/CI), catat
+      `sequence` terakhir, unggah zip bertanda tangan + `.sha256` ke Release.
+- [ ] Rotasi kunci publik terpin hanya lewat MSI Service berikutnya.

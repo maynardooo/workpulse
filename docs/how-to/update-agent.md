@@ -87,3 +87,14 @@ rollback saat ini dijelaskan di
 | Verifikasi gagal (WP-UPD-008) | SHA-256 file tidak cocok | "SHA 256 Gagal, keamanan file diragukan" — unduh ulang paket dari sumber yang benar |
 | Update Now tidak menyala | Paket belum terverifikasi | Klik Verifikasi dulu; pastikan berhasil |
 | Manifest korup (WP-UPD-007) | `manifest.json` tidak bisa dibaca | Perbaiki manifest di server, lalu `POST /admin/updates/reload` |
+
+## Paket wajib bertanda tangan
+
+Paket update Agent wajib ditandatangani ECDSA P-256 oleh pemegang kunci
+rilis. Admin tidak bisa membuat paket sendiri: dashboard menolak paket
+tanpa tanda tangan valid saat **Verifikasi** ("Tanda tangan paket tidak
+valid, keamanan file diragukan", WP-UPD-012), dan Service di PC
+memverifikasi lagi terhadap kunci publik terpin sebelum memasang.
+`sequence` paket harus selalu naik; paket lama yang diputar ulang ditolak.
+Rollback dilakukan dengan paket `kind: rollback` bertanda tangan
+ber-`sequence` lebih tinggi, bukan memutar ulang paket lama.

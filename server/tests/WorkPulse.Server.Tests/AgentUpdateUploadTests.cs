@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 using System.Net.Http.Json;
 using WorkPulse.Server.Auth;
+using WorkPulse.Server.Services;
 using Xunit;
 
 namespace WorkPulse.Server.Tests;
@@ -46,6 +47,51 @@ public class AgentUpdateUploadTests : IClassFixture<TestFixture>
 
         return ms.ToArray();
     }
+
+
+    // Kunci uji signed update (bukan kunci rilis).
+    private static readonly ECDsa TestKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+    private static byte[] SignZip(byte[] zipBytes, string version, long sequence, string kind = "update")
+    {
+        var entries = new List<(string, byte[])>();
+        using (var ms = new MemoryStream(zipBytes))
+        using (var archive = new ZipArchive(ms, ZipArchiveMode.Read))
+        {
+            foreach (var e in archive.Entries.Where(e => !e.FullName.EndsWith('/')))
+            {
+                using var s = e.Open(); using var m = new MemoryStream(); s.CopyTo(m);
+                entries.Add((e.FullName.Replace('\\', '/'), m.ToArray()));
+            }
+        }
+        var now = DateTimeOffset.UtcNow;
+        var payload = JsonSerializer.SerializeToUtf8Bytes(new Dictionary<string, object?>
+        {
+            ["schema"] = 1, ["product"] = "WorkPulse.Agent", ["kind"] = kind,
+            ["version"] = version, ["sequence"] = sequence,
+            ["min_service_version"] = version,
+            ["issued_at"] = now.ToString("yyyy-MM-ddTHH:mm:ssZ"),
+            ["expires_at"] = now.AddDays(180).ToString("yyyy-MM-ddTHH:mm:ssZ"),
+            ["key_id"] = "test-key",
+            ["files"] = entries.OrderBy(e => e.Item1, StringComparer.Ordinal).Select(e =>
+                new Dictionary<string, object?> { ["path"] = e.Item1, ["size"] = e.Item2.Length,
+                    ["sha256"] = Convert.ToHexString(SHA256.HashData(e.Item2)).ToLowerInvariant() }).ToList(),
+        });
+        var signed = Encoding.ASCII.GetBytes("WorkPulse.AgentUpdate.v1\n").Concat(payload).ToArray();
+        var sig = TestKey.SignData(signed, HashAlgorithmName.SHA256, DSASignatureFormat.IeeeP1363FixedFieldConcatenation);
+        using var outMs = new MemoryStream();
+        using (var archive = new ZipArchive(outMs, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            foreach (var (name, content) in entries.Concat(new[]
+                { ("META-INF/workpulse-update.json", payload), ("META-INF/workpulse-update.sig", sig) }))
+            {
+                var entry = archive.CreateEntry(name);
+                using var s = entry.Open(); s.Write(content);
+            }
+        }
+        return outMs.ToArray();
+    }
+    private static Dictionary<string, string> TestPublicKeys() => new()
+        { ["test-key"] = Convert.ToBase64String(TestKey.ExportSubjectPublicKeyInfo()) };
 
     private static string Sha256Hex(byte[] bytes)
         => Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
@@ -153,7 +199,8 @@ public class AgentUpdateUploadTests : IClassFixture<TestFixture>
         var fixture = await NewFixtureAsync();
         try
         {
-            var zip = BuildZip(("WorkPulseAgent.exe", Encoding.UTF8.GetBytes("fake-agent-1.0.50")));
+            AgentUpdateUploadService.TestPublicKeysOverride = TestPublicKeys();
+            var zip = SignZip(BuildZip(("WorkPulseAgent.exe", Encoding.UTF8.GetBytes("fake-agent-1.0.50"))), "1.0.50", 1);
             var sha = Sha256Hex(zip);
             using var _ = await UploadAsync(fixture.HttpClient, "1.0.50", sha, zip);
 
@@ -237,10 +284,11 @@ public class AgentUpdateUploadTests : IClassFixture<TestFixture>
         var fixture = await NewFixtureAsync();
         try
         {
+            AgentUpdateUploadService.TestPublicKeysOverride = TestPublicKeys();
             using var main = await MainAdminClientAsync(fixture);
-            foreach (var version in new[] { "1.0.50", "1.0.51" })
+            foreach (var (version, seq) in new[] { ("1.0.50", 1L), ("1.0.51", 2L) })
             {
-                var zip = BuildZip(("WorkPulseAgent.exe", Encoding.UTF8.GetBytes("fake-agent-" + version)));
+                var zip = SignZip(BuildZip(("WorkPulseAgent.exe", Encoding.UTF8.GetBytes("fake-agent-" + version))), version, seq);
                 using var _ = await UploadAsync(fixture.HttpClient, version, Sha256Hex(zip), zip);
                 var verify = await fixture.HttpClient.PostAsync("/admin/updates/verify", VersionBody(version));
                 Assert.Equal(HttpStatusCode.OK, verify.StatusCode);
@@ -248,13 +296,22 @@ public class AgentUpdateUploadTests : IClassFixture<TestFixture>
                 Assert.Equal(HttpStatusCode.OK, publish.StatusCode);
             }
 
+            // Paket lama diputar ulang ditolak anti-replay (sequence lama).
             var rollback = await main.PostAsync("/admin/updates/rollback", VersionBody("1.0.50"));
-            Assert.Equal(HttpStatusCode.OK, rollback.StatusCode);
+            Assert.Equal(HttpStatusCode.BadRequest, rollback.StatusCode);
+            Assert.Contains("WP-UPD-012", await rollback.Content.ReadAsStringAsync());
+
+            // Rollback sah = paket rollback bertanda tangan sequence lebih tinggi.
+            var rbZip = SignZip(BuildZip(("WorkPulseAgent.exe", Encoding.UTF8.GetBytes("fake-agent-1.0.50"))), "1.0.50", 3, "rollback");
+            using var _rb = await UploadAsync(fixture.HttpClient, "1.0.50", Sha256Hex(rbZip), rbZip);
+            Assert.Equal(HttpStatusCode.OK, (await fixture.HttpClient.PostAsync("/admin/updates/verify", VersionBody("1.0.50"))).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await main.PostAsync("/admin/updates/publish", VersionBody("1.0.50"))).StatusCode);
 
             var manifest = await fixture.HttpClient.GetAsync("/client/updates/manifest");
             Assert.Equal(HttpStatusCode.OK, manifest.StatusCode);
             using var doc = JsonDocument.Parse(await manifest.Content.ReadAsStringAsync());
             Assert.Equal("1.0.50", doc.RootElement.GetProperty("version").GetString());
+            Assert.Equal("rollback", doc.RootElement.GetProperty("kind").GetString());
 
             // Rollback ke versi yang tidak pernah diterbitkan -> 400.
             var unknown = await main.PostAsync("/admin/updates/rollback", VersionBody("9.9.9"));
@@ -264,6 +321,24 @@ public class AgentUpdateUploadTests : IClassFixture<TestFixture>
         {
             await fixture.DisposeAsync();
         }
+    }
+
+    [Fact]
+    public async Task Upload_Unsigned_VerifyFails_WpUpd012()
+    {
+        var fixture = await NewFixtureAsync();
+        try
+        {
+            AgentUpdateUploadService.TestPublicKeysOverride = TestPublicKeys();
+            var zip = BuildZip(("WorkPulseAgent.exe", Encoding.UTF8.GetBytes("fake-agent")));
+            using var _ = await UploadAsync(fixture.HttpClient, "1.0.50", Sha256Hex(zip), zip);
+            var verify = await fixture.HttpClient.PostAsync("/admin/updates/verify", VersionBody("1.0.50"));
+            Assert.Equal(HttpStatusCode.BadRequest, verify.StatusCode);
+            var body = await verify.Content.ReadAsStringAsync();
+            Assert.Contains("Tanda tangan paket tidak valid, keamanan file diragukan", body);
+            Assert.Contains("WP-UPD-012", body);
+        }
+        finally { await fixture.DisposeAsync(); }
     }
 
     [Fact]

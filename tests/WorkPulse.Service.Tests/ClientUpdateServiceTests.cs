@@ -257,6 +257,51 @@ public sealed class ClientUpdateServiceTests : IDisposable
     }
 #pragma warning restore CS0067
 
+
+    // Kunci uji signed update (bukan kunci rilis).
+    private static readonly ECDsa TestKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+    private static byte[] SignZip(byte[] zipBytes, string version, long sequence, string kind = "update")
+    {
+        var entries = new List<(string, byte[])>();
+        using (var ms = new MemoryStream(zipBytes))
+        using (var archive = new ZipArchive(ms, ZipArchiveMode.Read))
+        {
+            foreach (var e in archive.Entries.Where(e => !e.FullName.EndsWith('/')))
+            {
+                using var s = e.Open(); using var m = new MemoryStream(); s.CopyTo(m);
+                entries.Add((e.FullName.Replace('\\', '/'), m.ToArray()));
+            }
+        }
+        var now = DateTimeOffset.UtcNow;
+        var payload = JsonSerializer.SerializeToUtf8Bytes(new Dictionary<string, object?>
+        {
+            ["schema"] = 1, ["product"] = "WorkPulse.Agent", ["kind"] = kind,
+            ["version"] = version, ["sequence"] = sequence,
+            ["min_service_version"] = version,
+            ["issued_at"] = now.ToString("yyyy-MM-ddTHH:mm:ssZ"),
+            ["expires_at"] = now.AddDays(180).ToString("yyyy-MM-ddTHH:mm:ssZ"),
+            ["key_id"] = "test-key",
+            ["files"] = entries.OrderBy(e => e.Item1, StringComparer.Ordinal).Select(e =>
+                new Dictionary<string, object?> { ["path"] = e.Item1, ["size"] = e.Item2.Length,
+                    ["sha256"] = Convert.ToHexString(SHA256.HashData(e.Item2)).ToLowerInvariant() }).ToList(),
+        });
+        var signed = Encoding.ASCII.GetBytes("WorkPulse.AgentUpdate.v1\n").Concat(payload).ToArray();
+        var sig = TestKey.SignData(signed, HashAlgorithmName.SHA256, DSASignatureFormat.IeeeP1363FixedFieldConcatenation);
+        using var outMs = new MemoryStream();
+        using (var archive = new ZipArchive(outMs, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            foreach (var (name, content) in entries.Concat(new[]
+                { ("META-INF/workpulse-update.json", payload), ("META-INF/workpulse-update.sig", sig) }))
+            {
+                var entry = archive.CreateEntry(name);
+                using var s = entry.Open(); s.Write(content);
+            }
+        }
+        return outMs.ToArray();
+    }
+    private static Dictionary<string, string> TestPublicKeys() => new()
+        { ["test-key"] = Convert.ToBase64String(TestKey.ExportSubjectPublicKeyInfo()) };
+
     // ---------- setup ----------
 
     private readonly string _root;
@@ -288,7 +333,8 @@ public sealed class ClientUpdateServiceTests : IDisposable
         File.WriteAllText(Path.Combine(pkgDir, "System.Runtime.dll"), "runtime-baru");
         var zipPath = Path.Combine(_root, "pkg.zip");
         ZipFile.CreateFromDirectory(pkgDir, zipPath);
-        _newPackageBytes = File.ReadAllBytes(zipPath);
+        ClientUpdateService.TestPublicKeysOverride = TestPublicKeys();
+        _newPackageBytes = SignZip(File.ReadAllBytes(zipPath), "1.0.41", 1);
         _newPackageSha256 = Convert.ToHexString(SHA256.HashData(_newPackageBytes)).ToLowerInvariant();
 
         _handler.ZipBytes = _newPackageBytes;
@@ -353,7 +399,8 @@ public sealed class ClientUpdateServiceTests : IDisposable
             sha256 ?? _newPackageSha256,
             "/client/updates/package/" + version,
             minService,
-            sizeBytes < 0 ? _newPackageBytes.Length : sizeBytes);
+            sizeBytes < 0 ? _newPackageBytes.Length : sizeBytes,
+            Sequence: 1, Kind: "update", KeyId: "test-key");
 
     private async Task RegisterOldAgentAsync()
     {

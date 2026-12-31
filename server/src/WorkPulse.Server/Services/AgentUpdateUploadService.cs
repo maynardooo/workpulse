@@ -55,6 +55,10 @@ public sealed class AgentUpdateUploadService
     private readonly ILogger<AgentUpdateUploadService> _logger;
     private readonly object _lock = new();
 
+    /// <summary>Seam tes saja (InternalsVisibleTo): kunci uji menggantikan
+    /// kunci terpin. Produksi selalu null = kunci terpin di Core.</summary>
+    internal static IReadOnlyDictionary<string, string>? TestPublicKeysOverride;
+
     public AgentUpdateUploadService(
         string updatesDirectory,
         UpdateManifestStore manifestStore,
@@ -75,7 +79,10 @@ public sealed class AgentUpdateUploadService
         string? MinServiceVersion,
         bool Verified,
         string UploadedBy,
-        string UploadedAtUtc);
+        string UploadedAtUtc,
+        long Sequence = 0,
+        string Kind = "update",
+        string? KeyId = null);
 
     /// <summary>Hasil unggah / verifikasi / publish / rollback.</summary>
     public sealed record OperationResult(
@@ -234,6 +241,13 @@ public sealed class AgentUpdateUploadService
             return Fail(staged, zipError, "WP-UPD-011");
         }
 
+        var signed = VerifySigned(StagedPackagePath(version), staged);
+        if (signed.Error is not null)
+        {
+            return Fail(staged, SignedUpdatePackage.InvalidMessage, SignedUpdatePackage.ErrorCode);
+        }
+        staged = signed.Staged!;
+
         var manifestJson = BuildManifestJson(staged with { ComputedSha256 = computedSha256 });
         try
         {
@@ -283,7 +297,12 @@ public sealed class AgentUpdateUploadService
                 return Fail(staged, ShaMismatchMessage, "WP-UPD-008");
             }
 
-            var verified = staged with { ComputedSha256 = computedSha256 };
+            var signed = VerifySigned(StagedPackagePath(version), staged);
+            if (signed.Error is not null)
+            {
+                return Fail(staged, SignedUpdatePackage.InvalidMessage, SignedUpdatePackage.ErrorCode);
+            }
+            var verified = signed.Staged! with { ComputedSha256 = computedSha256 };
             var versionDir = Path.Combine(_updatesDirectory, version);
             Directory.CreateDirectory(versionDir);
             var targetPackage = Path.Combine(versionDir, "WorkPulseAgent.zip");
@@ -349,6 +368,14 @@ public sealed class AgentUpdateUploadService
                 return Fail(null, $"Manifest tersimpan versi '{version}' tidak valid: {ex.Message}", "WP-UPD-007");
             }
 
+            var parsed = UpdateManifestStore.Parse(manifestJson);
+            var signed = SignedUpdatePackage.Verify(packagePath, TestPublicKeysOverride ?? SignedUpdatePackage.PinnedPublicKeys);
+            if (!signed.Ok || signed.Payload!.Version != version
+                || signed.Payload.Sequence <= (_manifestStore.Manifest?.Sequence ?? 0))
+            {
+                return Fail(null, SignedUpdatePackage.InvalidMessage, SignedUpdatePackage.ErrorCode);
+            }
+            _ = parsed;
             WriteManifestAtomic(manifestJson);
             try
             {
@@ -401,6 +428,31 @@ public sealed class AgentUpdateUploadService
 
         versions.Sort((a, b) => new Version(a).CompareTo(new Version(b)));
         return versions;
+    }
+
+    private (StagedPackage? Staged, string? Error) VerifySigned(string path, StagedPackage staged)
+    {
+        var result = SignedUpdatePackage.Verify(path, TestPublicKeysOverride ?? SignedUpdatePackage.PinnedPublicKeys);
+        if (!result.Ok || result.Payload is null)
+        {
+            _logger.LogWarning("Paket update Agent {Version} ditolak: {Error} (WP-UPD-012)", staged.Version, result.Error);
+            return (null, result.Error ?? "invalid");
+        }
+        var payload = result.Payload;
+        if (payload.Version != staged.Version
+            || (staged.MinServiceVersion is not null && payload.MinServiceVersion != staged.MinServiceVersion)
+            || payload.Sequence <= (_manifestStore.Manifest?.Sequence ?? 0))
+        {
+            _logger.LogWarning("Paket update Agent {Version} ditolak: payload/sequence tidak cocok (WP-UPD-012)", staged.Version);
+            return (null, "payload mismatch");
+        }
+        return (staged with
+        {
+            Sequence = payload.Sequence,
+            Kind = payload.Kind,
+            KeyId = payload.KeyId,
+            MinServiceVersion = payload.MinServiceVersion ?? staged.MinServiceVersion,
+        }, null);
     }
 
     private string StagedPackagePath(string version) => Path.Combine(_stagingDirectory, version + ".zip");
@@ -532,6 +584,9 @@ public sealed class AgentUpdateUploadService
                 ["size_bytes"] = staged.SizeBytes,
             },
             ["min_service_version"] = staged.MinServiceVersion ?? staged.Version,
+            ["sequence"] = staged.Sequence,
+            ["kind"] = staged.Kind,
+            ["key_id"] = staged.KeyId,
         };
         return JsonSerializer.Serialize(manifest);
     }
@@ -559,6 +614,9 @@ public sealed class AgentUpdateUploadService
             ["verified"] = staged.Verified,
             ["uploaded_by"] = staged.UploadedBy,
             ["uploaded_at"] = staged.UploadedAtUtc,
+            ["sequence"] = staged.Sequence,
+            ["kind"] = staged.Kind,
+            ["key_id"] = staged.KeyId,
         };
         var tempPath = StagedStatePath(staged.Version) + ".tmp-" + Guid.NewGuid().ToString("N");
         File.WriteAllText(tempPath, JsonSerializer.Serialize(state));
@@ -591,7 +649,10 @@ public sealed class AgentUpdateUploadService
                     : string.Empty,
                 root.TryGetProperty("uploaded_at", out var at) && at.ValueKind == JsonValueKind.String
                     ? at.GetString() ?? string.Empty
-                    : string.Empty);
+                    : string.Empty,
+                root.TryGetProperty("sequence", out var seq) ? seq.GetInt64() : 0,
+                root.TryGetProperty("kind", out var kind) ? kind.GetString() ?? "update" : "update",
+                root.TryGetProperty("key_id", out var key) && key.ValueKind == JsonValueKind.String ? key.GetString() : null);
         }
         catch (Exception ex) when (ex is JsonException or InvalidDataException or IOException or KeyNotFoundException)
         {

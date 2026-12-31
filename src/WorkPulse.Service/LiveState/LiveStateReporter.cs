@@ -660,7 +660,14 @@ public sealed class LiveStateReporter
                 size.TryGetInt64(out sizeBytes);
             }
 
-            info = new UpdateInfo(version, sha256, url, minServiceVersion, sizeBytes);
+            long sequence = 0;
+            if (update.TryGetProperty("sequence", out var seq) && seq.ValueKind == JsonValueKind.Number)
+            {
+                seq.TryGetInt64(out sequence);
+            }
+            info = new UpdateInfo(version, sha256, url, minServiceVersion, sizeBytes,
+                sequence, GetStringProperty(update, "kind") ?? "update",
+                GetStringProperty(update, "key_id"));
             return true;
         }
         catch (JsonException)

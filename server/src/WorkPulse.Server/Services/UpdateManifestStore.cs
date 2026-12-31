@@ -36,7 +36,10 @@ public sealed class UpdateManifestStore
         string? ServiceVersion,
         bool ServiceRequiresMsi,
         string? MinServiceVersion,
-        string RawJson);
+        string RawJson,
+        long Sequence = 0,
+        string Kind = "update",
+        string? KeyId = null);
 
     private readonly string _updatesDirectory;
     private readonly string _manifestPath;
@@ -289,6 +292,19 @@ public sealed class UpdateManifestStore
                 $"manifest.json: 'min_service_version' ({minServiceVersion}) tidak boleh di atas versi Agent yang ditawarkan ({agentVersion ?? version}).");
         }
 
+        long sequence = 0;
+        if (root.TryGetProperty("sequence", out var seqProp)
+            && (seqProp.ValueKind != JsonValueKind.Number || !seqProp.TryGetInt64(out sequence) || sequence < 0))
+        {
+            throw new InvalidDataException("manifest.json: 'sequence' harus angka >= 0 bila ada.");
+        }
+        var kind = root.TryGetProperty("kind", out var kindProp) ? kindProp.GetString() : "update";
+        if (kind is not ("update" or "rollback"))
+        {
+            throw new InvalidDataException("manifest.json: 'kind' harus update/rollback bila ada.");
+        }
+        var keyId = root.TryGetProperty("key_id", out var keyProp) ? keyProp.GetString() : null;
+
         return new UpdateManifest(
             version,
             publishedAt,
@@ -296,6 +312,9 @@ public sealed class UpdateManifestStore
             serviceVersion,
             serviceRequiresMsi,
             minServiceVersion,
-            rawJson);
+            rawJson,
+            sequence,
+            kind!,
+            keyId);
     }
 }

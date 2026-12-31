@@ -88,3 +88,12 @@ disk): klik "Muat ulang manifest" di kartu Update Agent, atau
 `POST /admin/updates/reload` (sesi admin + CSRF). Jawaban:
 `{"ok":true,"version":"1.0.0"}`; manifest tidak valid → 500
 WP-UPD-007.
+
+## Paket bertanda tangan
+
+Di dalam zip ada `META-INF/workpulse-update.json` (schema, product, kind
+`update`/`rollback`, version, sequence monoton, min_service_version,
+issued_at, expires_at, key_id, daftar file + size + sha256) dan
+`META-INF/workpulse-update.sig` (ECDSA P-256, 64 byte P1363, atas
+`WorkPulse.AgentUpdate.v1\n` + byte payload persis). Manifest HTTP hanya
+kurir; kebenaran keamanan ada di tanda tangan paket.
