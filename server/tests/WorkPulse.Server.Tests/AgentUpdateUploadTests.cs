@@ -166,6 +166,27 @@ public class AgentUpdateUploadTests : IClassFixture<TestFixture>
     }
 
     [Fact]
+    public async Task Upload_PackageOver30Mb_ReturnsStaged()
+    {
+        // Regresi rc3: paket Agent ~37 MB melebihi batas body bawaan
+        // Kestrel 30 MB sehingga unggah gagal 500.
+        var fixture = await NewFixtureAsync();
+        try
+        {
+            var payload = new byte[31 * 1024 * 1024];
+            RandomNumberGenerator.Fill(payload);
+            var zip = BuildZip(("WorkPulseAgent.exe", payload));
+            Assert.True(zip.Length > 30_000_000);
+            using var doc = await UploadAsync(fixture.HttpClient, "1.0.50", Sha256Hex(zip), zip);
+            Assert.True(doc.RootElement.GetProperty("ok").GetBoolean());
+        }
+        finally
+        {
+            await fixture.DisposeAsync();
+        }
+    }
+
+    [Fact]
     public async Task Upload_WrongSha_UploadOk_VerifyFails_WpUpd008_PublishBlocked()
     {
         var fixture = await NewFixtureAsync();

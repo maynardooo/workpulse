@@ -151,10 +151,23 @@ public sealed class UpdateEndpoints
     /// </summary>
     public async Task<IResult> UploadAsync(HttpRequest request, CancellationToken cancellationToken)
     {
+        // Paket Agent ~37 MB, di atas batas body bawaan Kestrel (30 MB).
+        // Naikkan hanya untuk request ini; batas file 100 MB tetap
+        // ditegakkan AgentUpdateUploadService.
+        var sizeFeature = request.HttpContext.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>();
+        if (sizeFeature is { IsReadOnly: false })
+        {
+            sizeFeature.MaxRequestBodySize = AgentUpdateUploadService.MaxUploadBytes + 1024 * 1024;
+        }
+
         IFormCollection form;
         try
         {
             form = await request.ReadFormAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (BadHttpRequestException)
+        {
+            return InvalidPackage($"Ukuran file melebihi batas {AgentUpdateUploadService.MaxUploadBytes / 1024 / 1024} MB.");
         }
         catch (InvalidDataException)
         {
