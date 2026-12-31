@@ -9,53 +9,58 @@
 <link rel="stylesheet" href="/font-paksa-inter.css">
 <link rel="stylesheet" href="/styles.css">
 <!--
-  Halaman login WorkPulse — tema Banua Wuhu , diterapkan dari prototipe login
-  .
-  Menggantikan tema lama. Struktur, jarak, dan token diambil
-  persis dari prototipe; yang berubah hanya:
-  - kolom Nama pengguna ADA : kosong = login admin legacy (hanya kata
+  Halaman login WorkPulse — tema Banua Wuhu (DESIGN.md, disetujui
+  pemilik ), diterapkan dari desain desain login
+  (final, pemilik "lanjutkan" ).
+  Menggantikan tema Sangihe Contour. Struktur, jarak, dan token diambil
+  persis dari desain; yang berubah hanya:
+  - kolom Nama pengguna ADA (keputusan pemilik , akun tambahan
+    bisa login dari sini): kosong = login admin legacy (hanya kata
     sandi, seperti live sebelumnya); terisi = login akun DB tersebut
     (POST /login {username, password}). Nilai akun awal yang
-    terisi di prototipe TIDAK dibawa — kedua kolom kosong. Autofokus
+    terisi di desain TIDAK dibawa — kedua kolom kosong. Autofokus
     tetap di kata sandi (kasus umum: admin legacy),
-  - perataan paragraf Banua Wuhu diperbaiki : paragraf memakai class .sub yang
+  - perataan paragraf Banua Wuhu diperbaiki (koreksi pemilik ,
+    "semua tepi rata satu kolom"): paragraf memakai class .sub yang
     membawa align-self:flex-end + margin-top:auto dari subjudul lama,
     sehingga paragraf menepi ke kanan bawah; ditimpa inline menjadi
     align-self:flex-start + margin:8px 0 0 (tepat di bawah motto, rata
     kiri satu kolom dengan sumber + palette), dan .kaki diberi
     margin-top:auto supaya kaki tetap di bawah panel,
-  - revisi layout final 2026-12-28 (butir 6): paragraf weight NORMAL
-    ; sumber diberi max-width:52ch dan palette diberi
+  - revisi layout final  (butir 6): paragraf weight NORMAL
+    (font-weight:400 inline — putaran lalu dibiarkan 600 dan pemilik menilai
+    terlalu tebal); sumber diberi max-width:52ch dan palette diberi
     width:52ch + justify-content:flex-end supaya tepi kanannya rata
     dengan kolom paragraf. CATATAN: selektor final-fix `.story p,
     .brand p, .source, .palette` TIDAK cocok dengan markup ini (paragraf
-    class .sub, sumber/palette tanpa kelas — prototipe final sendiri juga
+    class .sub, sumber/palette tanpa kelas — desain final sendiri juga
     tidak memakai kelas itu), jadi butir 6 diwujudkan lewat inline style,
     bukan lewat blok final-fix (yang tetap disalin ke styles.css untuk
     halaman lain).
-  - "Ingat saya" / "Lupa kata sandi?" DITAMBAHKAN lagi (prototipe final
-    login.html, 2026-12-28 — putaran lalu dihapus karena live
-    tidak punya fitur itu; prototipe final menampilkannya lagi).
+  - "Ingat saya" / "Lupa kata sandi?" DITAMBAHKAN lagi (desain final
+    desain login,  — putaran lalu dihapus karena live
+    tidak punya fitur itu; desain final menampilkannya lagi).
     "Ingat nama pengguna" = mengingat NAMA PENGGUNA saja (disimpan di localStorage,
     bukan kata sandi/token — sesi sendiri sudah bertahan 7 hari via
     cookie HttpOnly, jadi tidak ada yang perlu diperpanjang); bila
     dicentang, nama pengguna terisi otomatis saat kembali. "Lupa kata
-    sandi?" = tombol yang menampilkan pesan "hubungi admin" .
+    sandi?" = tombol yang menampilkan pesan "hubungi admin" (belum ada
+    alur reset kata sandi di server — perlu keputusan pemilik/pemilik).
   - font dan kontur dari base64 tertanam -> file lokal
     /assets/inter-var.woff2 dan
-    /assets/kontur-sangihe-banua-wuhu-3200.webp (hash sama dengan prototipe),
-  - h1 64px prototipe -> 60px (DESIGN.md),
+    /assets/kontur-sangihe-banua-wuhu-3200.webp (hash sama dengan desain),
+  - h1 64px desain -> 60px (DESIGN.md),
   - panel kiri final (47ac986e): judul tanpa em dash (titik dua); motto
     "Api yang hidup di bawah laut" 16px tebal ("di bawah laut" oranye);
     paragraf Banua Wuhu lengkap 12px rata kiri-kanan lebar 52ch; tautan
     sumber RRI Manado TEPAT di bawah paragraf; deret 4 chip warna tema
     di bawah tautan. Urutan: headline, motto, paragraf, sumber, chip.
-  - tombol "Lihat" prototipe dipakai sebagai pengalih kata sandi (bukan
+  - tombol "Lihat" desain dipakai sebagai pengalih kata sandi (bukan
     ikon mata live lama) — teks beralih Lihat/Sembunyikan,
   - padding-right kolom kata sandi 76px supaya teks yang diketik tidak
-    tertutup tombol "Lihat" (prototipe demo tidak mengetik kata sandi
+    tertutup tombol "Lihat" (desain demo tidak mengetik kata sandi
     panjang); tampilan tidak berubah,
-  - durasi transisi keluar dipendekkan dari 1.6s/0.9s prototipe (satu file)
+  - durasi transisi keluar dipendekkan dari 1.6s/0.9s desain (satu file)
     menjadi 0.6s kontur + 0.45s panel dengan navigasi 650ms, supaya
     handoff antar-dokumen tetap mulus.
   Formulir terhubung ke POST /login; token CSRF dibaca dari respons login
@@ -167,7 +172,8 @@ input:focus { outline: none; border-color: #5b7fff; box-shadow: 0 0 0 4px rgba(9
 .error { display: none; margin: 12px 0 0; font-size: 13px; color: #b3261e; }
 .error.show { display: block; }
 .note { color: #8b95c4; font-size: 12px; line-height: 18px; letter-spacing: -.006em; text-align: center; margin: 20px 0 0; }
-/* ---------- Ingat nama pengguna / Lupa kata sandi? (prototipe final login) ---------- */
+/* ---------- Ingat nama pengguna / Lupa kata sandi? (desain final2
+   desain login) ---------- */
 .ingat { display: flex; align-items: center; gap: 8px; font-size: 12px; line-height: 18px; letter-spacing: -.006em; color: #5a648f; margin: 0 0 20px; }
 .ingat-label { position: relative; display: flex; align-items: center; gap: 8px; cursor: pointer; }
 .ingat-label input { position: absolute; opacity: 0; width: 18px; height: 18px; margin: 0; }
@@ -265,7 +271,7 @@ try {
 </script>
 </style>
 <style>
-/* Phone UI — HANYA <=900px, desktop tidak berubah */
+/* Phone UI final  — HANYA <=900px, desktop tidak berubah */
 .hp-hero,.hp-card-sub,.teks-hp{display:none}
 @media(max-width:900px){
 body.login-page{overflow-y:auto!important;background:#0B1026}
@@ -395,48 +401,73 @@ body.login-page::after{content:"";position:fixed;left:0;right:0;bottom:-160px;he
 </style>
 
 <style>
-/* Setup akun admin pertama (placeholder — diganti form desain Ziko).
-   Form HANYA dirender bila backend menandai server belum punya akun
-   admin sama sekali lewat GET /login/first-login -> {needs_setup:true}.
-   Tanpa tanda itu halaman ini persis login final: tidak ada form setup,
-   tidak ada perubahan layout. Form setup memakai gaya .field/.fl-fill
-   yang sama dengan login, supaya tampilannya konsisten sementara. */
-.first-login{
-  background:#EEF1FF;border:1px solid #C9D2F5;border-left:4px solid var(--ember);
-  border-radius:12px;padding:16px 18px;margin:0 0 24px;color:#161d42;
-}
-.first-login .fl-badge{
-  display:inline-block;background:var(--ember);color:#2a1005;font-size:11px;
+/* Buat akun admin pertama (keputusan pemilik: setup instalasi baru, tanpa
+   kata sandi awal / .env). Form HANYA tampil bila backend menandai server
+   baru (DB kosong, belum ada akun admin) lewat
+   GET /login/first-login -> {needs_setup:true}.
+   Tanpa tanda itu (needs_setup:false / endpoint belum ada) halaman ini
+   persis login final terkunci: form setup tersembunyi, tidak ada
+   perubahan layout. Setelah akun dibuat form tidak tampil lagi.
+   Kontrak backend:
+     GET  /login/first-login -> {needs_setup:true} hanya install baru;
+          {needs_setup:false} sesudahnya, selamanya.
+     POST /login/setup {username,password} (publik) -> akun Admin utama
+          dibuat + sesi masuk (cookie HttpOnly); 409 bila akun sudah ada. */
+#setup-admin{display:none}
+body.login-page.setup-active #setup-admin{display:block}
+body.login-page.setup-active .card>h2,
+body.login-page.setup-active .card>p.teks-desktop,
+body.login-page.setup-active .card>p.hp-card-sub,
+body.login-page.setup-active #login-form,
+body.login-page.setup-active .card>p.note{display:none!important}
+.setup-badge{display:inline-block;background:var(--ember);color:#2a1005;font-size:11px;
   font-weight:800;letter-spacing:.04em;text-transform:uppercase;
-  padding:3px 10px;border-radius:999px;margin-bottom:10px;
-}
-.first-login h3{margin:0 0 6px;font-size:15px;font-weight:800;letter-spacing:-.01em}
-.first-login p{margin:0 0 12px!important;font-size:13px!important;line-height:19px!important;color:#3d4778!important}
-.fl-fill{width:100%;height:44px;border:1.5px solid var(--ember);background:transparent;color:#c24e1d;
-  font:inherit;font-size:14px;font-weight:800;border-radius:8px;cursor:pointer}
-.fl-fill:hover{background:rgba(255,122,69,.10)}
-.first-login .fl-note{margin:12px 0 0!important;font-size:12px!important;line-height:18px!important;color:#5a648f!important}
-body.login-page.fl-active .card p.teks-desktop{margin-bottom:20px}
+  padding:3px 10px;border-radius:999px;margin-bottom:14px}
+#setup-admin h2{margin:0 0 8px}
+#setup-admin .setup-sub{color:#5a648f;margin:0 0 24px;font-size:14px;line-height:20px;letter-spacing:-.015em}
+#setup-admin .field{margin-bottom:6px}
+#setup-admin .field input.setup-username{padding-right:16px}
+#setup-admin input[aria-invalid="true"]{border-color:#b3261e}
+#setup-admin input[aria-invalid="true"]:focus{box-shadow:0 0 0 4px rgba(179,38,30,.16)}
+#setup-admin .hint{font-size:12px;line-height:18px;color:#8b95c4;margin:0 0 14px}
+#setup-admin .hint.galat{color:#b3261e;font-weight:600}
+#setup-admin .btn{margin-top:8px;font-weight:700}
+#setup-admin .note{margin-top:20px;text-align:center}
+.setup-sukses{display:none;text-align:center;padding:24px 0 8px}
+.setup-sukses .cek{width:56px;height:56px;border-radius:50%;background:var(--ember);color:#fff;
+  display:grid;place-items:center;margin:0 auto 18px;font-size:28px;font-weight:800}
+.setup-sukses h2{margin:0 0 8px}
+.setup-sukses p{color:#5a648f;font-size:14px;line-height:20px;margin:0}
+body.login-page.setup-done .setup-isi{display:none}
+body.login-page.setup-done .setup-sukses{display:block}
 @media(max-width:900px){
-  /* Hanya keadaan login pertama: hero/sub ringkas agar tetap satu layar.
-     Semua aturan di-scope body.fl-active supaya login normal di phone
+  /* Hanya keadaan setup: hero ringkas agar tetap satu layar terkunci.
+     Semua aturan di-scope body.setup-active supaya login normal di phone
      tidak berubah sama sekali. */
-  body.login-page.fl-active .hp-sub{display:none!important}
-  body.login-page.fl-active .hp-card-sub{display:none!important}
-  body.login-page.fl-active .kiri{padding:22px 20px 14px!important}
-  body.login-page.fl-active .hp-h1{font-size:26px;margin-top:10px}
-  body.login-page.fl-active .card{padding:24px 24px max(14px,env(safe-area-inset-bottom))!important}
-  body.login-page.fl-active .card h2{margin-bottom:14px}
-  body.login-page.fl-active .first-login{padding:14px 16px;margin-bottom:16px}
-  body.login-page.fl-active .first-login .fl-badge{margin-bottom:8px}
-  body.login-page.fl-active .first-login p{margin-bottom:10px!important}
-  body.login-page.fl-active .fl-fill{height:46px;border-radius:12px}
-  body.login-page.fl-active .first-login .fl-note{margin-top:10px!important}
-  body.login-page.fl-active .field{margin-bottom:10px}
-  body.login-page.fl-active .field input{height:48px!important;min-height:48px}
-  body.login-page.fl-active .ingat{margin:0 0 12px}
-  body.login-page.fl-active .card .btn{height:52px!important;min-height:52px}
-  body.login-page.fl-active .note{margin-top:12px}
+  body.login-page.setup-active .hp-sub{display:none!important}
+  body.login-page.setup-active .kiri{padding:26px 20px 14px!important}
+  body.login-page.setup-active .hp-h1{font-size:28px;margin-top:14px}
+  body.login-page.setup-active .card{padding:28px 24px max(16px,env(safe-area-inset-bottom))!important}
+  body.login-page.setup-active #setup-admin{display:flex;flex-direction:column;flex:1;min-height:0}
+  body.login-page.setup-active .setup-isi{display:flex;flex-direction:column;flex:1;min-height:0}
+  body.login-page.setup-active #setup-form{display:flex;flex-direction:column;flex:1;min-height:0}
+  body.login-page.setup-active .setup-badge{margin-bottom:12px;align-self:flex-start}
+  body.login-page.setup-active #setup-admin h2{font-size:26px;line-height:32px}
+  body.login-page.setup-active #setup-admin .setup-sub{margin-bottom:16px}
+  body.login-page.setup-active #setup-admin .field{margin-bottom:6px}
+  body.login-page.setup-active #setup-admin .field input{height:48px!important;min-height:48px;padding:0 72px 0 18px!important}
+  body.login-page.setup-active #setup-admin .field input.setup-username{padding-right:18px!important}
+  body.login-page.setup-active #setup-admin .hint{margin-bottom:10px}
+  body.login-page.setup-active #setup-admin .btn{margin-top:auto}
+  body.login-page.setup-active #setup-admin .note{margin-top:12px}
+  body.login-page.setup-active .setup-sukses{margin:auto 0}
+}
+@media(max-width:900px) and (max-height:700px){
+  body.login-page.setup-active .kiri{padding:20px 20px 10px!important}
+  body.login-page.setup-active .hp-h1{font-size:24px;margin-top:10px}
+  body.login-page.setup-active .card{padding-top:24px!important}
+  body.login-page.setup-active #setup-admin .setup-sub{margin-bottom:14px}
+  body.login-page.setup-active #setup-admin .field input{height:46px!important;min-height:46px}
 }
 </style>
 </head>
@@ -457,7 +488,43 @@ body.login-page.fl-active .card p.teks-desktop{margin-bottom:20px}
     <div class="card">
       <h2>Masuk</h2>
       <p class="teks-desktop">Gunakan akun admin untuk membuka dashboard.</p><p class="hp-card-sub">Pantau aktivitas PC kantor dari mana saja.</p>
-      <div id="first-login-slot"></div>
+      <div id="setup-admin" aria-label="Buat akun admin pertama">
+        <div class="setup-isi">
+          <span class="setup-badge">Penyiapan awal</span>
+          <h2>Buat akun admin pertama</h2>
+          <p class="setup-sub">Server ini belum punya akun admin. Buat akun Admin utama untuk mulai memakai WorkPulse.</p>
+          <form id="setup-form" novalidate>
+            <label class="f" for="setup-username">Nama pengguna</label>
+            <div class="field">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6 8-6s8 2 8 6"/></svg>
+              <input id="setup-username" class="setup-username" name="username" type="text" autocomplete="username" placeholder="Contoh: admin" aria-describedby="setup-hint-username">
+            </div>
+            <p class="hint" id="setup-hint-username">3–64 karakter: huruf, angka, titik, strip, atau garis bawah.</p>
+            <label class="f" for="setup-password">Kata sandi</label>
+            <div class="field">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+              <input id="setup-password" name="password" type="password" autocomplete="new-password" aria-describedby="setup-hint-password">
+              <button class="mata" type="button" data-setup-target="setup-password" aria-pressed="false">Lihat</button>
+            </div>
+            <p class="hint" id="setup-hint-password">Minimal 8 karakter.</p>
+            <label class="f" for="setup-password2">Ulangi kata sandi</label>
+            <div class="field">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+              <input id="setup-password2" name="password2" type="password" autocomplete="new-password" aria-describedby="setup-hint-password2">
+              <button class="mata" type="button" data-setup-target="setup-password2" aria-pressed="false">Lihat</button>
+            </div>
+            <p class="hint" id="setup-hint-password2">Ketik ulang kata sandi yang sama.</p>
+            <button class="btn" type="submit" id="setup-submit">Buat akun dan masuk</button>
+            <p class="error" id="setup-error" role="alert"></p>
+          </form>
+          <p class="note">Form ini hanya tampil sekali. Setelah akun dibuat, halaman ini kembali menjadi halaman masuk biasa.</p>
+        </div>
+        <div class="setup-sukses" role="status">
+          <div class="cek" aria-hidden="true">✓</div>
+          <h2>Akun admin utama dibuat</h2>
+          <p>Selamat datang di WorkPulse. Mengalihkan ke dashboard…</p>
+        </div>
+      </div>
       <form id="login-form">
         <label class="f" for="username">Nama pengguna</label>
         <div class="field">
@@ -484,7 +551,7 @@ body.login-page.fl-active .card p.teks-desktop{margin-bottom:20px}
 
 <script>
 "use strict";
-/* Pengalih kata sandi — tombol teks "Lihat" dari prototipe (bukan ikon mata
+/* Pengalih kata sandi — tombol teks "Lihat" dari desain (bukan ikon mata
    live lama). Teks beralih Lihat/Sembunyikan. */
 var toggle = document.getElementById("toggle-password");
 var passwordInput = document.getElementById("password");
@@ -497,7 +564,7 @@ toggle.addEventListener("click", function () {
   passwordInput.focus();
 });
 
-/* "Ingat nama pengguna" (prototipe final login): mengingat NAMA
+/* "Ingat nama pengguna" (desain final2 desain login): mengingat NAMA
    PENGGUNA saja di localStorage ("wp-remember-username") — bukan kata
    sandi, bukan token sesi (token tidak pernah disimpan, lihat komentar
    submit di bawah). Sesi sendiri sudah bertahan 7 hari via cookie
@@ -511,7 +578,7 @@ try {
   if (savedUser) { usernameInput.value = savedUser; rememberBox.checked = true; }
 } catch (e) { /* penyimpanan tidak tersedia: masuk biasa */ }
 
-/* "Lupa kata sandi?" (prototipe final): belum ada alur reset kata sandi
+/* "Lupa kata sandi?" (desain final): belum ada alur reset kata sandi
    di server — tombol menampilkan pesan hubungi admin. */
 document.getElementById("forgot-btn").addEventListener("click", function () {
   showError("Untuk mengatur ulang kata sandi, hubungi admin.");
@@ -532,7 +599,7 @@ form.addEventListener("submit", async function (e) {
   submitBtn.disabled = true;
   submitBtn.textContent = "Memeriksa\u2026";
   try {
-    /* Nama pengguna OPSIONAL :
+    /* Nama pengguna OPSIONAL (keputusan pemilik , akun tambahan):
        kosong = login admin legacy (hanya kata sandi, seperti sebelumnya);
        terisi = login akun DB tersebut (POST /login {username, password}). */
     var body = { password: passwordInput.value };
@@ -542,7 +609,7 @@ form.addEventListener("submit", async function (e) {
       if (rememberBox.checked && username) localStorage.setItem("wp-remember-username", username);
       else localStorage.removeItem("wp-remember-username");
     } catch (ignored) { /* tanpa penyimpanan: masuk biasa */ }
-    var r = await fetch("/login", {
+    var r = await fetch("/login", { cache: "no-store",
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body)
@@ -594,113 +661,120 @@ form.addEventListener("submit", async function (e) {
   }
 });
 </script>
-<script src="/perbaikan-inspect.js"></script>
+<script src="/ui-inspect.js"></script>
 <script>document.querySelector(".btn-next")?.addEventListener("click",()=>setTimeout(()=>document.querySelector("input[type=password]")?.focus({preventScroll:true}),750))</script><script>document.getElementById("tahap-next").checked=false</script>
 <script>
-/* Setup akun admin pertama (placeholder — diganti form desain Ziko):
-   tanya backend apakah server ini belum punya akun admin sama sekali.
-   Kontrak backend:
-     GET /login/first-login  (publik, tanpa sesi)
-       -> { "needs_setup": true }   bila belum ada akun admin;
-       -> { "needs_setup": false }  sesudah akun dibuat, selamanya.
-   Bila needs_setup true: sembunyikan form login, tampilkan form setup
-   (nama pengguna + kata sandi + konfirmasi) yang POST ke /login/setup;
-   sukses (200 + cookie sesi) -> transisi keluar lalu ke dashboard.
-   Bila 409 (akun sudah dibuat, mis. di tab lain): kembali ke form login.
-   Bila 400: tampilkan pesan validasi di form setup.
-   Endpoint belum ada / jawaban tidak sesuai = login final apa adanya.
-   Gating ada di server (needs_setup), bukan penanda kunjungan pertama
-   di frontend: setup hanya muncul bila DB belum punya akun. */
+/* Buat akun admin pertama: tanya backend apakah server ini masih baru
+   (DB kosong, belum ada akun admin). Kontrak backend:
+     GET /login/first-login (publik, tanpa sesi)
+       -> { "needs_setup": true }  hanya install baru;
+       -> { "needs_setup": false } setelah akun dibuat, selamanya.
+     POST /login/setup {username, password} (publik)
+       -> akun Admin utama dibuat + sesi masuk (cookie HttpOnly);
+       -> 409 bila akun admin sudah ada.
+   Tanpa needs_setup:true halaman ini persis login final terkunci.
+   Tidak ada kata sandi awal yang ditampilkan atau ditulis di file ini. */
 (function () {
-  fetch("/login/first-login", { headers: { "Accept": "application/json" } })
+  var setupBox = document.getElementById("setup-admin");
+  var setupForm = document.getElementById("setup-form");
+  var setupError = document.getElementById("setup-error");
+  var setupBtn = document.getElementById("setup-submit");
+  if (!setupBox || !setupForm) return;
+
+  setupBox.querySelectorAll("[data-setup-target]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var input = document.getElementById(btn.dataset.setupTarget);
+      var show = input.type === "password";
+      input.type = show ? "text" : "password";
+      btn.textContent = show ? "Sembunyikan" : "Lihat";
+      btn.setAttribute("aria-pressed", String(show));
+      input.focus();
+    });
+  });
+
+  function tandai(id, hintId, pesan) {
+    var input = document.getElementById(id), hint = document.getElementById(hintId);
+    if (pesan) { input.setAttribute("aria-invalid", "true"); hint.textContent = pesan; hint.classList.add("galat"); }
+    else { input.removeAttribute("aria-invalid"); hint.classList.remove("galat"); }
+    return !pesan;
+  }
+  function showSetupError(msg) {
+    setupError.textContent = msg;
+    setupError.classList.add("show");
+  }
+
+  setupForm.addEventListener("submit", async function (e) {
+    e.preventDefault();
+    setupError.classList.remove("show");
+    var u = document.getElementById("setup-username").value.trim();
+    var pw = document.getElementById("setup-password").value;
+    var pw2 = document.getElementById("setup-password2").value;
+    var ok = true;
+    ok = tandai("setup-username", "setup-hint-username",
+      /^[A-Za-z0-9._-]{3,64}$/.test(u) ? "" : "Nama pengguna harus 3–64 karakter: huruf, angka, titik, strip, atau garis bawah.") && ok;
+    ok = tandai("setup-password", "setup-hint-password",
+      pw.length >= 8 ? "" : "Kata sandi minimal 8 karakter.") && ok;
+    ok = tandai("setup-password2", "setup-hint-password2",
+      pw2 === pw && pw2 !== "" ? "" : "Kata sandi yang diulang tidak sama.") && ok;
+    if (!ok) {
+      showSetupError("Periksa lagi isian yang ditandai.");
+      var bad = setupForm.querySelector('[aria-invalid="true"]');
+      if (bad) bad.focus();
+      return;
+    }
+    setupBtn.disabled = true;
+    setupBtn.textContent = "Membuat akun\u2026";
+    try {
+      var r = await fetch("/login/setup", { cache: "no-store",
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username: u, password: pw })
+      });
+      if (r.ok) {
+        document.body.classList.add("setup-done");
+        var reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        setTimeout(function () {
+          if (!reduceMotion) {
+            try { sessionStorage.setItem("wp-from-login", "1"); } catch (ignored) {}
+            document.body.classList.add("leaving");
+            setTimeout(function () { window.location.href = "/"; }, 650);
+          } else {
+            window.location.href = "/";
+          }
+        }, 700);
+        return;
+      }
+      if (r.status === 409) {
+        /* Akun sudah dibuat (mis. tab lain): kembali ke login biasa. */
+        document.body.classList.remove("setup-active");
+        var err = document.getElementById("error");
+        if (err) { err.textContent = "Akun admin sudah dibuat. Silakan masuk."; err.classList.add("show"); }
+        return;
+      }
+      if (r.status === 429) {
+        showSetupError("Terlalu banyak percobaan. Coba lagi dalam 15 menit.");
+      } else {
+        var data = await r.json().catch(function () { return {}; });
+        var msg = (data && (data.message || data.error)) || "";
+        showSetupError(typeof msg === "string" && msg ? msg : "Akun belum bisa dibuat. Periksa isian lalu coba lagi.");
+      }
+    } catch (err2) {
+      showSetupError("Server tidak terjangkau. Periksa koneksi lalu coba lagi.");
+    } finally {
+      if (!document.body.classList.contains("setup-done")) {
+        setupBtn.disabled = false;
+        setupBtn.textContent = "Buat akun dan masuk";
+      }
+    }
+  });
+
+  fetch("/login/first-login", { cache: "no-store", headers: { "Accept": "application/json" } })
     .then(function (r) { return r.ok ? r.json() : null; })
     .then(function (data) {
       if (!data || data.needs_setup !== true) return;
-      var slot = document.getElementById("first-login-slot");
-      var form = document.getElementById("login-form");
-      if (!slot || !form) return;
-      form.style.display = "none";
-      var box = document.createElement("section");
-      box.className = "first-login";
-      box.id = "first-login";
-      box.setAttribute("aria-label", "Buat akun admin");
-      var badge = document.createElement("span");
-      badge.className = "fl-badge"; badge.textContent = "Instalasi baru";
-      var h = document.createElement("h3");
-      h.textContent = "Buat akun admin";
-      var intro = document.createElement("p");
-      intro.textContent = "Server baru siap dipakai. Buat akun admin pertama — akun ini menjadi Admin utama.";
-      box.appendChild(badge); box.appendChild(h); box.appendChild(intro);
-      function field(labelText, id, type, auto) {
-        var label = document.createElement("label");
-        label.className = "f"; label.setAttribute("for", id); label.textContent = labelText;
-        var wrap = document.createElement("div");
-        wrap.className = "field";
-        var input = document.createElement("input");
-        input.id = id; input.type = type; input.required = true;
-        input.setAttribute("autocomplete", auto);
-        wrap.appendChild(input);
-        box.appendChild(label); box.appendChild(wrap);
-        return input;
-      }
-      var userInput = field("Nama pengguna", "setup-username", "text", "username");
-      var passInput = field("Kata sandi", "setup-password", "password", "new-password");
-      var pass2Input = field("Ulangi kata sandi", "setup-password2", "password", "new-password");
-      var error = document.createElement("p");
-      error.className = "error"; error.id = "setup-error"; error.setAttribute("role", "alert");
-      box.appendChild(error);
-      var submit = document.createElement("button");
-      submit.type = "button"; submit.className = "fl-fill"; submit.textContent = "Buat akun admin";
-      box.appendChild(submit);
-      var note = document.createElement("p");
-      note.className = "fl-note";
-      note.textContent = "Form ini hanya tampil sekali. Setelah akun dibuat, halaman ini menampilkan form login biasa.";
-      box.appendChild(note);
-      slot.appendChild(box);
-      document.body.classList.add("fl-active");
-      function showSetupError(msg) {
-        error.textContent = msg; error.classList.add("show");
-      }
-      submit.addEventListener("click", function () {
-        error.classList.remove("show");
-        var username = userInput.value.trim();
-        var password = passInput.value;
-        if (!username || !password) { showSetupError("Isi nama pengguna dan kata sandi."); return; }
-        if (password !== pass2Input.value) { showSetupError("Kata sandi tidak sama. Ulangi dengan benar."); return; }
-        submit.disabled = true; submit.textContent = "Membuat akun…";
-        fetch("/login/setup", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ username: username, password: password })
-        }).then(function (r) {
-          if (r.ok) {
-            var reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-            if (!reduceMotion) {
-              try { sessionStorage.setItem("wp-from-login", "1"); } catch (ignored) { /* tanpa flag: masuk biasa */ }
-              document.body.classList.add("leaving");
-              setTimeout(function () { window.location.href = "/"; }, 650);
-            } else {
-              window.location.href = "/";
-            }
-            return;
-          }
-          if (r.status === 409) {
-            // Akun sudah dibuat (mis. di tab lain): kembali ke login biasa.
-            slot.removeChild(box);
-            form.style.display = "";
-            document.body.classList.remove("fl-active");
-            return;
-          }
-          return r.json().catch(function () { return {}; }).then(function (d) {
-            showSetupError((d && d.error) || "Tidak bisa membuat akun. Coba lagi.");
-          });
-        }).catch(function () {
-          showSetupError("Server tidak terjangkau. Periksa koneksi lalu coba lagi.");
-        }).finally(function () {
-          submit.disabled = false; submit.textContent = "Buat akun admin";
-        });
-      });
-      userInput.focus();
+      document.body.classList.add("setup-active");
+      document.title = "WorkPulse: Buat akun admin pertama";
+      document.getElementById("setup-username").focus({ preventScroll: true });
     })
     .catch(function () { /* backend belum menandai: login final apa adanya */ });
 })();

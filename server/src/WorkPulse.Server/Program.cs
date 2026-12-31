@@ -265,6 +265,8 @@ public static class AppBuilder
             context.Response.Headers["Content-Security-Policy"] =
                 "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
             context.Response.Headers["X-Frame-Options"] = "DENY";
+            context.Response.Headers["X-Content-Type-Options"] = "nosniff";
+            context.Response.Headers["Referrer-Policy"] = "no-referrer";
             await next();
         });
     }
@@ -289,7 +291,7 @@ public static class AppBuilder
     /// data sensitif, dan tidak ada caching aset yang disengaja untuk
     /// dirusak (tidak ada max-age/OnPrepareResponse di mana pun — grep
     /// Cache-Control di server C# kosong sebelum perubahan ini); memberi
-    /// no-store pada apexcharts.min.js (994 KB) + webp 3200 (1,5 MB)
+    /// no-store pada webp 3200 (1,5 MB)
     /// hanya memaksa unduh ulang tiap navigasi tanpa keuntungan keamanan.
     /// Halaman publik (/login, /login.html, /health) ikut no-store:
     /// tidak merugikan, dan menutup celah yang sama di halaman login.

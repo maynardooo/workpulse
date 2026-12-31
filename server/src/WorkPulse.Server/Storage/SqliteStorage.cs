@@ -1417,8 +1417,10 @@ public sealed class SqliteStorage : IDisposable
             cmd.CommandText = @"
                 INSERT INTO audit_log (actor, action, created_at)
                 VALUES (@actor, @action, @created)";
-            cmd.Parameters.AddWithValue("@actor", actor);
-            cmd.Parameters.AddWithValue("@action", action);
+            // Batas ukuran baris audit: pemanggil tidak boleh mengisi
+            // disk lewat actor/action raksasa.
+            cmd.Parameters.AddWithValue("@actor", actor.Length > 128 ? actor[..128] : actor);
+            cmd.Parameters.AddWithValue("@action", action.Length > 512 ? action[..512] : action);
             cmd.Parameters.AddWithValue("@created", DateTimeOffset.UtcNow.ToString("O"));
             cmd.ExecuteNonQuery();
         }

@@ -44,6 +44,8 @@ namespace WorkPulse.Service.Update;
 public sealed class ClientUpdateService : IDisposable
 {
     private const long SizeToleranceBytes = 1024 * 1024; // 1 MB di atas size_bytes
+    // Batas mutlak paket selaras cap upload server (100 MB) + toleransi.
+    private const long MaxPackageBytes = 100L * 1024 * 1024 + SizeToleranceBytes;
     private const string PackageFileName = "WorkPulseAgent.zip";
     private const string ExtractedDirName = "extracted";
     private const string OldDirName = "old";
@@ -106,7 +108,12 @@ public sealed class ClientUpdateService : IDisposable
         // HttpClient khusus unduhan: timeout panjang (paket puluhan MB),
         // terpisah dari HttpClient uploader/live (30 detik) supaya tidak
         // saling memengaruhi.
-        _httpClient = httpClient ?? new HttpClient { Timeout = TimeSpan.FromMinutes(15) };
+        // Redirect tidak diikuti: endpoint paket menjawab berkas langsung;
+        // mengikuti redirect bisa mengirim Bearer token ke host lain.
+        _httpClient = httpClient ?? new HttpClient(new HttpClientHandler { AllowAutoRedirect = false })
+        {
+            Timeout = TimeSpan.FromMinutes(15),
+        };
         _localAgentVersionReader = localAgentVersionReader ?? ReadLocalAgentVersion;
         // Produksi: hanya Windows (peluncuran Agent via CreateProcessAsUser).
         // Tes di Linux menginjeksi () => true.
@@ -719,6 +726,29 @@ public sealed class ClientUpdateService : IDisposable
         return CheckOnce();
     }
 
+    internal static bool TryResolvePackageUrl(Uri baseUri, string? url, out Uri resolved)
+    {
+        resolved = baseUri;
+        if (string.IsNullOrWhiteSpace(url)
+            || url.Contains('\\')
+            || !url.StartsWith("/client/updates/package/", StringComparison.Ordinal)
+            || url.Contains("..", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        if (!Uri.TryCreate(baseUri, url, out var candidate)
+            || !string.Equals(candidate.Scheme, baseUri.Scheme, StringComparison.OrdinalIgnoreCase)
+            || !string.Equals(candidate.Host, baseUri.Host, StringComparison.OrdinalIgnoreCase)
+            || candidate.Port != baseUri.Port)
+        {
+            return false;
+        }
+
+        resolved = candidate;
+        return true;
+    }
+
     /// <summary>
     /// Unduh paket ke <c>Updates\&lt;versi&gt;\WorkPulseAgent.zip</c> dengan
     /// batas <c>size_bytes</c> + 1 MB. Koneksi putus / status bukan 2xx /
@@ -739,9 +769,21 @@ public sealed class ClientUpdateService : IDisposable
             return null;
         }
 
-        var url = new Uri(baseUri, info.Url);
+        // URL paket wajib path relatif same-origin di bawah endpoint
+        // paket. URL absolut/protocol-relative dari manifest (mis. hasil
+        // MITM respons config) ditolak SEBELUM Bearer token ditempel,
+        // supaya token tidak bocor ke host lain.
+        if (!TryResolvePackageUrl(baseUri, info.Url, out var url))
+        {
+            _logger.LogWarning(
+                "Update Agent {Version}: URL paket ditolak (bukan path relatif same-origin).", info.Version);
+            return null;
+        }
+
         var zipPath = Path.Combine(versionDir, PackageFileName);
-        var cap = info.SizeBytes > 0 ? info.SizeBytes + SizeToleranceBytes : long.MaxValue;
+        var cap = info.SizeBytes > 0
+            ? Math.Min(info.SizeBytes + SizeToleranceBytes, MaxPackageBytes)
+            : MaxPackageBytes;
 
         using var request = new HttpRequestMessage(HttpMethod.Get, url);
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);

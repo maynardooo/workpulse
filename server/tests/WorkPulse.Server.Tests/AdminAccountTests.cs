@@ -134,7 +134,11 @@ public class AdminAccountTests : IClassFixture<TestFixture>
             new { username = oldUsername, password });
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
 
-        var renamed = await admin.PostAsJsonAsync("/admin/accounts/rename",
+        var (selfCookie, selfCsrf) = await Phase2TestHelpers.LoginAsync(
+            _fixture.AnonymousHttpClient, password, oldUsername);
+        using var asSelf = Phase2TestHelpers.AuthedClient(
+            _fixture.AnonymousHttpClient.BaseAddress, selfCookie, selfCsrf);
+        var renamed = await asSelf.PostAsJsonAsync("/admin/accounts/rename",
             new { username = oldUsername, new_username = newUsername });
         Assert.Equal(HttpStatusCode.OK, renamed.StatusCode);
         using (var doc = JsonDocument.Parse(await renamed.Content.ReadAsStringAsync()))
@@ -164,7 +168,7 @@ public class AdminAccountTests : IClassFixture<TestFixture>
     }
 
     [Fact]
-    public async Task RenameAccount_Unknown_Returns404()
+    public async Task RenameAccount_LegacySession_Returns403()
     {
         var (cookie, csrf) = await Phase2TestHelpers.LoginAsync(
             _fixture.AnonymousHttpClient, _fixture.TestAdminPassword);
@@ -172,7 +176,7 @@ public class AdminAccountTests : IClassFixture<TestFixture>
             _fixture.AnonymousHttpClient.BaseAddress, cookie, csrf);
         var resp = await admin.PostAsJsonAsync("/admin/accounts/rename",
             new { username = "tidak-ada-xyz", new_username = UniqueUsername("baru") });
-        Assert.Equal(HttpStatusCode.NotFound, resp.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, resp.StatusCode);
         Assert.Contains("WP-AUTH-011", await resp.Content.ReadAsStringAsync());
     }
 
@@ -192,7 +196,11 @@ public class AdminAccountTests : IClassFixture<TestFixture>
             new { username = second, password = "KataSandiDua123" });
         Assert.Equal(HttpStatusCode.Created, created2.StatusCode);
 
-        var resp = await admin.PostAsJsonAsync("/admin/accounts/rename",
+        var (firstCookie, firstCsrf) = await Phase2TestHelpers.LoginAsync(
+            _fixture.AnonymousHttpClient, "KataSandiSatu123", first);
+        using var asFirst = Phase2TestHelpers.AuthedClient(
+            _fixture.AnonymousHttpClient.BaseAddress, firstCookie, firstCsrf);
+        var resp = await asFirst.PostAsJsonAsync("/admin/accounts/rename",
             new { username = first, new_username = second });
         Assert.Equal(HttpStatusCode.Conflict, resp.StatusCode);
         Assert.Contains("WP-AUTH-011", await resp.Content.ReadAsStringAsync());
@@ -210,7 +218,11 @@ public class AdminAccountTests : IClassFixture<TestFixture>
             new { username, password = "KataSandiValid123" });
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
 
-        var resp = await admin.PostAsJsonAsync("/admin/accounts/rename",
+        var (selfCookie, selfCsrf) = await Phase2TestHelpers.LoginAsync(
+            _fixture.AnonymousHttpClient, "KataSandiValid123", username);
+        using var asSelf = Phase2TestHelpers.AuthedClient(
+            _fixture.AnonymousHttpClient.BaseAddress, selfCookie, selfCsrf);
+        var resp = await asSelf.PostAsJsonAsync("/admin/accounts/rename",
             new { username, new_username = "ab" });
         Assert.Equal(HttpStatusCode.BadRequest, resp.StatusCode);
         Assert.Contains("WP-AUTH-011", await resp.Content.ReadAsStringAsync());

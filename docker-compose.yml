@@ -46,6 +46,13 @@ services:
     container_name: workpulse-server
     restart: unless-stopped
     network_mode: host
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     environment:
       - ASPNETCORE_URLS=http://+:5199
       - WORKPULSE_DATA_ROOT=/data

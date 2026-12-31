@@ -7,6 +7,29 @@ namespace WorkPulse.Server.Tests;
 
 public class StorageTests
 {
+    [Theory]
+    [InlineData("../x")]
+    [InlineData("a/b")]
+    [InlineData("a\\b")]
+    [InlineData("..")]
+    [InlineData("")]
+    public void JsonlStorage_ClientIdTraversal_Rejected(string clientId)
+    {
+        var storage = new JsonlStorage(Path.GetTempPath());
+        Assert.Throws<ArgumentException>(() => storage.GetPath(clientId, "2026-12-31"));
+        Assert.Throws<ArgumentException>(() => storage.DeleteClientJsonl(clientId));
+    }
+
+    [Fact]
+    public void JsonlStorage_ValidClientId_InsideRoot()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "wp-jsonl-root");
+        var storage = new JsonlStorage(root);
+        var path = storage.GetPath("test-client", "2026-12-31");
+        Assert.StartsWith(root + Path.DirectorySeparatorChar, path);
+        Assert.Throws<ArgumentException>(() => storage.GetPath("test-client", "../2026-12-31"));
+    }
+
     [Fact]
     public void Sqlite_RebuildFromJsonl_RestoresRows()
     {

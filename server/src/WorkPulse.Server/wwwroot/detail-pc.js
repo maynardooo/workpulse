@@ -497,7 +497,7 @@ function neutralizeFormula(v) {
 }
 function csvField(v) {
   const s = neutralizeFormula(String(v ?? ""));
-  return /[",\n]/.test(s) ? "\"" + s.replace(/"/g, "\"\"") + "\"" : s;
+  return /[",\r\n]/.test(s) ? "\"" + s.replace(/"/g, "\"\"") + "\"" : s;
 }
 async function recordCsv(kind, name) {
   try {

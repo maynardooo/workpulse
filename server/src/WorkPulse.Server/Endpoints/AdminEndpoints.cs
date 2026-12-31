@@ -368,9 +368,9 @@ public sealed class AdminEndpoints
 
     /// <summary>
     /// Ubah nama akun admin (Settings) — POST /admin/accounts/rename
-    /// {username, new_username}. Admin mana pun yang login boleh
-    /// me-rename akun mana pun (pola yang sama dengan reset/delete);
-    /// rename akun sendiri diizinkan. Sumber tidak ada → 404; nama baru
+    /// {username, new_username}. Hanya Admin utama yang boleh me-rename
+    /// akun lain; admin biasa hanya akunnya sendiri (selaras UI);
+    /// sesi legacy tidak boleh me-rename siapa pun. Sumber tidak ada → 404; nama baru
     /// sudah dipakai → 409; nama baru tidak valid → 400. Penanda Admin
     /// utama ikut pindah bersama nama (flag di baris yang sama). Semua
     /// sesi akun yang di-rename dicabut — bila me-rename akun sendiri,
@@ -408,6 +408,21 @@ public sealed class AdminEndpoints
 
         var oldNormalized = AdminAccountService.NormalizeUsername(username);
         var newNormalized = AdminAccountService.NormalizeUsername(newUsername);
+
+        var callerToken = request.Cookies[AdminAuthService.CookieName];
+        _auth.TryGetSessionUsername(callerToken, out var callerUsername);
+        var callerIsMain = !string.IsNullOrEmpty(callerUsername)
+            && _accounts.GetMainAdmin() is { } mainAdmin
+            && string.Equals(mainAdmin.Username, callerUsername, StringComparison.OrdinalIgnoreCase);
+        var callerIsSelf = !string.IsNullOrEmpty(callerUsername)
+            && string.Equals(callerUsername, oldNormalized, StringComparison.OrdinalIgnoreCase);
+        if (!callerIsMain && !callerIsSelf)
+        {
+            return Results.Json(
+                new { error = "Hanya Admin utama yang bisa mengubah nama akun lain.", code = "WP-AUTH-011" },
+                statusCode: 403);
+        }
+
         if (_accounts.GetAccount(oldNormalized) is null)
         {
             return Results.Json(new { error = $"Akun '{oldNormalized}' tidak ditemukan.", code = "WP-AUTH-011" }, statusCode: 404);

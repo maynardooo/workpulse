@@ -5,12 +5,12 @@ const $=id=>document.getElementById(id);
 const fmtWaktu=d=>new Intl.DateTimeFormat("id-ID",{weekday:"long",day:"numeric",month:"long",year:"numeric",hour:"2-digit",minute:"2-digit",second:"2-digit",hour12:false}).format(d).replace(/\./g,":");
 async function postJSON(path,body){
   const t=await window.WorkPulseCsrf.ensureToken();
-  const r=await fetch(path,{method:"POST",headers:{"Content-Type":"application/json","X-CSRF-Token":t},body:JSON.stringify(body||{})});
+  const r=await fetch(path,{method:"POST",cache:"no-store",headers:{"Content-Type":"application/json","X-CSRF-Token":t},body:JSON.stringify(body||{})});
   const data=await r.json().catch(()=>({}));
   if(!r.ok) throw new Error(data.error||data.message||("Gagal ("+r.status+")"));
   return data;
 }
-async function getJSON(path){const r=await fetch(path,{headers:{Accept:"application/json"}});if(!r.ok)throw new Error(r.status);return r.json();}
+async function getJSON(path){const r=await fetch(path,{cache:"no-store",headers:{Accept:"application/json"}});if(!r.ok)throw new Error(r.status);return r.json();}
 
 /* Zona waktu server (Pengaturan) */
 const tzSel=$("tzSelect");

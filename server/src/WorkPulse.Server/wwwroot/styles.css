@@ -871,7 +871,7 @@ html,body{scrollbar-width:none} ::-webkit-scrollbar{width:0;height:0}
    di-scope ke Settings di putaran lalu. */
 body.page-settings .cols { flex: 1 1 auto !important; min-height: 0 !important; }
 
-/* ---------- perbaikan-inspect (2026-12-28) ----------
+/* ---------- ui-inspect (2026-12-28) ----------
    Rekonsiliasi:
    - Butir 1 font (Inter tanpa fallback): TIDAK diterapkan. Live sudah
      memakai font-paksa-inter.css dengan fallback sans-serif; instruksi
@@ -906,7 +906,7 @@ body.page-settings .panel li,body.page-settings .panel td{white-space:nowrap}
 .dot{margin-right:8px}
 /* Butir 9: reduced motion */
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
-/* ---------- akhir perbaikan-inspect ---------- */
+/* ---------- akhir ui-inspect ---------- */
 
 /* ---------- panel-scroll-token + panelIn-berurutan  ----------
    Dua blok <style> baru dari lima prototipe revisi (dashboard /
@@ -1081,7 +1081,7 @@ body.page-dashboard .err-banner { position: absolute; top: 0; left: 0; right: 0;
   body::-webkit-scrollbar-thumb { background: #2a3568; border-radius: 99px; border: 2px solid #0b1026; }
   .dash { position: static; height: auto; max-height: none; overflow: visible; align-items: start; }
   .main { height: auto; overflow: visible; }
-  .side { position: sticky; top: 0; height: 100dvh; }
+  .side { position: sticky; top: 16px; height: calc(100dvh - 32px); }
   .dash-view { height: auto; }
   body.page-dashboard .dash-view { grid-template-rows: auto auto auto auto; }
   .cols { flex: none; grid-template-rows: auto; align-items: start; }

@@ -453,9 +453,33 @@ public sealed class AgentUpdateUploadService
         try
         {
             using var archive = ZipFile.OpenRead(path);
+            // Batas anti zip-bomb: paket Agent self-contained puluhan MB,
+            // batas ini jauh di atas kebutuhan sah.
+            const int maxEntries = 2000;
+            const long maxUncompressedBytes = 500L * 1024 * 1024;
+            if (archive.Entries.Count > maxEntries)
+            {
+                return "Isi zip tidak valid: terlalu banyak entri.";
+            }
+
             var fileEntries = 0;
+            long totalUncompressed = 0;
             foreach (var entry in archive.Entries)
             {
+                // Entri symlink Unix (file-type 0xA000) ditolak: ekstraksi
+                // di client tidak boleh mengikuti tautan keluar folder.
+                var unixMode = (entry.ExternalAttributes >> 16) & 0xF000;
+                if (unixMode == 0xA000)
+                {
+                    return "Isi zip tidak valid: entri symlink.";
+                }
+
+                totalUncompressed += entry.Length;
+                if (totalUncompressed > maxUncompressedBytes)
+                {
+                    return "Isi zip tidak valid: ukuran hasil ekstrak terlalu besar.";
+                }
+
                 var name = entry.FullName.Replace('\\', '/');
                 if (name.StartsWith('/'))
                 {
