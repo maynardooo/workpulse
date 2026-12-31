@@ -190,10 +190,11 @@ public sealed class WorkPulseWorkerTests
         sessionId, "S-1-5-21-1000-1000-1000-1000", "TEST\\dell", SessionState.Active,
         isConsole: true, DateTime.UtcNow, userToken);
 
-    private static (StateMachine Machine, ShutdownEventLogFallback Fallback) CreateStateDeps()
+    private static (StateMachine Machine, ShutdownEventLogFallback Fallback) CreateStateDeps(
+        DateTimeOffset? stateStart = null)
     {
         var writer = new MockJsonLStateWriter();
-        var clock = new FakeClock(DateTimeOffset.UtcNow);
+        var clock = new FakeClock(stateStart ?? DateTimeOffset.UtcNow);
         var machine = new StateMachine(writer, clock, NullLogger<StateMachine>.Instance);
 #pragma warning disable CA1416 // ShutdownEventLogFallback is Windows-only; test ini hanya memakai jalur yang platform-agnostic.
         var fallback = new ShutdownEventLogFallback(
@@ -211,9 +212,10 @@ public sealed class WorkPulseWorkerTests
 
     private static (WorkPulseWorker Worker, StateMachine Machine) CreateWorkerWithMachine(
         FakeSessionTracker tracker, IAgentLauncher launcher, IAgentWatchdog watchdog,
-        ServiceOptions? serviceOptions = null, ILogger<WorkPulseWorker>? logger = null)
+        ServiceOptions? serviceOptions = null, ILogger<WorkPulseWorker>? logger = null,
+        DateTimeOffset? stateStart = null)
     {
-        var (machine, fallback) = CreateStateDeps();
+        var (machine, fallback) = CreateStateDeps(stateStart);
         var worker = new WorkPulseWorker(
             tracker, launcher, watchdog, new FakePipeServer(), machine, fallback, new JsonlTailReader(),
             // Isolasi OS: tanpa ini tes berlangganan SystemEvents asli dan
@@ -439,12 +441,17 @@ public sealed class WorkPulseWorkerTests
             Assert.Single(File.ReadAllLines(jsonlPath));
             Assert.Equal(expectedEnd, new JsonlTailReader().GetLastRecordEndTime(dir));
 
+            // _stateStart (waktu start Service) sengaja LEBIH BARU dari akhir
+            // JSONL, supaya test membedakan keduanya. Jam disuntik tetap,
+            // BUKAN UtcNow: expectedEnd tanggal tetap, jadi membandingkannya
+            // dengan jam runner membuat hasil bergantung tanggal mesin CI
+            // (gagal di runner yang jamnya sebelum 25 Des 2026, lulus di
+            // yang sesudahnya — flaky antar-run).
             var (worker, machine) = CreateWorkerWithMachine(
                 new FakeSessionTracker(), new FakeLauncher(), new RecordingWatchdog(),
-                new ServiceOptions { DataDirectory = dir });
+                new ServiceOptions { DataDirectory = dir },
+                stateStart: expectedEnd.AddHours(2));
 
-            // _stateStart (waktu start Service) sengaja LEBIH BARU dari akhir
-            // JSONL, supaya test membedakan keduanya.
             Assert.True(machine.GetStateStartForTest() > expectedEnd);
             Assert.Equal(expectedEnd, worker.ResolveFallbackAfterTime());
         }
