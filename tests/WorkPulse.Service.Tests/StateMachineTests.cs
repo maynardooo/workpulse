@@ -232,7 +232,7 @@ public sealed class StateMachineTests
 
         // Panggil lagi segera: tidak ada yang dipecah (interval baru belum cukup lama).
         Assert.False(machine.SplitOpenIntervalIfStale(TimeSpan.FromMinutes(15)));
-        Assert.Single(writer.Transitions.Where(t => t.App == "chrome.exe"));
+        Assert.Single(writer.Transitions, t => t.App == "chrome.exe");
     }
 
     /// <summary>
@@ -774,7 +774,7 @@ public sealed class StateMachineTests
             var wakeTime = sleepTime.AddMinutes(10);
             machine.OnSystemWake(wakeTime);
 
-            Assert.Single(writer.Transitions.Where(t => t.State == ComputerState.SleepHibernate));
+            Assert.Single(writer.Transitions, t => t.State == ComputerState.SleepHibernate);
             Assert.Equal(ComputerState.ActiveApp, machine.GetCurrentStateForTest());
         }
 

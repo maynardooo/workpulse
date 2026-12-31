@@ -392,13 +392,13 @@ public sealed class LiveStateTests
 
         Assert.Equal(TimeSpan.FromMilliseconds(5000), delay);
         Assert.Equal(5000, reporter.CurrentIntervalMs);
-        Assert.Single(handler.Requests.Where(r => r.Method == HttpMethod.Get));
-        Assert.Single(handler.Requests.Where(r => r.Method == HttpMethod.Post));
+        Assert.Single(handler.Requests, r => r.Method == HttpMethod.Get);
+        Assert.Single(handler.Requests, r => r.Method == HttpMethod.Post);
 
         // 10 detik kemudian: config belum waktunya diambil ulang (30 detik).
         clock.Now = T0.AddSeconds(10);
         await reporter.SendCycleAsync();
-        Assert.Single(handler.Requests.Where(r => r.Method == HttpMethod.Get));
+        Assert.Single(handler.Requests, r => r.Method == HttpMethod.Get);
         Assert.Equal(2, handler.Requests.Count(r => r.Method == HttpMethod.Post));
 
         // 31 detik sejak fetch pertama: ambil ulang.
