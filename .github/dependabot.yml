@@ -1,10 +1,19 @@
 version: 2
+# Kebijakan versi: WorkPulse berjalan di .NET 10. Lompatan mayor paket
+# Microsoft/System dan image dotnet berarti migrasi .NET (mis. 10 -> 11) —
+# itu keputusan sadar tersendiri, bukan PR Dependabot rutin. Karena itu
+# update mayor untuk keduanya di-ignore di bawah; minor/patch tetap datang
+# (terkelompok). Hapus aturan ignore-nya saat migrasi .NET diputuskan.
+# Cooldown 7 hari: versi yang baru terbit dibiarkan matang dulu sebelum
+# Dependabot membuka PR (hanya update versi rutin, bukan perbaikan keamanan).
 updates:
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    cooldown:
+      default-days: 7
     groups:
       actions:
         patterns: ["*"]
@@ -13,6 +22,13 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    cooldown:
+      default-days: 7
+    ignore:
+      - dependency-name: "Microsoft.*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "System.*"
+        update-types: ["version-update:semver-major"]
     groups:
       nuget:
         update-types: [minor, patch]
@@ -21,6 +37,13 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    cooldown:
+      default-days: 7
+    ignore:
+      - dependency-name: "Microsoft.*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "System.*"
+        update-types: ["version-update:semver-major"]
     groups:
       nuget-server:
         update-types: [minor, patch]
@@ -29,8 +52,21 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 3
+    cooldown:
+      default-days: 7
+    ignore:
+      # mcr.microsoft.com/dotnet/sdk dan .../aspnet: tag 10.0 -> 11.0
+      # adalah migrasi .NET, sama seperti paket Microsoft.* di atas.
+      - dependency-name: "mcr.microsoft.com/dotnet/*"
+        update-types: ["version-update:semver-major"]
+    groups:
+      dotnet:
+        patterns: ["mcr.microsoft.com/dotnet/*"]
+        update-types: [minor, patch]
   - package-ecosystem: bundler
     directory: /docs
     schedule:
       interval: monthly
     open-pull-requests-limit: 3
+    cooldown:
+      default-days: 7
