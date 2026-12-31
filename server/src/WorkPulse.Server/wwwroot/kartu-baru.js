@@ -50,10 +50,10 @@ if(btnReload){
 
 /* Selisih jam PC: badge Daftar PC + kartu Jam PC Detail */
 const offsetOf=r=>typeof r.clock_offset_seconds==="number"?r.clock_offset_seconds:null;
-const statusJam=s=>({ok:"Sinkron",corrected:"Sudah disesuaikan otomatis ke jam server",unknown:"Belum diketahui"})[s]||"Belum diketahui";
+const statusJam=s=>({ok:"Sinkron",synced:"Sinkron",corrected:"Sudah disesuaikan otomatis ke jam server",ahead:"Jam PC lebih cepat dari server",behind:"Jam PC lebih lambat dari server",unknown:"Belum diketahui"})[s]||"Belum diketahui";
 const fmtSelisih=s=>{
   const a=Math.abs(Math.round(s));
-  if(a<60)return a+" detik";
+  if(a<=60)return a+" detik";
   if(a<3600)return Math.round(a/60)+" menit";
   return (a/3600).toFixed(1).replace(".",",")+" jam";
 };
@@ -67,7 +67,7 @@ if(jamCard||$("agentsBody")){
       const off=row?offsetOf(row):null;
       if(row){
         jamCard.hidden=false;
-        const ambang=typeof row.clock_threshold_seconds==="number"?row.clock_threshold_seconds:300;
+        const ambang=typeof row.clock_threshold_seconds==="number"?row.clock_threshold_seconds:60;
         const jamPC=row.clock_last_client_time?fmtWaktu(new Date(row.clock_last_client_time)):"Belum diketahui";
         const jamServer=row.clock_server_time?fmtWaktu(new Date(row.clock_server_time)):"Belum diketahui";
         $("jamPcBody").innerHTML=

@@ -1523,3 +1523,19 @@ body.page-settings td.num .btn-link+.btn-link{margin-left:14px}
 }
 
 .badge-jam{display:inline-block;margin-left:8px;padding:2px 8px;border-radius:999px;background:rgba(255,122,69,.16);color:#FF7A45;font-size:11px;font-weight:600;white-space:nowrap}
+
+/* Editor Ubah nama PC (Detail): input layak pakai, bukan kotak kecil.
+   Hanya state renaming; tampilan terkunci lain tidak berubah. */
+body.page-detail .rename-edit{display:flex;align-items:center;gap:10px;justify-content:flex-end}
+body.page-detail #renameInput{flex:1 1 260px;min-width:220px;max-width:420px;height:44px;box-sizing:border-box;font:inherit;font-size:15px;background:rgba(232,236,255,.06);border:1px solid var(--hairline);border-radius:12px;color:var(--ink);padding:0 14px;outline:none}
+body.page-detail #renameInput:focus{border-color:var(--blue)}
+body.page-detail .rename-edit .btn-link{flex:none;min-height:44px}
+@media(max-width:900px){
+body.page-detail .rename-edit{flex-wrap:wrap;justify-content:flex-start}
+body.page-detail #renameInput{flex:1 1 100%;min-width:0;max-width:none;height:48px;font-size:16px}
+}
+@media(max-width:900px){
+/* Detail phone satu kolom: aturan desktop 1fr/1fr di atas mengalahkan
+   media query .cols lama sehingga kartu menyempit berdampingan. */
+body.page-detail .cols{grid-template-columns:1fr}
+}

@@ -78,8 +78,7 @@ dari nol).
 
 ## Langkah berikutnya (opsional) — Periksa zona waktu
 
-Container mengikuti zona waktu host lewat mount `/etc/localtime` +
-`/etc/timezone` di `docker-compose.yml`. Periksa jam di dashboard
+Container mengikuti zona waktu host lewat mount `/etc/localtime` di `docker-compose.yml`. Periksa jam di dashboard
 (Pengaturan → Zona waktu server) cocok dengan jam kantor. Bila tidak,
 lihat [Panduan: ubah zona waktu server](../how-to/zona-waktu.md).
 

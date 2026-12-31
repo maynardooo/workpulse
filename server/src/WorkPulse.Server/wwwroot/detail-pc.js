@@ -186,7 +186,7 @@ let state = {
   clients: [], discovered: [], rules: null, rulesAt: 0,
   range: "today", dates: [], intervals: [],
   pc: null, live: null,
-  loading: false, pollFailed: false, renaming: false,
+  loading: false, pollFailed: false, renaming: false, renameDraft: null,
 };
 
 function rangeDates(range) {
@@ -389,24 +389,37 @@ function renderNow() {
   }
   const name = effName(pc);
   const second = state.renaming
-    ? "<tr><td>Nama PC</td><td class=\"num\"><input id=\"renameInput\" type=\"text\" maxlength=\"" + MAX_NAME + "\" value=\"" + esc(pc.display_name || "") + "\" placeholder=\"" + esc(pc.hostname || name) + "\" aria-label=\"Nama tampilan baru\" style=\"width:180px\"> "
-      + "<button class=\"btn-link\" id=\"renameSave\" type=\"button\">Simpan</button> "
-      + "<button class=\"btn-link\" id=\"renameCancel\" type=\"button\">Batal</button></td></tr>"
+    ? "<tr><td>Nama PC</td><td class=\"num\"><span class=\"rename-edit\"><input id=\"renameInput\" type=\"text\" maxlength=\"" + MAX_NAME + "\" value=\"" + esc(state.renameDraft !== null ? state.renameDraft : (pc.display_name || "")) + "\" placeholder=\"" + esc(pc.hostname || name) + "\" aria-label=\"Nama tampilan baru\">"
+      + "<button class=\"btn-link\" id=\"renameSave\" type=\"button\">Simpan</button>"
+      + "<button class=\"btn-link\" id=\"renameCancel\" type=\"button\">Batal</button></span></td></tr>"
     : "<tr><td>Nama PC</td><td class=\"num\">" + esc(name) + " · <button class=\"btn-link\" id=\"renameBtn\" type=\"button\">Ubah nama</button></td></tr>";
+  // Polling 2 detik me-render ulang tabel ini: tanpa penjagaan ini
+  // input nama dibuat ulang dari display_name lama dan ketikan
+  // pengguna terhapus sendiri tiap polling (bug trial rc1).
+  const prevInput = state.renaming ? $("renameInput") : null;
+  const prevSel = prevInput && document.activeElement === prevInput
+    ? { start: prevInput.selectionStart, end: prevInput.selectionEnd } : null;
+  if (prevInput) state.renameDraft = prevInput.value;
   els.nowBody.innerHTML = first + second;
   if (state.renaming) {
     const input = $("renameInput");
     const save = $("renameSave"), cancel = $("renameCancel");
-    if (input) input.focus();
+    if (input) {
+      input.addEventListener("input", () => { state.renameDraft = input.value; });
+      input.focus();
+      if (prevSel) {
+        try { input.setSelectionRange(prevSel.start, prevSel.end); } catch (e) { /* abaikan */ }
+      }
+    }
     if (save) save.addEventListener("click", saveRename);
-    if (cancel) cancel.addEventListener("click", () => { state.renaming = false; renderNow(); });
+    if (cancel) cancel.addEventListener("click", () => { state.renaming = false; state.renameDraft = null; renderNow(); });
     if (input) input.addEventListener("keydown", (e) => {
       if (e.key === "Enter") saveRename();
-      if (e.key === "Escape") { state.renaming = false; renderNow(); }
+      if (e.key === "Escape") { state.renaming = false; state.renameDraft = null; renderNow(); }
     });
   } else {
     const btn = $("renameBtn");
-    if (btn) btn.addEventListener("click", () => { state.renaming = true; renderNow(); });
+    if (btn) btn.addEventListener("click", () => { state.renaming = true; state.renameDraft = null; renderNow(); });
   }
 }
 async function saveRename() {
@@ -416,7 +429,7 @@ async function saveRename() {
   if (name.length > MAX_NAME) { showFormMsg("Nama tampilan maksimal " + MAX_NAME + " karakter.", true); return; }
   try {
     const res = await postJSON("/clients/" + encodeURIComponent(state.clientId) + "/rename", { display_name: name });
-    state.renaming = false;
+    state.renaming = false; state.renameDraft = null;
     // Perbarui nama di mana-mana dari jawaban server (effective_name).
     await loadClients();
     state.pc = mergedClients().find((c) => c.client_id === state.clientId) || state.pc;
