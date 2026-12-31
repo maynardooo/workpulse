@@ -1,5 +1,7 @@
 # WorkPulse
 
+<img src="docs/assets/logo.svg" alt="Logo WorkPulse" width="96" height="96">
+
 > **Status: prerelease `v1.0.0-rc.2`.** MSI dan image `1.0.0` belum
 > diterbitkan; petunjuk instalasi di bawah berlaku mulai rilis
 > `v1.0.0`. Label login **Username/Password** baru ada di `main`
