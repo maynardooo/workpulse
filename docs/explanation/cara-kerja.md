@@ -78,7 +78,7 @@ Satu container ASP.NET Core berisi API dan dashboard:
   token yang menentukan "siapa yang boleh upload". Server tidak
   pernah menerbitkan token otomatis.
 - **Dashboard:** disajikan langsung dari server (`/`), polling
-  2 detik: Dashboard live, Laporan, PC & Agent, Settings, dan
+  2 detik: Dashboard live, Laporan, PC & Agent, Pengaturan, dan
   halaman login.
 - **Retensi:** background service harian menghapus data lebih lama
   dari 90 hari dari JSONL dan SQLite.

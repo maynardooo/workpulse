@@ -67,14 +67,17 @@ Keduanya harus kosong.
 ## Langkah 3 — Buat akun admin
 
 Buka `http://<IP-server>:5199/` di browser. Pertama kali dibuka,
-halaman menampilkan form **Buat akun admin**: isi nama pengguna dan
-kata sandi (minimal 8 karakter), lalu simpan. Akun itu menjadi
-Admin utama dan langsung login ke dashboard.
+halaman menampilkan form **Buat akun admin pertama**: isi
+**Username** yang Anda pilih sendiri (3–64 karakter: huruf, angka,
+titik, strip, atau garis bawah), **Password** (minimal 8 karakter),
+lalu **Ulangi password**, dan simpan. Akun itu menjadi Admin utama
+— apa pun username-nya — dan langsung login ke dashboard.
 
 Form setup hanya muncul **sekali saja**: sesudah akun admin dibuat,
-kunjungan berikutnya menampilkan form login biasa. Satu-satunya jalan
-form setup muncul lagi adalah database dihapus total (install baru
-dari nol).
+kunjungan berikutnya menampilkan form login biasa — isi
+**Username** persis seperti saat dibuat (jangan dikosongkan) dan
+**Password**-nya. Satu-satunya jalan form setup muncul lagi adalah
+database dihapus total (install baru dari nol).
 
 ## Langkah berikutnya (opsional) — Periksa zona waktu
 

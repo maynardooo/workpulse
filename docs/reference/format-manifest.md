@@ -69,8 +69,11 @@ baru.
     manifest.json
 ```
 
-Paket versi lama tetap tersimpan — ini yang memungkinkan rollback
-ke versi sebelumnya lewat dashboard.
+Paket versi lama tetap tersimpan di disk. Tersimpannya paket lama
+**tidak** berarti PC yang sudah di versi baru bisa diturunkan lewat
+manifest: server hanya menawarkan manifest yang lebih baru dari
+versi PC, dan client menolak versi yang tidak lebih baru dari yang
+terpasang. Lihat [Panduan: rollback update Agent](../how-to/rollback-agent.md).
 
 ## Menerbitkan manifest baru
 

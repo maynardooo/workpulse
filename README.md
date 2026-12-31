@@ -1,5 +1,10 @@
 # WorkPulse
 
+> **Status: prerelease `v1.0.0-rc.2`.** MSI dan image `1.0.0` belum
+> diterbitkan; petunjuk instalasi di bawah berlaku mulai rilis
+> `v1.0.0`. Label login **Username/Password** baru ada di `main`
+> sesudah rc2 — image rc2 masih menampilkan label lama.
+
 WorkPulse mencatat aktivitas PC pegawai (Windows) sebagai interval —
 aplikasi foreground, keadaan sesi, dan dokumen Office — lalu
 mengirimkannya ke server Linux (Docker) yang menyimpan, menampilkan,
@@ -67,7 +72,7 @@ Dokumentasi lengkap ada di situs docs (GitHub Pages):
 [Changelog](CHANGELOG.md) · [Berkontribusi](CONTRIBUTING.md) ·
 [Keamanan](SECURITY.md) · [Dukungan](SUPPORT.md)
 
-## Batasan yang diketahui (v1.0.0)
+## Batasan yang diketahui (calon v1.0.0)
 
 - Server tanpa TLS — hanya untuk LAN / jaringan privat.
 - MSI dan binari belum ditandatangani (code signing).

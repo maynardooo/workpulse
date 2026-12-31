@@ -74,8 +74,10 @@ secara atomik. Client yang mengecek update akan mengunduh paket baru,
 memverifikasi hash-nya, lalu memasang Agent baru. Bila Agent baru
 gagal start, client kembali otomatis ke Agent lama.
 
-Paket versi lama tetap tersimpan di server, jadi update bisa
-dikembalikan — lihat [Panduan: rollback update Agent](rollback-agent.md).
+Paket versi lama tetap tersimpan di server. Itu saja **tidak**
+membuat PC yang sudah di versi baru turun ke versi lama — batas
+rollback saat ini dijelaskan di
+[Panduan: rollback update Agent](rollback-agent.md).
 
 ## Bila ada masalah
 
