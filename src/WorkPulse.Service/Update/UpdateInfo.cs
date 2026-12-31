@@ -16,4 +16,7 @@ public sealed record UpdateInfo(
     /// <summary>Versi Service minimal yang boleh memakai paket ini; null = tanpa syarat.</summary>
     string? MinServiceVersion,
     /// <summary>Ukuran paket (byte) menurut manifest; 0 = tidak diketahui.</summary>
-    long SizeBytes);
+    long SizeBytes,
+    long Sequence = 0,
+    string Kind = "update",
+    string? KeyId = null);

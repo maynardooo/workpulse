@@ -204,7 +204,10 @@ public sealed class LiveEndpoints
         }
 
         var storedVersion = _sqliteStorage.GetAgentVersion(clientId)?.Version;
-        if (!UpdateManifestStore.IsNewerThan(manifest.Version, storedVersion))
+        // Paket rollback bertanda tangan ditawarkan walau versinya lebih
+        // rendah; Service memverifikasi tanda tangan + sequence sebelum pasang.
+        if (manifest.Kind != "rollback"
+            && !UpdateManifestStore.IsNewerThan(manifest.Version, storedVersion))
         {
             return null;
         }
@@ -217,6 +220,9 @@ public sealed class LiveEndpoints
             url = manifest.Agent.Url,
             min_service_version = manifest.MinServiceVersion,
             size_bytes = manifest.Agent.SizeBytes,
+            sequence = manifest.Sequence,
+            kind = manifest.Kind,
+            key_id = manifest.KeyId,
         };
     }
 

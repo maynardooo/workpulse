@@ -5,6 +5,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using WorkPulse.Core.Update;
 using WorkPulse.Service.Agent;
 using WorkPulse.Service.Configuration;
 using WorkPulse.Service.LiveState;
@@ -71,6 +72,9 @@ public sealed class ClientUpdateService : IDisposable
     private readonly TimeSpan _verifyPollInterval;
 
     private readonly object _lock = new();
+
+    /// <summary>Seam tes saja: kunci uji menggantikan kunci terpin.</summary>
+    internal static IReadOnlyDictionary<string, string>? TestPublicKeysOverride;
     private UpdateInfo? _pending;
     private bool _updateRunning;
 
@@ -263,7 +267,7 @@ public sealed class ClientUpdateService : IDisposable
             return false;
         }
 
-        if (local >= remoteVersion)
+        if (info.Kind == "rollback" ? local <= remoteVersion : local >= remoteVersion)
         {
             _logger.LogInformation("Update Agent {Version} tidak diperlukan: Agent lokal sudah {Local}.", info.Version, localVersion);
             return false;
@@ -332,6 +336,33 @@ public sealed class ClientUpdateService : IDisposable
             _logger.LogError(
                 "Update Agent {Version} ditolak: SHA-256 paket tidak cocok (WP-UPD-002). Unduhan dihapus; tidak ada file ditukar, Agent lama tetap jalan.",
                 info.Version);
+            DeleteQuietly(packagePath);
+            MarkFailed(info);
+            return false;
+        }
+
+        // (3b) Verifikasi tanda tangan ECDSA terhadap kunci terpin +
+        // sequence anti-replay. Server/manifest hanya kurir (WP-UPD-012).
+        var signed = SignedUpdatePackage.Verify(packagePath, TestPublicKeysOverride ?? SignedUpdatePackage.PinnedPublicKeys);
+        if (!signed.Ok || signed.Payload is null
+            || signed.Payload.Version != info.Version
+            || signed.Payload.Kind != info.Kind
+            || (info.Sequence > 0 && signed.Payload.Sequence != info.Sequence)
+            || signed.Payload.Sequence <= ReadInstalledSequence())
+        {
+            _logger.LogError(
+                "Update Agent {Version} ditolak: tanda tangan paket tidak valid (WP-UPD-012). Paket dihapus; Agent lama tetap jalan.",
+                info.Version);
+            DeleteQuietly(packagePath);
+            MarkFailed(info);
+            return false;
+        }
+        var signedPayload = signed.Payload;
+        if (signedPayload.MinServiceVersion is not null
+            && Version.TryParse(signedPayload.MinServiceVersion, out var signedMin)
+            && ServiceVersion < signedMin)
+        {
+            _logger.LogError("Update Agent {Version} ditolak: butuh Service minimal {Min} (WP-UPD-005).", info.Version, signedPayload.MinServiceVersion);
             DeleteQuietly(packagePath);
             MarkFailed(info);
             return false;
@@ -408,6 +439,7 @@ public sealed class ClientUpdateService : IDisposable
             }
 
             ZipFile.ExtractToDirectory(packagePath, extractedDir);
+            DeleteDirectoryQuietly(Path.Combine(extractedDir, "META-INF"));
             if (!File.Exists(Path.Combine(extractedDir, AgentExeFileName)))
             {
                 throw new InvalidDataException($"Paket update tidak berisi {AgentExeFileName}.");
@@ -450,6 +482,7 @@ public sealed class ClientUpdateService : IDisposable
             // akan meluncurkan Agent baru lewat jalur normal.
             DeleteDirectoryQuietly(oldDir);
             DeleteQuietly(packagePath);
+            WriteInstalledSequence(signedPayload.Sequence);
             _logger.LogInformation(
                 "Update Agent berhasil (WP-UPD-001): {OldVersion} → {NewVersion} (tidak ada Agent aktif saat update; verifikasi heartbeat dilewati).",
                 localVersion, info.Version);
@@ -495,6 +528,7 @@ public sealed class ClientUpdateService : IDisposable
         {
             DeleteDirectoryQuietly(oldDir);
             DeleteQuietly(packagePath);
+            WriteInstalledSequence(signedPayload.Sequence);
             _logger.LogInformation(
                 "Update Agent berhasil (WP-UPD-001): {OldVersion} → {NewVersion}. Backup tersimpan di {BackupDir}.",
                 localVersion, info.Version, backupDir);
@@ -921,6 +955,34 @@ public sealed class ClientUpdateService : IDisposable
         catch (Exception)
         {
             return null;
+        }
+    }
+
+    private string SequenceStatePath() =>
+        Path.Combine(ResolveUpdatesDirectory(), "installed-sequence.txt");
+
+    private long ReadInstalledSequence()
+    {
+        try
+        {
+            return long.TryParse(File.ReadAllText(SequenceStatePath()).Trim(), out var value) ? value : 0;
+        }
+        catch (Exception)
+        {
+            return 0;
+        }
+    }
+
+    private void WriteInstalledSequence(long sequence)
+    {
+        try
+        {
+            Directory.CreateDirectory(ResolveUpdatesDirectory());
+            File.WriteAllText(SequenceStatePath(), sequence.ToString());
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Update Agent: sequence terpasang gagal disimpan.");
         }
     }
 
