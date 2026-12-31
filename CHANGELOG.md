@@ -7,6 +7,10 @@ dan proyek ini mengikuti [Semantic Versioning](https://semver.org/lang/id/).
 
 ## [Unreleased]
 
+### Diperbaiki
+
+- Unggah paket update Agent di atas 30 MB tidak lagi gagal 500: batas body Kestrel dinaikkan khusus endpoint unggah (batas file 100 MB tetap berlaku).
+
 ## [1.0.0-rc.3] - 2027-01-01
 
 ### Keamanan
