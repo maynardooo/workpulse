@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <title>WorkPulse — Pengaturan</title>
-<link rel="icon" type="image/svg+xml" href="/favicon.svg">
-<link rel="stylesheet" href="/styles.css?v=20261231-sidebar">
+<link rel="stylesheet" href="/styles.css?v=20270101-update-favicon">
 <link rel="stylesheet" href="/font-paksa-inter.css">
 <style id="settings-layout">
 /* Perbaikan Settings.
@@ -112,7 +112,7 @@ body.page-settings .panel-settings--scroll .panel-scroll{flex:none;min-height:96
     </nav>
     <div class="spacer"></div>
     <button type="button" id="btnLogout" title="Keluar dari dashboard (cabut sesi login)">Keluar</button>
-    <div class="foot">© 2026 Adalbert Mayhard Tiwa<br>Kabupaten Kepulauan Sangihe</div>
+    <div class="foot">© 2026 WorkPulse<br>Endpoint Monitoring</div>
   </nav>
   <div class="main">
     <div class="dash-view">
@@ -165,6 +165,19 @@ body.page-settings .panel-settings--scroll .panel-scroll{flex:none;min-height:96
               <button class="btn btn-ember" type="button" id="tzSave">Simpan</button>
             </div>
             <div class="settings-msg" id="tzMsg" role="status"></div>
+          </div>
+          <div class="panel panel-settings upd-panel" id="serverUpdatePanel">
+            <h2>Pembaruan server</h2>
+            <p class="sub">Terpisah dari Update Agent. Server hanya menghubungi internet saat tombol ini ditekan.</p>
+            <div class="upd-versions">
+              <div class="upd-version"><span>Versi server yang berjalan</span><b id="serverCurrentVersion">—</b></div>
+              <div class="upd-version"><span>Versi terbaru</span><b id="serverLatestVersion">—</b></div>
+            </div>
+            <div class="upd-actions">
+              <button class="btn btn-ember" type="button" id="btnCheckServer">Check for updates</button>
+            </div>
+            <p class="upd-note">Pembaruan server dipasang dari terminal server dengan <b>docker compose pull</b> lalu <b>docker compose up -d</b>, bukan dari dashboard ini.</p>
+            <div class="settings-msg upd-msg" id="serverUpdateMsg" role="status"></div>
           </div>
         </div>
         <div class="stack">
@@ -260,6 +273,7 @@ body.page-settings .panel-settings--scroll .panel-scroll{flex:none;min-height:96
 <script src="/akun.js"></script>
 <script src="/panels.js?v=20261230-navmini"></script>
 <script src="/kartu-baru.js?v=20261230-jampc"></script>
+<script src="/update-ui.js?v=20270101"></script>
 <script src="/ui-inspect.js"></script>
 </body>
 </html>

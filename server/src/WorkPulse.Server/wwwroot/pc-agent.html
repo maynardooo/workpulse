@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <title>WorkPulse — PC &amp; Agent</title>
-<link rel="icon" type="image/svg+xml" href="/favicon.svg">
-<link rel="stylesheet" href="/styles.css?v=20261231-sidebar">
+<link rel="stylesheet" href="/styles.css?v=20270101-update-favicon">
 <link rel="stylesheet" href="/font-paksa-inter.css">
 <!--
   PC &amp; Agent WorkPulse — tema Banua Wuhu , diterapkan dari prototipe PC & Agent.
@@ -44,7 +44,7 @@
     </nav>
     <div class="spacer"></div>
     <button type="button" id="btnLogout" title="Keluar dari dashboard (cabut sesi login)">Keluar</button>
-    <div class="foot">© 2026 Adalbert Mayhard Tiwa<br>Kabupaten Kepulauan Sangihe</div>
+    <div class="foot">© 2026 WorkPulse<br>Endpoint Monitoring</div>
   </nav>
   <div class="main">
     <div class="dash-view">
@@ -92,11 +92,36 @@
           <p class="form-msg" id="paFormMsg" role="status" hidden></p>
         </div>
       </div>
-      <div class="panel">
+      <div class="panel upd-panel" id="updateAgentPanel">
         <h2>Update Agent</h2>
-        <p class="sub" id="updateOffered">Muat ulang manifest untuk melihat versi yang ditawarkan</p>
-        <div class="form"><button class="btn btn-ember" type="button" id="btnReloadManifest">Muat ulang manifest</button></div>
-        <div class="settings-msg" id="updateMsg" role="status"></div>
+        <p class="sub" id="updateOffered">Unggah paket Agent, verifikasi SHA-256, lalu tekan Update Now</p>
+        <div class="upd-grid">
+          <label class="upd-field upd-field-file" for="updFile">File paket Agent (.zip)
+            <input id="updFile" type="file" accept=".zip,application/zip">
+            <span class="upd-hint" id="updFileInfo">Belum ada file dipilih. Format .zip, maksimal 100 MB.</span>
+          </label>
+          <label class="upd-field" for="updVersion">Versi paket
+            <input id="updVersion" placeholder="mis. 1.0.1" autocomplete="off" inputmode="decimal">
+          </label>
+          <label class="upd-field upd-field-sha" for="updSha">SHA-256 paket
+            <input id="updSha" placeholder="64 karakter hex dari file checksum" autocomplete="off" spellcheck="false">
+          </label>
+          <label class="upd-field" for="updMinService">Versi Service minimum (opsional)
+            <input id="updMinService" placeholder="kosong = versi paket" autocomplete="off" inputmode="decimal">
+          </label>
+        </div>
+        <div class="upd-progress" id="updProgress" hidden>
+          <div class="upd-progress-head"><span id="updProgressLabel">Mengunggah… 0%</span></div>
+          <div class="upd-progress-track"><i id="updProgressBar"></i></div>
+        </div>
+        <div class="upd-actions">
+          <button class="btn btn-ember" type="button" id="btnUploadAgent" disabled>Unggah</button>
+          <button class="btn btn-ember" type="button" id="btnVerifyAgent" disabled>Verifikasi</button>
+          <button class="btn btn-ember" type="button" id="btnUpdateNow" disabled>Update Now</button>
+          <button class="btn" type="button" id="btnReloadManifest">Muat ulang manifest</button>
+        </div>
+        <p class="upd-note">Sesudah file terunggah, tekan <b>Verifikasi</b>. Tombol <b>Update Now</b> hanya menyala bila verifikasi berhasil. Bila update gagal dipasang di PC, Agent kembali otomatis ke versi sebelumnya.</p>
+        <div class="settings-msg upd-msg" id="updateMsg" role="status"></div>
       </div>
     </div>
   </div>
@@ -123,6 +148,7 @@
 <script src="/pc-agent.js"></script>
 <script src="/panels.js?v=20261230-navmini"></script>
 <script src="/kartu-baru.js?v=20261230-jampc"></script>
+<script src="/update-ui.js?v=20270101"></script>
 <script src="/ui-inspect.js"></script>
 </body>
 </html>

@@ -1539,3 +1539,46 @@ body.page-detail #renameInput{flex:1 1 100%;min-width:0;max-width:none;height:48
    media query .cols lama sehingga kartu menyempit berdampingan. */
 body.page-detail .cols{grid-template-columns:1fr}
 }
+
+/* ---------- Update Agent + Pembaruan server (kartu tambahan) ----------
+   Mengikuti prototipe upload/check yang disetujui: panel Banua Wuhu,
+   kontrol 40px radius 8px di dalam panel (nested radius), tombol
+   ember untuk langkah aktif, pesan status di kartu yang sama. */
+.upd-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 16px; }
+.upd-field { display: flex; flex-direction: column; gap: 6px; font-size: 12px; font-weight: 600; color: var(--ink-3); min-width: 0; }
+.upd-field input {
+  height: 40px; font: inherit; font-size: 14px; font-weight: 400;
+  background: rgba(232, 236, 255, .06); border: 1px solid var(--hairline);
+  border-radius: 8px; color: var(--ink); padding: 0 12px; min-width: 0; width: 100%;
+}
+.upd-field input[type="file"] { padding: 8px 12px; }
+.upd-field input[type="file"]::file-selector-button {
+  font: inherit; font-size: 13px; font-weight: 600; margin-right: 12px;
+  background: rgba(232, 236, 255, .08); color: var(--ink);
+  border: 1px solid var(--line); border-radius: 6px; padding: 4px 12px; cursor: pointer;
+}
+.upd-field-sha input { font-family: var(--mono); font-size: 12px; }
+.upd-hint { font-size: 12px; font-weight: 400; color: var(--ink-3); overflow-wrap: anywhere; }
+.upd-optional { font-weight: 400; }
+.upd-progress { margin-top: 16px; }
+.upd-progress[hidden] { display: none; }
+.upd-progress-head { display: flex; justify-content: space-between; font-size: 12px; color: var(--ink-3); margin-bottom: 6px; }
+.upd-progress-track { height: 8px; background: rgba(232, 236, 255, .1); border-radius: 999px; overflow: hidden; }
+.upd-progress-track i { display: block; height: 100%; width: 0%; background: var(--ember); border-radius: 999px; transition: width .2s ease; }
+.upd-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.upd-actions .btn { height: 40px; display: inline-flex; align-items: center; justify-content: center; }
+.upd-note { margin: 12px 0 0; font-size: 12px; line-height: 1.6; color: var(--ink-3); }
+.upd-msg { min-height: 18px; }
+.upd-msg.ok { color: var(--aktif); }
+.upd-msg.err { color: var(--danger); font-weight: 600; }
+.upd-versions { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.upd-version {
+  border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px;
+  background: rgba(11, 16, 38, .45); min-width: 0;
+}
+.upd-version span { display: block; font-size: 12px; color: var(--ink-3); margin-bottom: 4px; }
+.upd-version b { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+@media (max-width: 900px) {
+  .upd-grid, .upd-versions { grid-template-columns: 1fr; }
+  .upd-actions .btn { flex: 1 1 auto; }
+}
