@@ -2,10 +2,11 @@
 
 <img src="docs/assets/logo.svg" alt="Logo WorkPulse" width="96" height="96">
 
-> **Status: prerelease `v1.0.0-rc.2`.** MSI dan image `1.0.0` belum
+> **Status: prerelease `v1.0.0-rc.3`.** MSI dan image `1.0.0` belum
 > diterbitkan; petunjuk instalasi di bawah berlaku mulai rilis
-> `v1.0.0`. Label login **Username/Password** baru ada di `main`
-> sesudah rc2 — image rc2 masih menampilkan label lama.
+> `v1.0.0`. Untuk menguji rc3, pakai image
+> `ghcr.io/maynardooo/workpulse-server:1.0.0-rc.3` dan MSI dari
+> halaman Release `v1.0.0-rc.3`.
 
 WorkPulse mencatat aktivitas PC pegawai (Windows) sebagai interval —
 aplikasi foreground, keadaan sesi, dan dokumen Office — lalu
