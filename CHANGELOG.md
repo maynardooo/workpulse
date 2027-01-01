@@ -5,6 +5,13 @@ Semua perubahan penting pada proyek ini dicatat di sini.
 Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/),
 dan proyek ini mengikuti [Semantic Versioning](https://semver.org/lang/id/).
 
+## [Unreleased]
+
+### Diubah
+
+- Situs dokumentasi memakai tema Banua Wuhu yang sama dengan dashboard
+  (laut indigo, biru, bara, buih, font Inter, logo pulse).
+
 ## [1.0.0] - 2027-01-01
 
 Rilis publik pertama WorkPulse.

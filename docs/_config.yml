@@ -1,10 +1,12 @@
 title: WorkPulse
 description: "Dokumentasi WorkPulse — pencatatan aktivitas PC kantor untuk laporan produktivitas."
 theme: just-the-docs
-# Situs docs di GitHub Pages (project site). Isi url dan baseurl saat
-# repo baru dibuat:
-#   url: https://maynardooo.github.io
-#   baseurl: /<nama-repo-baru>
-color_scheme: dark
+url: https://maynardooo.github.io
+baseurl: /workpulse
+logo: /assets/logo.svg
+color_scheme: workpulse
 search_enabled: true
 heading_anchors: true
+aux_links:
+  "GitHub":
+    - "https://github.com/maynardooo/workpulse"

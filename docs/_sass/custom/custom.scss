@@ -1,0 +1,141 @@
+// Penyesuaian Banua Wuhu di atas color scheme workpulse.
+
+body {
+  background-color: #0b1026;
+}
+
+::selection {
+  background: #ff7a45;
+  color: #0b1026;
+}
+
+// Judul situs seperti wordmark dashboard: kapital, rapat.
+.site-title {
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  text-transform: uppercase;
+  color: #e8ecff !important;
+}
+
+.site-logo {
+  border-radius: 8px;
+}
+
+// Navigasi: aktif biru, hover bara.
+.nav-list .nav-list-item .nav-list-link {
+  color: #c3cbf2;
+  border-radius: 8px;
+
+  &:hover {
+    color: #ff7a45;
+    background-image: none;
+    background-color: rgba(255, 122, 69, 0.08);
+  }
+
+  &.active {
+    color: #e8ecff;
+    font-weight: 600;
+    background-image: none;
+    background-color: rgba(91, 127, 255, 0.18);
+  }
+}
+
+.main-header {
+  background-color: #0b1026;
+  border-bottom: 1px solid rgba(232, 236, 255, 0.12);
+}
+
+// Konten: judul buih, tautan biru -> bara saat hover.
+.main-content {
+  h1,
+  h2,
+  h3,
+  h4 {
+    color: #e8ecff;
+    letter-spacing: -0.02em;
+  }
+
+  a {
+    color: #5b7fff;
+    text-decoration-color: rgba(91, 127, 255, 0.4);
+
+    &:hover {
+      color: #ff7a45;
+      text-decoration-color: #ff7a45;
+    }
+  }
+
+  // Panel kartu seperti dashboard: surface, radius 16, hairline.
+  table {
+    background-color: #161d42;
+    border-radius: 16px;
+    box-shadow: none;
+
+    th {
+      background-color: #070b1d;
+      color: #e8ecff;
+      border-bottom: 1px solid rgba(232, 236, 255, 0.12);
+    }
+
+    td {
+      border-bottom: 1px solid rgba(232, 236, 255, 0.08);
+    }
+  }
+
+  div.highlighter-rouge,
+  figure.highlight {
+    background-color: #070b1d;
+    border: 1px solid rgba(232, 236, 255, 0.12);
+    border-radius: 16px;
+  }
+
+  code {
+    background-color: rgba(91, 127, 255, 0.14);
+    color: #e8ecff;
+    border-radius: 4px;
+  }
+
+  blockquote {
+    border-left: 3px solid #ff7a45;
+    color: #c3cbf2;
+  }
+
+  hr {
+    background-color: rgba(232, 236, 255, 0.12);
+  }
+}
+
+// Tombol utama bara seperti tombol dashboard.
+.btn-primary {
+  background-color: #ff7a45;
+  background-image: none;
+  color: #0b1026;
+  font-weight: 700;
+
+  &:hover,
+  &:active {
+    background-color: #ff8f61;
+    color: #0b1026;
+  }
+}
+
+// Pencarian.
+.search-input {
+  background-color: #161d42;
+  color: #e8ecff;
+
+  &::placeholder {
+    color: #8b95c4;
+  }
+}
+
+.search-results {
+  background-color: #161d42;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
