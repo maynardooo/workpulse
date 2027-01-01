@@ -33,7 +33,7 @@ atasan, bukan skor otomatis dan bukan temuan disiplin.
 *Dashboard WorkPulse dengan data demo: ringkasan produktivitas,
 status PC, dan aktivitas terakhir dalam satu halaman.*
 
-## Instalasi cepat
+## Cara Memasang
 
 **Server** (mesin Linux dengan Docker):
 
