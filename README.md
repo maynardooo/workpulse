@@ -2,11 +2,9 @@
 
 <img src="docs/assets/logo.svg" alt="Logo WorkPulse" width="96" height="96">
 
-> **Status: prerelease `v1.0.0-rc.3`.** MSI dan image `1.0.0` belum
-> diterbitkan; petunjuk instalasi di bawah berlaku mulai rilis
-> `v1.0.0`. Untuk menguji rc3, pakai image
-> `ghcr.io/maynardooo/workpulse-server:1.0.0-rc.3` dan MSI dari
-> halaman Release `v1.0.0-rc.3`.
+> **Status: rilis `v1.0.0`.** Image server
+> `ghcr.io/maynardooo/workpulse-server:1.0.0` dan MSI
+> `WorkPulse-1.0.0-x64.msi` dari halaman Release `v1.0.0`.
 
 WorkPulse mencatat aktivitas PC pegawai (Windows) sebagai interval —
 aplikasi foreground, keadaan sesi, dan dokumen Office — lalu
@@ -70,7 +68,7 @@ Dokumentasi lengkap ada di situs docs (GitHub Pages):
 [Changelog](CHANGELOG.md) · [Berkontribusi](CONTRIBUTING.md) ·
 [Keamanan](SECURITY.md) · [Dukungan](SUPPORT.md)
 
-## Batasan yang diketahui (calon v1.0.0)
+## Batasan yang diketahui (v1.0.0)
 
 - Server tanpa TLS — hanya untuk LAN / jaringan privat.
 - MSI dan binari belum ditandatangani (code signing).

@@ -5,23 +5,16 @@ Semua perubahan penting pada proyek ini dicatat di sini.
 Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/),
 dan proyek ini mengikuti [Semantic Versioning](https://semver.org/lang/id/).
 
-## [Unreleased]
+## [1.0.0] - 2027-01-01
 
-### Diperbaiki
-
-- Unggah paket update Agent di atas 30 MB tidak lagi gagal 500: batas body Kestrel dinaikkan khusus endpoint unggah (batas file 100 MB tetap berlaku).
-- Install MSI di atas instalasi lama tidak lagi menghasilkan dua entri WorkPulse di daftar uninstall Windows: `AllowSameVersionUpgrades` diaktifkan, karena semua MSI prerelease memakai versi 1.0.0 yang sama sehingga sebelumnya terpasang berdampingan, bukan meng-upgrade.
-- Dashboard kini menampilkan versi Agent yang benar sesudah update: `agent_version` dibaca dari FileVersion executable Agent, bukan versi assembly Service yang tidak ikut berganti saat update Agent.
-
-## [1.0.0-rc.3] - 2027-01-01
+Rilis publik pertama WorkPulse.
 
 ### Keamanan
 
-- Paket update Agent wajib bertanda tangan ECDSA P-256 (kunci publik terpin di Service + server, kunci privat offline); paket tak bertanda tangan / diubah / diputar ulang ditolak WP-UPD-012. Rollback memakai paket rollback bertanda tangan ber-sequence lebih tinggi.
-
-Isi di bawah ini adalah calon rilis publik pertama, **1.0.0** —
-belum diterbitkan. Prerelease terakhir adalah `v1.0.0-rc.3`;
-tanggal dan tautan perbandingan 1.0.0 diisi saat tag `v1.0.0` dibuat.
+- Paket update Agent wajib bertanda tangan ECDSA P-256 (kunci publik terpin
+  di Service + server, kunci privat offline); paket tak bertanda tangan /
+  diubah / diputar ulang ditolak WP-UPD-012. Rollback memakai paket
+  rollback bertanda tangan ber-sequence lebih tinggi.
 
 ### Ditambahkan
 
@@ -155,6 +148,16 @@ tanggal dan tautan perbandingan 1.0.0 diisi saat tag `v1.0.0` dibuat.
 
 ### Diperbaiki
 
+- Unggah paket update Agent di atas 30 MB tidak lagi gagal 500: batas body
+  Kestrel dinaikkan khusus endpoint unggah (batas file 100 MB tetap berlaku).
+- Install MSI di atas instalasi lama tidak lagi menghasilkan dua entri
+  WorkPulse di daftar uninstall Windows: `AllowSameVersionUpgrades`
+  diaktifkan, karena semua MSI prerelease memakai versi 1.0.0 yang sama
+  sehingga sebelumnya terpasang berdampingan, bukan meng-upgrade.
+- Dashboard kini menampilkan versi Agent yang benar sesudah update:
+  `agent_version` dibaca dari FileVersion executable Agent, bukan versi
+  assembly Service yang tidak ikut berganti saat update Agent.
+
 - Tes flaky distabilkan: snapshot ber-lock untuk handler/logger tes
   (LiveState, Discovery), interval discovery tes 1 detik, pembacaan
   exe Agent tahan transient saat penukaran file, batas waktu polling
@@ -191,10 +194,8 @@ tanggal dan tautan perbandingan 1.0.0 diisi saat tag `v1.0.0` dibuat.
 - MSI dan binari belum ditandatangani (code signing).
 - Ekstensi browser tidak termasuk dalam rilis ini (tidak dipakai dan
   kodenya dihapus dari repo).
-- Rollback manual Agent lewat server/manifest belum bisa menurunkan
-  versi PC yang sudah ter-update: server hanya menawarkan manifest
-  yang lebih baru dari versi PC dan client menolak versi yang tidak
-  lebih baru. Yang bekerja adalah rollback otomatis updater (Agent
-  baru gagal start/heartbeat) dan rollback manual per PC; untuk
-  menarik Agent bermasalah, terbitkan paket perbaikan berversi lebih
-  tinggi.
+- Rollback manual Agent lewat dashboard memakai paket rollback bertanda
+  tangan ber-sequence lebih tinggi dari paket yang terpasang; paket
+  ber-sequence lebih rendah atau sama ditolak (anti-replay). Untuk menarik
+  Agent bermasalah, terbitkan paket perbaikan atau rollback baru
+  ber-sequence lebih tinggi.
