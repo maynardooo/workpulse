@@ -13,6 +13,9 @@ dan proyek ini mengikuti [Semantic Versioning](https://semver.org/lang/id/).
   (laut indigo, biru, bara, buih, font Inter, logo pulse).
 - Dokumentasi tidak lagi memakai tanda pisah panjang; diganti koma,
   titik dua, atau tanda hubung biasa.
+- Screenshot dashboard di README memakai data demo aktif (PC aktif,
+  idle, dan terkunci, grafik produktif per jam terisi), menggantikan
+  tangkapan lama yang semua PC-nya mati dan skornya 0%.
 
 ## [1.0.0] - 2027-01-01
 
