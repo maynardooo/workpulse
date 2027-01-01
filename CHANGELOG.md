@@ -10,6 +10,7 @@ dan proyek ini mengikuti [Semantic Versioning](https://semver.org/lang/id/).
 ### Diperbaiki
 
 - Unggah paket update Agent di atas 30 MB tidak lagi gagal 500: batas body Kestrel dinaikkan khusus endpoint unggah (batas file 100 MB tetap berlaku).
+- Dashboard kini menampilkan versi Agent yang benar sesudah update: `agent_version` dibaca dari FileVersion executable Agent, bukan versi assembly Service yang tidak ikut berganti saat update Agent.
 
 ## [1.0.0-rc.3] - 2027-01-01
 

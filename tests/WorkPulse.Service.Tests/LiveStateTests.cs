@@ -113,7 +113,8 @@ public sealed class LiveStateTests
 
     private static LiveStateReporter CreateReporter(
         StateMachine machine, FakeClock clock, FakeHandler handler, FakeTokenStore tokenStore,
-        LiveStateOptions? liveOptions = null, UploaderOptions? uploaderOptions = null)
+        LiveStateOptions? liveOptions = null, UploaderOptions? uploaderOptions = null,
+        ServiceOptions? serviceOptions = null, Func<string, string?>? agentVersionReader = null)
     {
         return new LiveStateReporter(
             machine,
@@ -123,7 +124,9 @@ public sealed class LiveStateTests
             tokenStore,
             new HttpClient(handler),
             clock,
-            NullLogger<LiveStateReporter>.Instance);
+            NullLogger<LiveStateReporter>.Instance,
+            serviceOptions: serviceOptions is null ? null : Options.Create(serviceOptions),
+            agentVersionReader: agentVersionReader);
     }
 
     private static HttpResponseMessage JsonResponse(string json) =>
@@ -194,28 +197,63 @@ public sealed class LiveStateTests
     {
         var snapshot = new LiveStateSnapshot(ComputerState.ActiveApp, "chrome.exe", "Google Chrome", T0);
 
-        var json = LiveStateReporter.BuildPayloadJson(snapshot);
+        var json = LiveStateReporter.BuildPayloadJson(snapshot, null, "1.0.1.0");
 
         using var doc = JsonDocument.Parse(json);
-        Assert.False(string.IsNullOrWhiteSpace(LiveStateReporter.AgentVersion));
-        Assert.Equal(LiveStateReporter.AgentVersion, doc.RootElement.GetProperty("agent_version").GetString());
+        Assert.Equal("1.0.1.0", doc.RootElement.GetProperty("agent_version").GetString());
     }
 
     [Fact]
-    public async Task SendLive_PostsAgentVersion()
+    public void AgentVersion_ReadsFileVersionFromAgentExePath()
+    {
+        var clock = new FakeClock(T0);
+        var machine = CreateMachine(clock);
+        string? readPath = null;
+        var reporter = CreateReporter(
+            machine, clock, new FakeHandler(), new FakeTokenStore(),
+            serviceOptions: new ServiceOptions { AgentExePath = @"C:\Program Files\WorkPulse\Agent\WorkPulseAgent.exe" },
+            agentVersionReader: path =>
+            {
+                readPath = path;
+                return "1.0.1.0";
+            });
+
+        Assert.Equal("1.0.1.0", reporter.AgentVersion);
+        Assert.Equal(@"C:\Program Files\WorkPulse\Agent\WorkPulseAgent.exe", readPath);
+    }
+
+    [Fact]
+    public void AgentVersion_FallsBackToServiceVersion_WhenAgentFileUnreadable()
+    {
+        var clock = new FakeClock(T0);
+        var machine = CreateMachine(clock);
+        var reporter = CreateReporter(
+            machine, clock, new FakeHandler(), new FakeTokenStore(),
+            serviceOptions: new ServiceOptions { AgentExePath = @"C:\tidak-ada\WorkPulseAgent.exe" },
+            agentVersionReader: _ => null);
+
+        Assert.False(string.IsNullOrWhiteSpace(reporter.AgentVersion));
+        Assert.Equal(LiveStateReporter.ServiceVersion, reporter.AgentVersion);
+    }
+
+    [Fact]
+    public async Task SendLive_PostsAgentFileVersion()
     {
         var clock = new FakeClock(T0);
         var machine = CreateMachine(clock);
         machine.OnUserLogon(T0);
         machine.ApplyAgentEvent(T0.AddSeconds(2), ComputerState.ActiveApp, "chrome.exe", "Google Chrome");
         var handler = new FakeHandler();
-        var reporter = CreateReporter(machine, clock, handler, new FakeTokenStore());
+        var reporter = CreateReporter(
+            machine, clock, handler, new FakeTokenStore(),
+            serviceOptions: new ServiceOptions { AgentExePath = @"C:\Program Files\WorkPulse\Agent\WorkPulseAgent.exe" },
+            agentVersionReader: _ => "1.0.1.0");
 
         var ok = await reporter.SendLiveAsync();
 
         Assert.True(ok);
         using var doc = JsonDocument.Parse(handler.RequestBodies[0]);
-        Assert.Equal(LiveStateReporter.AgentVersion, doc.RootElement.GetProperty("agent_version").GetString());
+        Assert.Equal("1.0.1.0", doc.RootElement.GetProperty("agent_version").GetString());
     }
 
     [Fact]

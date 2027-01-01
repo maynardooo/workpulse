@@ -53,6 +53,8 @@ public sealed class LiveStateReporter
     private readonly ILogger<LiveStateReporter> _logger;
     private readonly ISystemTimeSetter _systemTimeSetter;
     private readonly Func<bool> _isWindows;
+    private readonly ServiceOptions? _serviceOptions;
+    private readonly Func<string, string?> _agentVersionReader;
 
     private int _currentIntervalMs;
     private DateTimeOffset? _lastConfigFetch;
@@ -101,7 +103,9 @@ public sealed class LiveStateReporter
         IClock clock,
         ILogger<LiveStateReporter> logger,
         ISystemTimeSetter? systemTimeSetter = null,
-        Func<bool>? isWindows = null)
+        Func<bool>? isWindows = null,
+        IOptions<ServiceOptions>? serviceOptions = null,
+        Func<string, string?>? agentVersionReader = null)
     {
         _stateMachine = stateMachine ?? throw new ArgumentNullException(nameof(stateMachine));
         _exclusionFilter = exclusionFilter ?? throw new ArgumentNullException(nameof(exclusionFilter));
@@ -113,6 +117,8 @@ public sealed class LiveStateReporter
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         _systemTimeSetter = systemTimeSetter ?? new WindowsSystemTimeSetter();
         _isWindows = isWindows ?? OperatingSystem.IsWindows;
+        _serviceOptions = serviceOptions?.Value;
+        _agentVersionReader = agentVersionReader ?? ClientUpdateService.ReadLocalAgentVersion;
 
         _currentIntervalMs = ClampInterval(_liveOptions.DefaultIntervalMs);
     }
@@ -150,14 +156,34 @@ public sealed class LiveStateReporter
         _lastConfigFetch is null
         || (_clock.Now - _lastConfigFetch.Value) >= TimeSpan.FromSeconds(_liveOptions.ConfigRefreshSeconds);
 
-    /// <summary>
-    /// Versi agent pengirim ini (assembly WorkPulse.Service), dikirim di
-    /// setiap POST /live sebagai `agent_version` supaya server bisa
-    /// menampilkan versi per PC di halaman PC &amp; Agent. Pola yang sama
-    /// seperti DiscoveryAnnouncer (assembly version, fallback "unknown").
-    /// </summary>
-    public static string AgentVersion =>
+    /// <summary>Versi assembly Service; hanya fallback bila file Agent tidak terbaca.</summary>
+    internal static string ServiceVersion =>
         typeof(LiveStateReporter).Assembly.GetName().Version?.ToString() ?? "unknown";
+
+    /// <summary>
+    /// Versi Agent terpasang, dibaca dari FileVersion executable Agent
+    /// (<see cref="ServiceOptions.AgentExePath"/>) setiap kali dipakai —
+    /// update Agent menukar file itu tanpa mengganti Service, jadi versi
+    /// assembly Service akan selamanya tertinggal. Fallback ke versi
+    /// Service bila path kosong / file tidak terbaca.
+    /// </summary>
+    public string AgentVersion
+    {
+        get
+        {
+            var exePath = _serviceOptions?.AgentExePath;
+            if (!string.IsNullOrWhiteSpace(exePath))
+            {
+                var fileVersion = _agentVersionReader(exePath);
+                if (!string.IsNullOrWhiteSpace(fileVersion))
+                {
+                    return fileVersion;
+                }
+            }
+
+            return ServiceVersion;
+        }
+    }
 
     /// <summary>Snapshot interval terbuka saat ini (state/app/title/since).</summary>
     public LiveStateSnapshot BuildSnapshot() => _stateMachine.GetCurrentSnapshot();
@@ -168,10 +194,14 @@ public sealed class LiveStateReporter
         BuildPayloadJson(snapshot, null);
 
     /// <summary>Payload JSON live-state + field clock_* bila ada pengukuran.</summary>
-    internal static string BuildPayloadJson(LiveStateSnapshot snapshot, ClockMeasurement? clock)
+    internal static string BuildPayloadJson(LiveStateSnapshot snapshot, ClockMeasurement? clock) =>
+        BuildPayloadJson(snapshot, clock, ServiceVersion);
+
+    internal static string BuildPayloadJson(
+        LiveStateSnapshot snapshot, ClockMeasurement? clock, string agentVersion)
     {
         var payload = new LiveStatePayload(
-            (int)snapshot.State, snapshot.App, snapshot.Title, snapshot.Since, AgentVersion,
+            (int)snapshot.State, snapshot.App, snapshot.Title, snapshot.Since, agentVersion,
             clock?.OffsetSeconds, clock?.ClientTime, clock?.ServerTime,
             clock?.ThresholdSeconds, clock?.ExceedsThreshold, clock?.SyncStatus);
         return JsonSerializer.Serialize(payload, PayloadJsonOptions);
@@ -321,7 +351,7 @@ public sealed class LiveStateReporter
         }
 
         var snapshot = BuildSnapshot();
-        var payloadJson = BuildPayloadJson(snapshot, _lastMeasurement);
+        var payloadJson = BuildPayloadJson(snapshot, _lastMeasurement, AgentVersion);
         var url = new Uri(baseUri, $"live/{Uri.EscapeDataString(_uploaderOptions.ClientId)}");
         using var request = new HttpRequestMessage(HttpMethod.Post, url);
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
