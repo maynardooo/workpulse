@@ -30,8 +30,8 @@ atasan, bukan skor otomatis dan bukan temuan disiplin.
 
 ![Dashboard web WorkPulse: skor produktif, PC aktif/idle/mati, grafik produktif per jam, aktivitas terakhir, dan daftar PC](docs/assets/dashboard.svg)
 
-*Dashboard WorkPulse, ringkasan produktivitas, status PC, dan
-aktivitas terakhir dalam satu halaman.*
+*Dashboard WorkPulse dengan data demo: ringkasan produktivitas,
+status PC, dan aktivitas terakhir dalam satu halaman.*
 
 ## Instalasi cepat
 
