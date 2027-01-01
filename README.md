@@ -2,6 +2,9 @@
 
 <img src="docs/assets/logo.svg" alt="Logo WorkPulse" width="96" height="96">
 
+[![Lisensi: MIT](https://img.shields.io/github/license/maynardooo/workpulse?style=flat-square&labelColor=161D42&color=5B7FFF)](LICENSE)
+[![LinkedIn](https://img.shields.io/badge/LinkedIn-Adalbert%20Tiwa-0A66C2?style=flat-square&logo=linkedin&logoColor=white)](https://www.linkedin.com/in/adalbert-tiwa-29b140220)
+
 > **Status: rilis `v1.0.0`.** Image server
 > `ghcr.io/maynardooo/workpulse-server:1.0.0` dan MSI
 > `WorkPulse-1.0.0-x64.msi` dari halaman Release `v1.0.0`.
@@ -24,6 +27,11 @@ atasan — bukan skor otomatis dan bukan temuan disiplin.
 - Tanpa screenshot. Tanpa driver kernel. Hanya untuk jaringan lokal
   (LAN) / privat — server tidak memakai TLS, jadi jangan expose ke
   internet.
+
+![Dashboard web WorkPulse: skor produktif, PC aktif/idle/mati, grafik produktif per jam, aktivitas terakhir, dan daftar PC](docs/assets/dashboard.svg)
+
+*Dashboard WorkPulse — ringkasan produktivitas, status PC, dan
+aktivitas terakhir dalam satu halaman.*
 
 ## Instalasi cepat
 
