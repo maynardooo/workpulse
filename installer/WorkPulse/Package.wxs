@@ -25,8 +25,18 @@
     <MediaTemplate EmbedCab="yes" />
 
     <!-- Upgrade mayor: instalasi versi baru menggantikan versi lama.
-         Downgrade (instal versi lebih lama di atas versi lebih baru) ditolak. -->
-    <MajorUpgrade DowngradeErrorMessage="Versi WorkPulse yang lebih baru sudah terinstal." />
+         Downgrade (instal versi lebih lama di atas versi lebih baru) ditolak.
+         AllowSameVersionUpgrades WAJIB "yes": semua MSI prerelease (rc)
+         memakai ProductVersion yang sama (1.0.0) tetapi ProductCode baru
+         tiap build. Tanpa ini MajorUpgrade tidak menganggapnya upgrade,
+         sehingga MSI baru terpasang BERDAMPINGAN dengan yang lama dan
+         muncul dua entri WorkPulse di daftar uninstall Windows
+         (terbukti saat install MSI rc.5 di atas rc.3, 2027-01-01).
+         Dengan "yes", MSI versi sama menggantikan instalasi lama;
+         data ProgramData tetap aman karena penghapusan bersihnya
+         dikondisikan NOT UPGRADINGPRODUCTCODE (Config.wxs). -->
+    <MajorUpgrade AllowSameVersionUpgrades="yes"
+                  DowngradeErrorMessage="Versi WorkPulse yang lebih baru sudah terinstal." />
 
     <Feature Id="WorkPulseFeature" Title="WorkPulse" Level="1">
       <!-- Komponen hand-authored: Service (Service.wxs), Agent (Agent.wxs),
