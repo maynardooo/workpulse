@@ -9,6 +9,8 @@ dan proyek ini mengikuti [Semantic Versioning](https://semver.org/lang/id/).
 
 ### Diubah
 
+- Judul bagian "Instalasi cepat" di README diganti "Cara Memasang",
+  kata yang lebih umum dipakai.
 - Situs dokumentasi memakai tema Banua Wuhu yang sama dengan dashboard
   (laut indigo, biru, bara, buih, font Inter, logo pulse).
 - Dokumentasi tidak lagi memakai tanda pisah panjang; diganti koma,
