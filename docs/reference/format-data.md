@@ -85,10 +85,10 @@ Response:
 ```
 
 - `duplicates`: baris dengan kombinasi
-  `(client_id, start, end, state, app, title)` yang sudah ada —
+  `(client_id, start, end, state, app, title)` yang sudah ada,
   kirim ulang batch yang sama aman.
 - `rejected`: baris tidak valid (JSON rusak, app/title null,
-  end < start, dur < 0) — permanen, tidak dicoba lagi.
+  end < start, dur < 0), permanen, tidak dicoba lagi.
 - `excluded`: baris valid yang dibuang karena cocok daftar
   pengecualian.
 - Batas batch: 500 baris (lebih dari itu → 413).

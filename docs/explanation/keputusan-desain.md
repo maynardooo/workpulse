@@ -32,12 +32,12 @@ dipertanyakan, halaman ini yang dirujuk.
   SQLite dibangun ulang penuh dari JSONL saat startup, jadi
   read-model yang rusak bisa dipulihkan tanpa kehilangan data.
 - **Service satu-satunya penulis JSONL.** Agent tidak menulis file
-  data langsung — satu penulis menghilangkan race dan korupsi file.
+  data langsung, satu penulis menghilangkan race dan korupsi file.
 - **Standalone per client.** Sesudah instalasi, client jalan sendiri
   tanpa campur tangan: Service menyala saat boot, Agent dinyalakan
   ulang bila ditutup, uploader mengirim ulang yang tertunda.
 - **Server tidak self-update lewat dashboard.** Update server adalah
-  `docker compose pull` + `up -d` dari image GHCR — operasi
+  `docker compose pull` + `up -d` dari image GHCR, operasi
   infrastruktur yang dilakukan di mesin server, bukan dari browser.
   Dashboard hanya memperbarui Agent.
 - **Discovery LAN terpisah dari enrollment.** Discovery menjawab
@@ -48,5 +48,5 @@ dipertanyakan, halaman ini yang dirujuk.
   Menambah TLS adalah pekerjaan tersendiri (reverse proxy / CA
   lokal) dan tidak dicampur ke rilis ini.
 - **Satu nomor versi per rilis client** (`X.Y.Z` dari tag `vX.Y.Z`)
-  untuk MSI, assembly, dan `agent_version` di dashboard — supaya
+  untuk MSI, assembly, dan `agent_version` di dashboard, supaya
   mekanisme update tidak buta.

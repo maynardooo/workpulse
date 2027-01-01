@@ -34,14 +34,14 @@ baru.
 
 | Field | Wajib | Keterangan |
 |---|---|---|
-| `version` | Ya | Versi manifest — harus bisa di-parse sebagai `System.Version` |
+| `version` | Ya | Versi manifest, harus bisa di-parse sebagai `System.Version` |
 | `published_at` | Tidak | String tanggal publish (ISO 8601) |
 | `agent.version` | Tidak | Versi Agent yang ditawarkan |
 | `agent.url` | Ya | URL paket, tidak boleh kosong |
 | `agent.sha256` | Ya | SHA-256 paket, 64 karakter hex |
 | `agent.size_bytes` | Tidak | Ukuran paket (byte, ≥ 0) |
 | `service.version` | Tidak | Versi Service rilis ini |
-| `service.requires_msi` | Tidak | Boolean — apakah update ini butuh MSI |
+| `service.requires_msi` | Tidak | Boolean, apakah update ini butuh MSI |
 | `min_service_version` | Tidak | Versi Service minimum yang boleh memasang Agent ini |
 
 ## Aturan validasi
@@ -52,7 +52,7 @@ baru.
   WP-UPD-007 bila manifest korup saat reload).
 - Setiap rilis (tag `vX.Y.Z`) menerbitkan manifest dengan
   `version = X.Y.Z`.
-- `min_service_version` = versi Service rilis itu — atau lebih rendah
+- `min_service_version` = versi Service rilis itu, atau lebih rendah
   bila Agent baru memang kompatibel dengan Service lama, tapi tidak
   pernah lebih tinggi dari Service yang dirilis bersamaan.
 
@@ -80,7 +80,7 @@ terpasang. Lihat [Panduan: rollback update Agent](../how-to/rollback-agent.md).
 Jangan tulis `manifest.json` manual bila tidak perlu. Cara yang
 didukung adalah upload lewat dashboard
 ([Panduan: update Agent lewat upload](../how-to/update-agent.md)):
-unggah zip + versi + SHA-256, verifikasi, lalu Update Now — server
+unggah zip + versi + SHA-256, verifikasi, lalu Update Now, server
 yang menulis manifest secara atomik dan memuat ulangnya.
 
 Muat ulang manual tanpa restart (sesudah memperbaiki manifest di

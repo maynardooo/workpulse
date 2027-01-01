@@ -8,7 +8,7 @@ nav_order: 2
 # Model data interval
 
 Satu file JSONL per hari per PC (`activity_YYYY-MM-DD.jsonl`). Setiap
-baris adalah satu periode state yang sudah selesai — `start` →
+baris adalah satu periode state yang sudah selesai, `start` →
 `end`, tanpa celah: `end` satu baris = `start` baris berikutnya,
 dari boot sampai shutdown.
 
@@ -37,7 +37,7 @@ Format tiap baris ada di [Referensi: format data](../reference/format-data.md).
 - **Potong harian:** interval yang melewati batas hari dipotong pada
   batas hari, supaya laporan harian benar.
 - **Tulis segera:** setiap baris di-append + flush (WriteThrough)
-  saat transisi terjadi — tahan mati listrik. Tidak ada rollover
+  saat transisi terjadi, tahan mati listrik. Tidak ada rollover
   tengah malam; file harian ditulis seiring transisi terjadi.
 
 ## Agregat harian (laporan)
@@ -45,9 +45,9 @@ Format tiap baris ada di [Referensi: format data](../reference/format-data.md).
 - **Skor produktivitas:** `(menit kerja + menit meeting) / 480`.
   Jam kerja 08:00–17:00 dikurangi istirahat 12:00–13:00. Meeting
   dihitung penuh sebagai kerja; media tidak pernah masuk skor. Bila
-  tidak ada data, tampil "—", bukan 0%.
+  tidak ada data, tampil tanda strip panjang, bukan 0%.
 - **"Banyak tidak aktif":** satu hari ditandai bila total idle per PC
-  per hari melebihi **2 jam ATAU 30% dari waktu tercatat** — mana
+  per hari melebihi **2 jam ATAU 30% dari waktu tercatat**, mana
   yang tercapai lebih dulu.
 - **Kategori aplikasi:** tiap aplikasi dikelompokkan Produktif /
   Tidak produktif; kategori menentukan skor dan laporan.

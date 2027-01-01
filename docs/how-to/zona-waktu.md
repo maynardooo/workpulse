@@ -10,7 +10,7 @@ nav_order: 7
 ## Default: ikut zona host
 
 Container mengikuti zona waktu host lewat mount `/etc/localtime` di `docker-compose.yml`. Jangan hardcode zona di
-compose (mis. `TZ=...`); host yang menentukan — server kantor memakai
+compose (mis. `TZ=...`); host yang menentukan, server kantor memakai
 zona lokal mesinnya.
 
 ## Override dari dashboard (tanpa restart)
@@ -27,5 +27,5 @@ container. Client mengikuti jam server secara otomatis
 Server menampilkan selisih jam tiap PC terhadap jam server, dengan
 penanda bila melewati ambang (default **60 detik**). Ambang bisa
 diubah admin dari dashboard. Client yang selisihnya melewati ambang
-menyesuaikan jamnya sendiri secara otomatis (TimeSync) — teruji di PC
+menyesuaikan jamnya sendiri secara otomatis (TimeSync), teruji di PC
 Windows nyata.

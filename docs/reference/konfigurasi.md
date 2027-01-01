@@ -9,7 +9,7 @@ nav_order: 1
 
 ## Server (variabel lingkungan)
 
-Semua variabel di bawah opsional — instalasi normal tidak butuh `.env`
+Semua variabel di bawah opsional, instalasi normal tidak butuh `.env`
 sama sekali. Akun admin pertama dibuat lewat form setup di web saat
 pertama kali dibuka (sekali saja).
 
@@ -19,14 +19,14 @@ pertama kali dibuka (sekali saja).
 | `WORKPULSE_TOKENS_FILE` | `<data>/tokens.json` | Tidak | Peta client_id → hash token SHA-256. |
 | `WORKPULSE_DISCOVERY_PORT` | `5198` | Tidak | Port UDP listener discovery LAN. |
 | `WORKPULSE_DISCOVERY_ENABLED` | `true` | Tidak | Listener discovery aktif. |
-| `ADMIN_RESET_PASSWORD` | — | Tidak | Hanya saat reset: kata sandi baru Admin utama; isi lalu restart container, hapus sesudah reset berhasil. |
+| `ADMIN_RESET_PASSWORD` | - | Tidak | Hanya saat reset: kata sandi baru Admin utama; isi lalu restart container, hapus sesudah reset berhasil. |
 | `WORKPULSE_RETENTION_DAYS` | `90` | Tidak | Retensi data otomatis (hari). |
 | `WORKPULSE_RETENTION_ENABLED` | `true` | Tidak | Sweep retensi aktif. |
 | `WORKPULSE_COOKIE_SECURE` | `false` | Tidak | Cookie sesi Secure; hanya `true` bila sudah ada TLS. |
 | `WORKPULSE_IMAGE_VERSION` | `dev` | Tidak | Versi image yang sedang jalan (diisi otomatis oleh workflow Docker dari tag rilis; dipakai Check-for-updates). |
-| `ASPNETCORE_URLS` | — | Tidak | Alamat listen, mis. `http://+:5199`. |
+| `ASPNETCORE_URLS` | - | Tidak | Alamat listen, mis. `http://+:5199`. |
 
-Contoh file `.env` lengkap ada di `.env.example` (hanya placeholder —
+Contoh file `.env` lengkap ada di `.env.example` (hanya placeholder,
 salin menjadi `.env` hanya bila ada pengaturan yang perlu diubah;
 instalasi normal tidak butuh `.env`).
 
@@ -34,9 +34,9 @@ instalasi normal tidak butuh `.env`).
 
 Template `docker-compose.yml` di root repo:
 
-- Image: `ghcr.io/maynardooo/workpulse-server:1.0.0` — dipakai apa
+- Image: `ghcr.io/maynardooo/workpulse-server:1.0.0`, dipakai apa
   adanya (tanpa pin digest manual).
-- `network_mode: host` — **wajib** untuk discovery LAN (bridge Docker
+- `network_mode: host`, **wajib** untuk discovery LAN (bridge Docker
   tidak meneruskan UDP broadcast). Dengan host mode, `ports:`
   diabaikan; server mengikat port langsung di host: HTTP 5199 +
   UDP discovery 5198.
@@ -64,7 +64,7 @@ Service membaca `appsettings.json` di folder instalasi
 | `Discovery:IntervalSeconds` | `60` | Jeda antar pengumuman (10–3600). |
 | `Discovery:IdentityFile` | `""` → `C:\ProgramData\WorkPulse\client.json` | Berkas identitas client. |
 
-`appsettings.json` bersifat `Permanent` + `NeverOverwrite` di MSI —
+`appsettings.json` bersifat `Permanent` + `NeverOverwrite` di MSI,
 identitas PC bertahan melewati upgrade DAN uninstall. Jangan timpa
 seluruh file saat migrasi; terapkan kembali hanya kunci `Uploader`
 bila perlu.

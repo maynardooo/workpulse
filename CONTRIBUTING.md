@@ -1,18 +1,18 @@
-# Berkontribusi — WorkPulse
+# Berkontribusi: WorkPulse
 
 ## Alur kerja
 
 1. Buat branch dari `main`: `feature/<nama-fitur>` atau `fix/<nama-bug>`.
 2. Satu commit per langkah logis, dengan
    [Conventional Commits](https://www.conventionalcommits.org/):
-   - `feat:` — fitur/modul baru.
-   - `fix:` — perbaikan bug.
-   - `docs:` — README, dokumen, dan CHANGELOG.
-   - `test:` — penambahan atau perbaikan unit test.
-   - `refactor:` — perbaikan struktur tanpa mengubah perilaku.
-   - `ci:` — workflow, build, dan rilis.
-   - `chore:` — inisialisasi proyek, `.gitignore`, build scripts.
-3. Buka pull request kecil — satu PR untuk satu perubahan. PR besar
+   - `feat:`, fitur/modul baru.
+   - `fix:`, perbaikan bug.
+   - `docs:`, README, dokumen, dan CHANGELOG.
+   - `test:`, penambahan atau perbaikan unit test.
+   - `refactor:`, perbaikan struktur tanpa mengubah perilaku.
+   - `ci:`, workflow, build, dan rilis.
+   - `chore:`, inisialisasi proyek, `.gitignore`, build scripts.
+3. Buka pull request kecil, satu PR untuk satu perubahan. PR besar
    yang mencampur fitur, refactor, dan docs akan diminta dipecah.
 4. Jangan push langsung ke `main` tanpa persetujuan.
 5. Bila perilaku berubah, perbarui juga docs dan CHANGELOG di PR yang
@@ -33,7 +33,7 @@ dotnet format workpulse.sln --verify-no-changes
 ```
 
 Catatan: build MSI (WiX) hanya jalan di Windows; jangan tambahkan
-proyek installer ke `workpulse.sln` — itu akan merusak CI Linux.
+proyek installer ke `workpulse.sln`, itu akan merusak CI Linux.
 
 ## Aturan kode
 
@@ -43,7 +43,7 @@ proyek installer ke `workpulse.sln` — itu akan merusak CI Linux.
 - Client hanya Windows; server Linux/Docker; dashboard statis.
 - Jangan menulis nama orang, alamat IP LAN, path mesin pribadi, atau
   jejak alat bantu ke dalam kode, komentar, docs, atau commit message.
-  Rilis ini bersih dari hal-hal itu — jaga supaya tetap bersih.
+  Rilis ini bersih dari hal-hal itu, jaga supaya tetap bersih.
 - Jangan commit file `.env`, token, kata sandi, atau kunci apa pun.
   Secret dipindai otomatis di CI; file `.env` sudah di-`.gitignore`.
 
@@ -51,4 +51,4 @@ proyek installer ke `workpulse.sln` — itu akan merusak CI Linux.
 
 Gunakan template issue di `.github/ISSUE_TEMPLATE/` (bug report /
 feature request). Sertakan versi WorkPulse, langkah reproduksi, dan
-log yang relevan — tanpa data pribadi atau kredensial.
+log yang relevan, tanpa data pribadi atau kredensial.

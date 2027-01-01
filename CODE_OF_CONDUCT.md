@@ -1,4 +1,4 @@
-# Kode Etik — WorkPulse
+# Kode Etik: WorkPulse
 
 ## Janji kami
 

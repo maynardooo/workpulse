@@ -8,13 +8,13 @@ permalink: /explanation/
 
 # Penjelasan
 
-Memahami WorkPulse — bukan langkah, tapi pengertian.
+Memahami WorkPulse, bukan langkah, tapi pengertian.
 
-- [Cara kerja WorkPulse](cara-kerja.md) — Service, Agent, server,
+- [Cara kerja WorkPulse](cara-kerja.md), Service, Agent, server,
   JSONL, SQLite, dan dashboard.
-- [Model data interval](model-data.md) — 6 state, debounce, idle,
+- [Model data interval](model-data.md), 6 state, debounce, idle,
   potong harian, dan agregat harian.
-- [Keamanan dan privasi](keamanan-privasi.md) — apa yang dicatat, apa
+- [Keamanan dan privasi](keamanan-privasi.md), apa yang dicatat, apa
   yang tidak, dan bagaimana data dilindungi.
-- [Keputusan desain](keputusan-desain.md) — ambang dan pilihan penting
+- [Keputusan desain](keputusan-desain.md), ambang dan pilihan penting
   beserta alasannya.
