@@ -1,0 +1,23 @@
+// Tema Banua Wuhu — sama dengan dashboard WorkPulse.
+// Laut dalam indigo, biru, bara oranye, buih. Lihat DESIGN.md proyek.
+@import "./color_schemes/dark";
+
+$body-font-family: "Inter", system-ui, -apple-system, BlinkMacSystemFont,
+  "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+$mono-font-family: "SFMono-Regular", Menlo, Consolas, monospace;
+
+$body-background-color: #0b1026; // sea
+$sidebar-color: #070b1d; // panel-black
+$search-background-color: #161d42; // surface
+$table-background-color: #161d42;
+$code-background-color: #070b1d;
+$feedback-color: #161d42;
+$border-color: rgba(232, 236, 255, 0.12); // hairline
+
+$body-text-color: #c3cbf2; // ink-2
+$body-heading-color: #e8ecff; // ink
+$search-result-preview-color: #8b95c4; // ink-3
+$nav-child-link-color: #c3cbf2;
+$link-color: #5b7fff; // blue
+$btn-primary-color: #ff7a45; // ember
+$base-button-color: #161d42;
