@@ -1,0 +1,19 @@
+# Pemilik kode: GitHub otomatis meminta review dari pemilik ini pada
+# pull request yang menyentuh path terkait. Aturan terakhir yang cocok
+# yang berlaku, jadi aturan khusus ditulis sesudah aturan umum.
+# Catatan: file ini hanya meminta review; kewajiban review diatur
+# terpisah di ruleset branch (Settings > Rules), bukan di sini.
+
+# Semua file
+* @maynardooo
+
+# Manajemen repo dan CI/CD
+/.github/ @maynardooo
+
+# Installer dan rilis
+/installer/ @maynardooo
+
+# Kebijakan keamanan dan kontribusi
+/SECURITY.md @maynardooo
+/CONTRIBUTING.md @maynardooo
+/CODE_OF_CONDUCT.md @maynardooo
