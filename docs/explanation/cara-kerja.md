@@ -32,8 +32,8 @@ Agent berjalan di sesi pengguna dan mengamati:
 
 - Aplikasi foreground dan judul jendelanya (termasuk nama dokumen
   Word/Excel/PowerPoint).
-- Idle — tidak ada input keyboard/mouse selama 3 menit.
-- Sinyal meeting — bila aktif, state selalu `active_app`.
+- Idle, tidak ada input keyboard/mouse selama 3 menit.
+- Sinyal meeting, bila aktif, state selalu `active_app`.
 
 Agent hanya mengirim saat state berubah (tidak ada polling per
 detik). Perubahan window foreground di-debounce 2 detik (abaikan
@@ -45,12 +45,12 @@ framing length-prefix dan monotonic sequence per sesi.
 Service berjalan sebagai SYSTEM dan:
 
 - Mencatat event login/logout/lock/unlock dari Windows.
-- Menyalakan Agent di sesi pegawai — dan menyalakannya lagi bila
+- Menyalakan Agent di sesi pegawai, dan menyalakannya lagi bila
   ditutup paksa (watchdog + hard fallback, tanpa batas percobaan yang
   menyerah diam-diam).
 - Satu-satunya penulis file JSONL. Setiap transisi state menutup
   periode lama, membuka periode baru, dan menulis satu baris JSONL
-  segera (append + flush WriteThrough — tahan mati listrik).
+  segera (append + flush WriteThrough, tahan mati listrik).
 - Mengunggah baris JSONL ke server (at-least-once + dedupe server;
   checkpoint maju hanya untuk baris yang sudah dikonfirmasi).
 - Mengirim live state ke server tiap 2 detik.
@@ -70,11 +70,11 @@ Satu container ASP.NET Core berisi API dan dashboard:
   read-model SQLite. Batch yang sama dikirim dua kali dihitung
   `duplicates`, bukan duplikat data.
 - **JSONL adalah sumber kebenaran.** SQLite hanya read-model yang
-  dibangun ulang penuh dari JSONL saat startup — tahan terhadap baris
+  dibangun ulang penuh dari JSONL saat startup, tahan terhadap baris
   data yang rusak.
 - **Discovery LAN:** client mengumumkan diri lewat UDP broadcast
   tiap 60 detik (port 5198); server mencatatnya di
-  `discovered_clients`. Discovery hanya menjawab "siapa yang ada" —
+  `discovered_clients`. Discovery hanya menjawab "siapa yang ada",
   token yang menentukan "siapa yang boleh upload". Server tidak
   pernah menerbitkan token otomatis.
 - **Dashboard:** disajikan langsung dari server (`/`), polling

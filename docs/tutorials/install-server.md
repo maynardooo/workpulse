@@ -18,7 +18,7 @@ dari nol sampai akun admin dibuat. Waktu yang dibutuhkan sekitar
 - Mesin ini harus bisa dijangkau semua PC client lewat LAN (port 5199
   TCP untuk HTTP, port 5198 UDP untuk discovery).
 
-## Langkah 1 — Taruh docker-compose.yml di folder
+## Langkah 1: Taruh docker-compose.yml di folder
 
 Buat folder install server, mis. `/opt/workpulse-server`, dan salin
 `docker-compose.yml` dari repo ini ke folder tersebut:
@@ -29,10 +29,10 @@ cd /opt/workpulse-server
 ```
 
 Tidak ada `.env` yang wajib, tidak ada kata sandi yang harus disiapkan
-dulu, tidak ada folder data yang harus dibuat manual — server membuat
+dulu, tidak ada folder data yang harus dibuat manual, server membuat
 semuanya sendiri saat start.
 
-## Langkah 2 — Jalankan server
+## Langkah 2: Jalankan server
 
 ```bash
 docker compose up -d
@@ -64,22 +64,22 @@ ss -uln | grep 5198
 
 Keduanya harus kosong.
 
-## Langkah 3 — Buat akun admin
+## Langkah 3: Buat akun admin
 
 Buka `http://<IP-server>:5199/` di browser. Pertama kali dibuka,
 halaman menampilkan form **Buat akun admin pertama**: isi
 **Username** yang Anda pilih sendiri (3–64 karakter: huruf, angka,
 titik, strip, atau garis bawah), **Password** (minimal 8 karakter),
 lalu **Ulangi password**, dan simpan. Akun itu menjadi Admin utama
-— apa pun username-nya — dan langsung login ke dashboard.
+apa pun username-nya, dan langsung login ke dashboard.
 
 Form setup hanya muncul **sekali saja**: sesudah akun admin dibuat,
-kunjungan berikutnya menampilkan form login biasa — isi
+kunjungan berikutnya menampilkan form login biasa, isi
 **Username** persis seperti saat dibuat (jangan dikosongkan) dan
 **Password**-nya. Satu-satunya jalan form setup muncul lagi adalah
 database dihapus total (install baru dari nol).
 
-## Langkah berikutnya (opsional) — Periksa zona waktu
+## Langkah berikutnya (opsional): Periksa zona waktu
 
 Container mengikuti zona waktu host lewat mount `/etc/localtime` di `docker-compose.yml`. Periksa jam di dashboard
 (Pengaturan → Zona waktu server) cocok dengan jam kantor. Bila tidak,

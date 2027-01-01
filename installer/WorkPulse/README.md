@@ -1,4 +1,4 @@
-# WorkPulse Installer — MSI (WiX 5)
+# WorkPulse Installer: MSI (WiX 5)
 
 Installer MSI untuk client WorkPulse (Service + Agent).
 
@@ -8,12 +8,12 @@ Installer MSI untuk client WorkPulse (Service + Agent).
   di-build di Linux.** WiX hanya didukung di Windows; menambahkan
   proyek ini ke `.sln` akan merusak CI Linux.
 - **UpgradeCode JANGAN PERNAH DIUBAH** (lihat di bawah).
-- **Tidak ada custom action** di MSI — `ServiceInstall`/`ServiceControl`
+- **Tidak ada custom action** di MSI, `ServiceInstall`/`ServiceControl`
   bawaan WiX sudah cukup.
 - **Tidak ada code signing di v1.0.0.** Periksa SHA-256 MSI dengan
   file `.sha256` dari Release sebelum instalasi.
 
-## UpgradeCode — JANGAN PERNAH DIUBAH
+## UpgradeCode: JANGAN PERNAH DIUBAH
 
 ```
 325BCCD2-92C8-492B-9A4D-168FE9DDC837
@@ -50,7 +50,7 @@ Job `build-msi` di `.github/workflows/ci.yml` (`windows-latest`):
    `.../publish/agent`.
 2. `dotnet build` proyek ini dengan properti:
    `-p:WorkPulseVersion=X.Y.Z -p:PublishServiceDir=... -p:PublishAgentDir=...`
-   — daftar file publish (grup `ServiceFiles`/`AgentFiles`) di-generate
+   daftar file publish (grup `ServiceFiles`/`AgentFiles`) di-generate
    Heat OTOMATIS di dalam build (item `HarvestDirectory` di `.wixproj`,
    lihat "Catatan heat" di bawah). Tidak ada langkah heat terpisah.
 3. Upload `.msi` + checksum SHA-256 sebagai artifact, lalu dilampirkan
@@ -81,7 +81,7 @@ dotnet build installer/WorkPulse/WorkPulse.wixproj `
 |---|---|
 | `C:\Program Files\WorkPulse\WorkPulseService.exe` + runtime Service | Service + file-file publish Service (self-contained), KeyPath = exe |
 | `C:\Program Files\WorkPulse\Agent\WorkPulseAgent.exe` + runtime Agent | Agent di subdirektori sendiri, publish self-contained terpisah |
-| `C:\Program Files\WorkPulse\appsettings.json` | Config default — `Permanent` + `NeverOverwrite` (identitas PC bertahan melewati upgrade DAN uninstall) |
+| `C:\Program Files\WorkPulse\appsettings.json` | Config default, `Permanent` + `NeverOverwrite` (identitas PC bertahan melewati upgrade DAN uninstall) |
 | `C:\ProgramData\WorkPulse\Data\` | JSONL (dibuat Service saat jalan; bukan payload MSI) |
 | `C:\ProgramData\WorkPulse\Auth\token.dat` | Token DPAPI (dibuat saat enroll; bukan payload MSI) |
 | `C:\ProgramData\WorkPulse\Updates\` | Paket update + backup rollback (bukan payload MSI) |
@@ -89,9 +89,9 @@ dotnet build installer/WorkPulse/WorkPulse.wixproj `
 Service terdaftar sebagai `WorkPulseService` (start otomatis, LocalSystem).
 Uninstall: Service di-stop + dihapus, semua file di
 `C:\Program Files\WorkPulse\` dihapus **kecuali** `appsettings.json`
-(Permanent — disengaja, lihat `Config.wxs`), dan
+(Permanent, disengaja, lihat `Config.wxs`), dan
 `C:\ProgramData\WorkPulse\` dihapus **beserta seluruh isinya**
-(JSONL, token, cursor, paket update) — uninstall bersih total.
+(JSONL, token, cursor, paket update), uninstall bersih total.
 Pengecualian: **upgrade** MSI-ke-MSI tidak menghapus folder data
 (kondisi `NOT UPGRADINGPRODUCTCODE`), jadi identitas PC dan histori
 bertahan melewati upgrade; data hanya hilang saat uninstall murni.

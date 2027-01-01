@@ -8,7 +8,7 @@ Satu-satunya sumber kebenaran adalah berkas JSONL per client
 (`<data_root>/<client_id>/activity_YYYY-MM-DD.jsonl`). SQLite hanya
 read-model yang bisa dibangun ulang penuh dari JSONL saat startup.
 
-Dashboard web disajikan langsung oleh server di `/` — file statis di
+Dashboard web disajikan langsung oleh server di `/`, file statis di
 `src/WorkPulse.Server/wwwroot/`. Panduan instalasi server ada di
 [Tutorial: instalasi server](../docs/tutorials/install-server.md); daftar
 lengkap variabel konfigurasi ada di
@@ -22,7 +22,7 @@ dotnet run --project src/WorkPulse.Server/WorkPulse.Server.csproj --urls http://
 ```
 
 Server jalan di port 5199. Data disimpan di `./data/` kecuali diatur
-lewat variabel lingkungan. Prasyarat: .NET SDK 10 — versi dipin lewat
+lewat variabel lingkungan. Prasyarat: .NET SDK 10, versi dipin lewat
 `global.json`.
 
 ## Konfigurasi (variabel lingkungan)
@@ -33,12 +33,12 @@ lewat variabel lingkungan. Prasyarat: .NET SDK 10 — versi dipin lewat
 | `WORKPULSE_TOKENS_FILE` | `<data>/tokens.json` | Peta client_id → hash token SHA-256 |
 | `WORKPULSE_DISCOVERY_PORT` | `5198` | Port UDP listener discovery LAN |
 | `WORKPULSE_DISCOVERY_ENABLED` | `true` | Listener discovery aktif |
-| `ADMIN_RESET_PASSWORD` | — | Hanya saat reset: kata sandi baru Admin utama; isi lalu restart container, hapus sesudah reset berhasil |
+| `ADMIN_RESET_PASSWORD` | - | Hanya saat reset: kata sandi baru Admin utama; isi lalu restart container, hapus sesudah reset berhasil |
 | `WORKPULSE_RETENTION_DAYS` | `90` | Retensi data otomatis (hari) |
 | `WORKPULSE_RETENTION_ENABLED` | `true` | Sweep retensi aktif |
 | `WORKPULSE_COOKIE_SECURE` | `false` | Cookie sesi Secure; hanya `true` bila sudah ada TLS |
 | `WORKPULSE_IMAGE_VERSION` | `dev` | Versi image yang sedang jalan (diisi otomatis oleh workflow Docker dari tag rilis; dipakai Check-for-updates) |
-| `ASPNETCORE_URLS` | — | Alamat listen, mis. `http://+:5199` |
+| `ASPNETCORE_URLS` | - | Alamat listen, mis. `http://+:5199` |
 
 ## Enrollment client baru
 
@@ -57,7 +57,7 @@ WorkPulseService.exe enroll --server-url http://<IP-server>:5199 --pc-name <nama
 Perintah ini menukar kode dengan token panjang (disimpan terproteksi
 DPAPI di PC), mengaktifkan uploader, dan mendaftarkan PC ke server.
 Sesudah itu restart Service. PC yang di-install ulang mendapat
-`client_id` baru — histori lama tidak ikut pindah.
+`client_id` baru, histori lama tidak ikut pindah.
 
 ## Endpoint
 
@@ -95,7 +95,7 @@ Format datagram (JSON, maks 2048 byte):
 ```
 
 **Docker: container HARUS memakai `network_mode: host`** untuk
-menerima broadcast LAN — network bridge Docker tidak meneruskan
+menerima broadcast LAN, network bridge Docker tidak meneruskan
 broadcast ke container.
 
 ## Format ingest
@@ -121,16 +121,16 @@ broadcast ke container.
 
 `state` dikirim sebagai string snake_case (`boot_login_screen`,
 `desktop_idle`, `active_app`, `locked`, `sleep_hibernate`, `shutdown`)
-— sama persis seperti di berkas JSONL client. Response:
+sama persis seperti di berkas JSONL client. Response:
 
 ```json
 { "accepted": 1, "duplicates": 0, "rejected": 0, "excluded": 0, "errors": [] }
 ```
 
 `excluded` = baris valid yang dibuang karena cocok dengan daftar
-pengecualian — tidak ditulis ke JSONL/SQLite.
+pengecualian, tidak ditulis ke JSONL/SQLite.
 
-Dedupe: kombinasi `(client_id, start, end, state, app, title)` unik —
+Dedupe: kombinasi `(client_id, start, end, state, app, title)` unik,
 batch yang sama dikirim dua kali akan dihitung `duplicates`, bukan
 duplikat data. Batas batch: 500 baris (lebih dari itu → 413).
 
@@ -143,7 +143,7 @@ kesehatan, pesan pribadi). File override dibaca ulang otomatis tanpa
 restart; yang korup → default + log error WP-PRV-001.
 
 `GET /clients/{client_id}/config` (Bearer client) selalu membawa field
-`exclusions` — array aturan `{"kind":"process"|"title","pattern":"..."}` —
+`exclusions`, array aturan `{"kind":"process"|"title","pattern":"..."}`,
 yang diambil client tiap ~30 detik. Detail format dan semantik
 pencocokan (process = sama persis setelah normalisasi; title = batas
 kata) ada di [Penjelasan: keamanan dan privasi](../docs/explanation/keamanan-privasi.md).
@@ -158,7 +158,7 @@ ghcr.io/maynardooo/workpulse-server:1.0.0
 
 Image multi-stage (sdk:10.0 → aspnet:10.0), berjalan sebagai user
 non-root `workpulse`, expose 5199, volume `/data`. Jangan pakai `-p` /
-bridge bila discovery dipakai — container harus memakai
+bridge bila discovery dipakai, container harus memakai
 `network_mode: host` (lihat `docker-compose.yml` di root repo).
 
 ## Verifikasi (gate)

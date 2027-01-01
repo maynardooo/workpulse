@@ -9,8 +9,8 @@
 > `ghcr.io/maynardooo/workpulse-server:1.0.0` dan MSI
 > `WorkPulse-1.0.0-x64.msi` dari halaman Release `v1.0.0`.
 
-WorkPulse mencatat aktivitas PC pegawai (Windows) sebagai interval —
-aplikasi foreground, keadaan sesi, dan dokumen Office — lalu
+WorkPulse mencatat aktivitas PC pegawai (Windows) sebagai interval,
+aplikasi foreground, keadaan sesi, dan dokumen Office, lalu
 mengirimkannya ke server Linux (Docker) yang menyimpan, menampilkan,
 dan melaporkannya lewat dashboard web.
 
@@ -18,19 +18,19 @@ Tujuannya sederhana: **data menjelaskan apakah komputer dipakai
 produktif atau tidak.** Aplikasi dikelompokkan produktif atau tidak
 produktif, sehingga laporan menjawab "komputernya dipakai untuk kerja
 atau bukan". Data ini adalah bukti untuk penilaian kinerja (SKP) oleh
-atasan — bukan skor otomatis dan bukan temuan disiplin.
+atasan, bukan skor otomatis dan bukan temuan disiplin.
 
 - Client Windows: Windows Service (Session 0) + Agent di sesi pegawai.
   Satu file JSONL per hari per PC adalah sumber kebenaran.
 - Server Linux (Docker): menerima data, membangun read-model SQLite,
   menyajikan dashboard web.
 - Tanpa screenshot. Tanpa driver kernel. Hanya untuk jaringan lokal
-  (LAN) / privat — server tidak memakai TLS, jadi jangan expose ke
+  (LAN) / privat, server tidak memakai TLS, jadi jangan expose ke
   internet.
 
 ![Dashboard web WorkPulse: skor produktif, PC aktif/idle/mati, grafik produktif per jam, aktivitas terakhir, dan daftar PC](docs/assets/dashboard.svg)
 
-*Dashboard WorkPulse — ringkasan produktivitas, status PC, dan
+*Dashboard WorkPulse, ringkasan produktivitas, status PC, dan
 aktivitas terakhir dalam satu halaman.*
 
 ## Instalasi cepat
@@ -42,7 +42,7 @@ aktivitas terakhir dalam satu halaman.*
 # 2. Jalankan:
 docker compose pull
 docker compose up -d
-# 3. Buka http://<IP-server>:5199/ — pertama kali, buat akun admin
+# 3. Buka http://<IP-server>:5199/: pertama kali, buat akun admin
 #    sendiri di form setup (sekali saja).
 ```
 
@@ -64,13 +64,13 @@ Panduan lengkap: [Tutorial: instalasi client pertama](docs/tutorials/install-cli
 
 Dokumentasi lengkap ada di situs docs (GitHub Pages):
 
-- [Tutorial](docs/tutorials/index.md) — mulai dari nol sampai server
+- [Tutorial](docs/tutorials/index.md), mulai dari nol sampai server
   dan client pertama jalan.
-- [Panduan](docs/how-to/index.md) — tugas spesifik: update Agent lewat
+- [Panduan](docs/how-to/index.md), tugas spesifik: update Agent lewat
   upload, ganti kata sandi, tambah PC, backup dan restore.
-- [Penjelasan](docs/explanation/index.md) — cara kerja WorkPulse,
+- [Penjelasan](docs/explanation/index.md), cara kerja WorkPulse,
   model data interval, keamanan dan privasi, keputusan desain.
-- [Referensi](docs/reference/index.md) — konfigurasi, endpoint, format
+- [Referensi](docs/reference/index.md), konfigurasi, endpoint, format
   manifest, format data, kode error.
 
 [Changelog](CHANGELOG.md) · [Berkontribusi](CONTRIBUTING.md) ·
@@ -78,7 +78,7 @@ Dokumentasi lengkap ada di situs docs (GitHub Pages):
 
 ## Batasan yang diketahui (v1.0.0)
 
-- Server tanpa TLS — hanya untuk LAN / jaringan privat.
+- Server tanpa TLS, hanya untuk LAN / jaringan privat.
 - MSI dan binari belum ditandatangani (code signing).
 - Update server tidak lewat dashboard: server diperbarui dengan
   `docker compose pull` + `up -d` dari image GHCR; dashboard hanya
@@ -86,4 +86,4 @@ Dokumentasi lengkap ada di situs docs (GitHub Pages):
 
 ## Lisensi
 
-MIT — lihat [LICENSE](LICENSE).
+MIT, lihat [LICENSE](LICENSE).

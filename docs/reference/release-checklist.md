@@ -66,7 +66,7 @@ dashboard ([Panduan: update Agent lewat upload](../how-to/update-agent.md)):
   - Workflow CI `build-msi`: build MSI `WorkPulse-X.Y.Z-x64.msi` +
     checksum SHA-256, lampirkan ke GitHub Release.
 - [ ] Prerelease (`vX.Y.Z-rc.N`) TIDAK membangun MSI (ProductVersion
-      Windows Installer harus tiga komponen numerik) — hanya image
+      Windows Installer harus tiga komponen numerik), hanya image
       server yang dipublish.
 
 ## Sesudah publikasi
@@ -83,7 +83,7 @@ dashboard ([Panduan: update Agent lewat upload](../how-to/update-agent.md)):
 - [ ] Verifikasi Check-for-updates server di Pengaturan menampilkan
       versi yang benar.
 - [ ] Verifikasi situs docs (GitHub Pages) ter-build dari `docs/`.
-- [ ] Sesudah deploy server rilis: cek log Service client — tidak
+- [ ] Sesudah deploy server rilis: cek log Service client, tidak
       boleh ada lagi baris `WP-UPD-005`.
 - [ ] Client X.Y.Z yang mengecek update harus mendapat penawaran
       Agent X.Y.Z (atau "tidak diperlukan" bila sudah X.Y.Z), bukan

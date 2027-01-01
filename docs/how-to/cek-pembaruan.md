@@ -7,11 +7,11 @@ nav_order: 2
 
 # Cek pembaruan
 
-Ada dua cek pembaruan yang **terpisah** — jangan dicampur:
+Ada dua cek pembaruan yang **terpisah**, jangan dicampur:
 
-- **Cek server** — di **Pengaturan**. Membandingkan versi server yang
+- **Cek server**: di **Pengaturan**. Membandingkan versi server yang
   sedang jalan dengan rilis terbaru di GitHub Container Registry.
-- **Cek Agent** — di **PC & Agent**. Membandingkan versi Agent yang
+- **Cek Agent**: di **PC & Agent**. Membandingkan versi Agent yang
   terpasang dengan manifest update di server.
 
 ## Cek pembaruan server (Pengaturan)
@@ -24,19 +24,19 @@ image `workpulse-server` dan mengambil tag stabil tertinggi
 (SemVer `X.Y.Z`; `latest` dan prerelease diabaikan). Hasilnya salah
 satu dari:
 
-- **Sudah versi terbaru** — versi jalan sama dengan tag tertinggi.
-- **Update tersedia: X.Y.Z** — ada tag lebih tinggi. Perbarui server
+- **Sudah versi terbaru**: versi jalan sama dengan tag tertinggi.
+- **Update tersedia: X.Y.Z**: ada tag lebih tinggi. Perbarui server
   dengan `docker compose pull` + `docker compose up -d` di mesin
   server. Dashboard tidak memperbarui server sendiri.
-- **Tidak bisa mengecek** — server tidak mencapai `ghcr.io`
+- **Tidak bisa mengecek**: server tidak mencapai `ghcr.io`
   (WP-UPD-009). Periksa koneksi internet server. Pada instalasi
-  offline (tarball), tombol menyatakan tidak bisa mengecek — bukan
+  offline (tarball), tombol menyatakan tidak bisa mengecek, bukan
   menampilkan "sudah terbaru".
-- **Versi server tidak diketahui** (WP-UPD-010) — image tidak membawa
+- **Versi server tidak diketahui** (WP-UPD-010), image tidak membawa
   `WORKPULSE_IMAGE_VERSION`. Build ulang image lewat workflow Docker
   (build-arg terisi otomatis dari tag rilis).
 
-Pengecekan hanya terjadi saat tombol diklik — server tidak pernah
+Pengecekan hanya terjadi saat tombol diklik, server tidak pernah
 fetch internet sendiri di luar klik ini.
 
 ## Cek pembaruan Agent (PC & Agent)
@@ -48,5 +48,5 @@ fetch internet sendiri di luar klik ini.
 Bila ada Agent baru yang diterbitkan (lihat
 [Panduan: update Agent lewat upload](update-agent.md)), client yang
 mengecek update akan mengunduh dan memasangnya otomatis. Tidak ada
-tombol "cek" manual untuk Agent — penanda di dashboard menunjukkan
+tombol "cek" manual untuk Agent, penanda di dashboard menunjukkan
 keadaan terakhir yang dilaporkan client.

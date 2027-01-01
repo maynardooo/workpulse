@@ -15,11 +15,11 @@ ke direktori backup bertanda waktu. Skrip ini:
 
 - Aman dijalankan selagi server jalan (SQLite disalin lewat
   `.backup` agar konsisten).
-- Memverifikasi salinan SQLite dengan `PRAGMA integrity_check` —
+- Memverifikasi salinan SQLite dengan `PRAGMA integrity_check`,
   backup dinyatakan gagal bila tidak lolos.
 - Mempertahankan 14 backup terjadwal terbaru; backup manual
   (mis. `backup-manual-*`) tidak pernah dihapus skrip ini.
-- Tidak pernah mencetak isi `tokens.json` — hanya nama file dan
+- Tidak pernah mencetak isi `tokens.json`, hanya nama file dan
   ukuran.
 
 Salin skrip itu ke folder install server (sejajar dengan
@@ -41,12 +41,12 @@ Prasyarat: `sqlite3` CLI terpasang di host.
    - `backup-<tanggal>/data/` → `./data/`
    - `backup-<tanggal>/tokens/tokens.json` → `./tokens/tokens.json`
 3. Periksa integritas salinan SQLite:
-   `sqlite3 ./data/workpulse.db "PRAGMA integrity_check;"` — harus
+   `sqlite3 ./data/workpulse.db "PRAGMA integrity_check;"`, harus
    `ok`.
 4. Jalankan server: `docker compose up -d`.
 5. Periksa dashboard menampilkan data seperti sebelum backup.
 
-SQLite adalah read-model — bila `workpulse.db` hilang atau rusak,
+SQLite adalah read-model, bila `workpulse.db` hilang atau rusak,
 server membangunnya ulang penuh dari JSONL saat startup. JSONL adalah
 sumber kebenaran; jangan hapus JSONL saat restore.
 
@@ -54,5 +54,5 @@ sumber kebenaran; jangan hapus JSONL saat restore.
 
 Data lebih lama dari 90 hari dihapus otomatis dari JSONL dan SQLite
 oleh background service harian (default `WORKPULSE_RETENTION_DAYS=90`).
-Backup adalah satu-satunya cara menyimpan data lebih lama dari itu —
+Backup adalah satu-satunya cara menyimpan data lebih lama dari itu,
 atur jadwal backup sebelum data melewati masa retensi.

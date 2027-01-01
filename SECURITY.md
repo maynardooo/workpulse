@@ -1,11 +1,11 @@
-# Kebijakan Keamanan — WorkPulse
+# Kebijakan Keamanan: WorkPulse
 
 ## Versi yang didukung
 
 | Versi | Didukung |
 |---|---|
 | 1.0.x | Ya |
-| < 1.0.0 | Tidak — perbarui ke 1.0.0 |
+| < 1.0.0 | Tidak, perbarui ke 1.0.0 |
 
 ## Melaporkan kerentanan
 
@@ -24,7 +24,7 @@ dioperasikan seperti itu:
 - **Server tanpa TLS.** Semua traffic HTTP antara client, server, dan
   dashboard berjalan tanpa enkripsi di LAN. Jangan expose server ke
   internet. Bila akses dari luar LAN dibutuhkan, letakkan server di
-  belakang VPN / reverse proxy TLS yang dikelola sendiri — itu di luar
+  belakang VPN / reverse proxy TLS yang dikelola sendiri, itu di luar
   cakupan proyek ini.
 - **Token client** hanya disimpan sebagai hash SHA-256 di server dan
   terproteksi DPAPI (machine-scope) di PC client. Token bisa dirotasi

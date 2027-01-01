@@ -11,6 +11,8 @@ dan proyek ini mengikuti [Semantic Versioning](https://semver.org/lang/id/).
 
 - Situs dokumentasi memakai tema Banua Wuhu yang sama dengan dashboard
   (laut indigo, biru, bara, buih, font Inter, logo pulse).
+- Dokumentasi tidak lagi memakai tanda pisah panjang; diganti koma,
+  titik dua, atau tanda hubung biasa.
 
 ## [1.0.0] - 2027-01-01
 
@@ -85,7 +87,7 @@ Rilis publik pertama WorkPulse.
 - Selisih jam per PC: server menerima dan menampilkan offset jam
   tiap PC beserta penanda bila melewati ambang.
 - Daftar pengecualian privasi: aplikasi/situs yang tidak dicatat
-  sama sekali (perbankan, kesehatan, pesan pribadi) — ditegakkan di
+  sama sekali (perbankan, kesehatan, pesan pribadi), ditegakkan di
   client dan di server; daftar dapat diubah tanpa restart.
 - Retensi otomatis 90 hari: data lebih lama dari 90 hari dihapus dari
   JSONL dan SQLite oleh background service harian.
@@ -110,7 +112,7 @@ Rilis publik pertama WorkPulse.
 
 - Tema visual final (gelap, satu layar 1920x1080, font Inter lokal):
   Dashboard, Laporan, Detail PC, PC & Agent, Pengaturan, dan halaman
-  login — termasuk tampilan satu kolom untuk HP.
+  login, termasuk tampilan satu kolom untuk HP.
 - Laporan harian: daftar aktivitas harian per PC, status "Banyak
   tidak aktif" (ambang 2 jam / 30%), kategori Produktif/Tidak
   produktif, dan unduh CSV (dengan sanitasi formula).
@@ -122,7 +124,7 @@ Rilis publik pertama WorkPulse.
 
 **Instalasi**
 
-- Client: installer MSI (WiX 5) — Service + Agent self-contained
+- Client: installer MSI (WiX 5), Service + Agent self-contained
   .NET 10, upgrade MSI-ke-MSI; identitas PC bertahan melewati
   upgrade, sedangkan uninstall menghapus bersih
   `C:\ProgramData\WorkPulse` beserta isinya.
@@ -151,7 +153,7 @@ Rilis publik pertama WorkPulse.
   `tokens.json` dibuat server sendiri saat start; di Docker,
   `entrypoint.sh` menyiapkan kepemilikan folder bind-mount sebelum
   drop ke user `workpulse`.
-- Tag image `:1.0.0` dipakai apa adanya — tanpa pin digest manual.
+- Tag image `:1.0.0` dipakai apa adanya, tanpa pin digest manual.
 
 ### Diperbaiki
 
@@ -196,7 +198,7 @@ Rilis publik pertama WorkPulse.
 
 ### Batasan yang diketahui
 
-- Server tanpa TLS — hanya untuk LAN / jaringan privat; jangan
+- Server tanpa TLS, hanya untuk LAN / jaringan privat; jangan
   expose ke internet.
 - MSI dan binari belum ditandatangani (code signing).
 - Ekstensi browser tidak termasuk dalam rilis ini (tidak dipakai dan

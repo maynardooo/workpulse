@@ -18,7 +18,7 @@ per PC.
   (lihat [Tutorial: instalasi server](install-server.md)).
 - Akses admin ke dashboard server (untuk menerbitkan kode pairing).
 
-## Langkah 1 — Unduh MSI
+## Langkah 1: Unduh MSI
 
 Dari halaman Release repo ini, unduh:
 
@@ -33,9 +33,9 @@ Get-FileHash .\WorkPulse-1.0.0-x64.msi -Algorithm SHA256
 ```
 
 Hasilnya harus sama persis dengan isi file `.sha256`. Bila berbeda,
-jangan instal — unduh ulang.
+jangan instal, unduh ulang.
 
-## Langkah 2 — Instal MSI
+## Langkah 2: Instal MSI
 
 Klik dua kali MSI, atau dari PowerShell sebagai administrator:
 
@@ -45,24 +45,24 @@ msiexec /i WorkPulse-1.0.0-x64.msi /quiet /norestart /l*v install.log
 
 Yang terpasang:
 
-- `WorkPulseService` — Windows Service (start otomatis, LocalSystem)
+- `WorkPulseService`, Windows Service (start otomatis, LocalSystem)
   di `C:\Program Files\WorkPulse\`.
-- `WorkPulseAgent` — Agent sesi pegawai di
+- `WorkPulseAgent`, Agent sesi pegawai di
   `C:\Program Files\WorkPulse\Agent\`.
-- Service langsung jalan, tapi uploader belum aktif — PC belum
+- Service langsung jalan, tapi uploader belum aktif, PC belum
   terdaftar di server sampai langkah enrollment di bawah.
 
-## Langkah 3 — Terbitkan kode pairing (di dashboard)
+## Langkah 3: Terbitkan kode pairing (di dashboard)
 
 1. Buka dashboard server, masuk ke **Pengaturan**.
 2. Di panel Pairing, isi **nama PC** (mis. `PC-01`) lalu terbitkan.
 3. Dashboard menampilkan **kode 6 digit** untuk nama PC itu.
-   - Sesi pairing berlaku **5 menit**; kode diganti tiap 30 detik —
+   - Sesi pairing berlaku **5 menit**; kode diganti tiap 30 detik,
      pakai kode yang tampil saat ini.
    - Satu nama PC hanya boleh dipakai satu PC terdaftar; nama yang
      sudah dipakai PC lain ditolak.
 
-## Langkah 4 — Enrollment (di PC client)
+## Langkah 4: Enrollment (di PC client)
 
 Di PC client, sebagai administrator, jalankan dari folder instalasi:
 
@@ -80,7 +80,7 @@ sc.exe stop WorkPulseService
 sc.exe start WorkPulseService
 ```
 
-## Langkah 5 — Periksa di dashboard
+## Langkah 5: Periksa di dashboard
 
 1. Buka dashboard → **PC & Agent**: PC baru muncul dengan nama yang
    didaftarkan.
@@ -88,7 +88,7 @@ sc.exe start WorkPulseService
 3. Kembali ke dashboard: status PC berubah aktif, timeline mulai
    terisi, dan `agent_version` menampilkan `1.0.0`.
 
-PC yang di-install ulang mendapat identitas baru — histori lama tidak
+PC yang di-install ulang mendapat identitas baru, histori lama tidak
 ikut pindah.
 
 ## Bila ada masalah
@@ -99,7 +99,7 @@ ikut pindah.
   bisa dijangkau dari PC (`Test-NetConnection <IP-server> -Port 5199`),
   dan enrollment berhasil (token tersimpan di
   `C:\ProgramData\WorkPulse\Auth\token.dat`).
-- Kode pairing ditolak: kode berganti tiap 30 detik — pakai kode yang
+- Kode pairing ditolak: kode berganti tiap 30 detik, pakai kode yang
   tampil saat ini; bila sesi sudah lewat 5 menit, terbitkan lagi.
   Sesudah 3 percobaan salah dalam satu sesi, atau 5 kode salah dari
   satu IP dalam 15 menit, percobaan ditolak sementara.

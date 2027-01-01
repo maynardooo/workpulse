@@ -7,7 +7,7 @@ nav_order: 6
 
 # Rollback update Agent
 
-Ada tiga hal yang berbeda — jangan dicampur:
+Ada tiga hal yang berbeda, jangan dicampur:
 
 - **Rollback otomatis updater (bekerja):** bila Agent baru gagal
   start atau gagal heartbeat dalam 60 detik, client kembali sendiri
@@ -21,7 +21,7 @@ Ada tiga hal yang berbeda — jangan dicampur:
   manifest lebih baru dari versi Agent yang tercatat untuk PC itu,
   dan client sendiri menolak paket yang versinya tidak lebih baru
   dari yang terpasang. Jadi jangan andalkan rollback manifest untuk
-  menarik kembali Agent bermasalah dari PC yang sudah ter-update —
+  menarik kembali Agent bermasalah dari PC yang sudah ter-update,
   PC itu akan tetap di versi barunya.
 - **Rollback manual per PC (darurat, bekerja):** kembalikan file
   Agent di tiap PC secara manual, seperti di bawah.
@@ -39,7 +39,7 @@ Pilih salah satu, sesuai keadaan:
    sampai.
 
 Rollback manifest hanya berguna untuk PC yang masih di versi
-**lebih lama** dari versi tujuan — bagi PC itu ia terbaca sebagai
+**lebih lama** dari versi tujuan, bagi PC itu ia terbaca sebagai
 update biasa ke depan, bukan penurunan versi.
 
 ## Rollback manual seluruh client (darurat)
@@ -60,9 +60,9 @@ client dan paket perbaikan versi lebih tinggi belum ada):
    - `Agent\`: seluruh isi artefak, **kecuali**
      `WorkPulseService.exe`, `WorkPulseService.dll`, dan
      `appsettings.json`.
-   - `appsettings.json` live **jangan ditimpa** — kunci Uploader di
+   - `appsettings.json` live **jangan ditimpa**, kunci Uploader di
      dalamnya akan hilang dan uploader mati.
-   - `WorkPulse.Core.dll` **jangan dikecualikan** dari `Agent\` —
+   - `WorkPulse.Core.dll` **jangan dikecualikan** dari `Agent\`,
      `deps.json` Agent memerlukannya.
 5. Jalankan Service: `sc.exe start WorkPulseService`.
 6. Verifikasi: `sc.exe query` → RUNNING; Agent hidup di sesi pengguna;
@@ -81,9 +81,9 @@ commit binari ke git.
 Jangan biarkan PC di versi lama. Kembali ke depan dengan update Agent
 lewat dashboard ([Panduan: update Agent lewat upload](update-agent.md))
 atau instal ulang MSI versi yang dituju. **Jangan pakai
-`msiexec /i` MSI yang sama versinya** — itu masuk maintenance mode
+`msiexec /i` MSI yang sama versinya**, itu masuk maintenance mode
 dan tidak mengubah apa pun.
 
 Data tidak pernah disentuh rollback: `C:\ProgramData\WorkPulse\`
-(JSONL + token DPAPI + cursor) tetap utuh — ini yang membuat rollback
+(JSONL + token DPAPI + cursor) tetap utuh, ini yang membuat rollback
 aman terhadap data.
